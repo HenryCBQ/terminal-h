@@ -10,14 +10,14 @@
 2. **[Documentation is part of the delivery](.agents/rules/documentation.md).** A change that makes a document false — under `.agents/`, in `docs/` or in `README.md` — is not finished until that document changes.
 3. **[No comments in code](.agents/rules/comments.md).** Intent is carried by naming, structure, types and tests. `make arch` fails on a `//` line in Swift.
 4. **[Code is English; the product is Spanish](.agents/rules/language.md).** Identifiers, logs and agent docs in English. Menu titles, palette copy, snippets and `docs/` in Spanish.
-5. **[Respect the module boundaries](.agents/rules/code.md).** `TerminalCore` is Foundation-only; only `TerminalEngine` imports `GhosttyVt` and `TerminalPty`. `make arch` enforces them.
+5. **[Respect the module boundaries](.agents/rules/code.md).** `TerminalCore` is Foundation-only; only `TerminalEngine` imports `GhosttyVt` and `TerminalPty`; `TerminalSession` and `SystemProbe` never import AppKit; panels never see the engine. `make arch` enforces them.
 
 ## Project snapshot
 
 terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free by building from source (`./install.sh`, ad-hoc signing); there is no paid Apple Developer account and there will not be one.
 
 - Stack: Swift 6 toolchain in Swift 5 language mode, AppKit, SwiftPM (no Xcode project), swift-testing, swift-format. Terminal emulation comes from libghostty-vt (Ghostty's parser and state library, MIT), built from a pinned tag with Zig; the renderer is ours, on CoreText.
-- Architecture: SwiftPM modules — `TerminalCore` → `TerminalPty` (C) → `TerminalEngine` → `TerminalUI` → `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md).
+- Architecture: SwiftPM modules — `TerminalCore`, `TerminalPty` (C) and `SystemProbe` at the bottom, then `TerminalEngine` and `TerminalPanels`, then `TerminalUI`, then `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md); the phase plan is [docs/plan-por-fases.md](docs/plan-por-fases.md).
 
 ## Start here
 
@@ -51,6 +51,7 @@ make format     # swift format in place
 make arch       # module boundaries + no comments
 make verify     # lint + arch + build + test — the floor for every change
 make run        # debug .app in build/ and open it
+make bench      # release .app: startup, idle and peak memory, 25 MB cat (median of 3)
 make icon       # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 make app        # release .app in build/
 make install    # ./install.sh: build and copy to /Applications, add `th`

@@ -7,16 +7,21 @@
 
 ```
 TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C)
-    │              │              └──────────▶ TerminalCore
-    └──────────────┴──────────────────────────────▲
+    │              │    │         ├──────────▶ SystemProbe
+    │              │    │         └──────────▶ TerminalCore
+    │              │    └──▶ TerminalPanels ──────▲
+    └──────────────┴──────────────────────────────┘
 ```
 
 | Module           | May import                                                          | Must not import                       |
 | ---------------- | ------------------------------------------------------------------- | ------------------------------------- |
 | `TerminalCore`   | Foundation                                                          | AppKit, SwiftUI, the engine, any other module |
 | `TerminalPty`    | libc (C target: `forkpty`, `TIOCSWINSZ`)                            | everything else                       |
-| `TerminalEngine` | Foundation, AppKit, CoreText, GhosttyVt, TerminalPty, TerminalCore  | TerminalUI, SwiftUI                   |
-| `TerminalUI`     | Foundation, AppKit, TerminalCore, TerminalEngine                    | GhosttyVt, TerminalPty                |
+| `SystemProbe`    | Darwin, Foundation                                                  | AppKit, SwiftUI, every other module   |
+| `TerminalEngine` | Foundation, AppKit, CoreText, GhosttyVt, TerminalPty, SystemProbe, TerminalCore | TerminalUI, TerminalPanels, SwiftUI |
+| `TerminalEngine/Session/` | as `TerminalEngine`, minus AppKit and CoreText             | AppKit, CoreText                      |
+| `TerminalPanels` | Foundation, AppKit, TerminalCore, SystemProbe                       | GhosttyVt, TerminalPty, TerminalEngine, TerminalUI, SwiftUI |
+| `TerminalUI`     | Foundation, AppKit, TerminalCore, TerminalEngine, TerminalPanels    | GhosttyVt, TerminalPty, SwiftUI       |
 | `TerminalH`      | Foundation, AppKit, TerminalCore, TerminalEngine, TerminalUI        | GhosttyVt, TerminalPty                |
 
 `GhosttyVt` is imported with `internal import` (`make arch` rejects a plain or public import) so its C types never leak out of `TerminalEngine`. The engine's public API is `TerminalEngine`, `TerminalSurface`, `TerminalSurfaceDelegate` and `TerminalAction`; `VTSurfaceView` and everything under it are internal.
@@ -26,7 +31,10 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 ## Where new code goes
 
 - **Logic that can be expressed without a window** — parsing, ranking, formatting, config, snippet rendering — goes in `TerminalCore` and gets a test. If you find yourself testing it through a view, it is in the wrong module.
-- **Anything that calls libghostty-vt (`ghostty/vt.h`)**, the PTY or the CoreText renderer goes in `TerminalEngine`, by concern: `Terminal/` (state, frames), `Shell/` (launch, PTY), `Input/` (keys, mouse, selection), `Rendering/` (font, drawing, box characters), `Surface/` (the view, mouse and keyboard handling, links).
+- **Reading the system** (processes, CPU, memory, disks) without a window goes in `SystemProbe`, with a test.
+- **Anything that calls libghostty-vt (`ghostty/vt.h`)**, the PTY or the CoreText renderer goes in `TerminalEngine`, by concern: `Session/` (one terminal without a view: shell, PTY, I/O queue, paste and focus encoding), `Terminal/` (state, frames), `Shell/` (launch, PTY), `Input/` (keys, mouse, selection), `Rendering/` (font, drawing, box characters), `Surface/` (the view, mouse and keyboard handling, links). A behaviour that does not need a view belongs to `TerminalSession`, not `VTSurfaceView`.
+- **Sidebar panels** go in `TerminalPanels`, fed plain values (`SidebarContext`) by `TerminalUI`; they never see the engine.
+- **A new kind of pane** (a viewer next to a terminal) is an `NSView` conforming to `WorkspacePane` in `TerminalUI`; splits, focus and close then work unchanged.
 - **Views and window controllers** go in `TerminalUI`, one feature per folder (`Workspace/`, `Palette/`…).
 - **Wiring** — what object owns what, which closure calls which — goes in `TerminalH/AppDelegate.swift`.
 - **A new user-facing action** is a new `AppCommand` case with its Spanish `title` and `shortcut`. The menu and the palette pick it up from there; do not add a menu item that bypasses `AppCommand`.

@@ -1,0 +1,204 @@
+import Foundation
+import SystemProbe
+import TerminalCore
+internal import GhosttyVt
+
+protocol TerminalSessionDelegate: AnyObject {
+    func sessionDidChangeTitle(_ title: String)
+    func sessionDidChangeWorkingDirectory(_ path: String)
+    func sessionDidRingBell()
+    func sessionDidExit()
+}
+
+protocol SessionClipboard: AnyObject {
+    func read() -> String?
+    func write(_ text: String)
+}
+
+struct SessionGrid: Equatable {
+    var columns: UInt16
+    var rows: UInt16
+    var cellWidthPixels: UInt32
+    var cellHeightPixels: UInt32
+    var widthPixels: UInt16
+    var heightPixels: UInt16
+}
+
+final class TerminalSession {
+    private static let initialGrid = (columns: UInt16(80), rows: UInt16(24))
+    private static let clearSequence = Array("\u{1B}[H\u{1B}[2J\u{1B}[3J".utf8)
+    private static let formFeed: UInt8 = 0x0C
+    private static let carriageReturn: UInt8 = 0x0D
+
+    let terminal: VTTerminal
+    weak var delegate: TerminalSessionDelegate?
+    var clipboard: SessionClipboard?
+    var onOutput: (() -> Void)?
+
+    private let launch: ShellLaunch
+    private let ioQueue = DispatchQueue(label: "terminal-h.vt.io", qos: .userInteractive)
+    private var pty: PseudoTerminal?
+    private(set) var isClosed = false
+    private(set) var workingDirectory: String?
+
+    init?(config: AppConfig, palette: ThemePalette, resourcesDirectory: URL?, workingDirectory: String?) {
+        guard
+            let terminal = VTTerminal(
+                columns: Self.initialGrid.columns, rows: Self.initialGrid.rows, scrollbackLines: config.scrollback,
+                palette: palette, cursorStyle: config.cursorStyle, cursorBlink: config.cursorBlink)
+        else { return nil }
+        self.terminal = terminal
+        self.workingDirectory = workingDirectory
+        launch = ShellLaunchBuilder.make(
+            config: config, baseEnvironment: ProcessInfo.processInfo.environment,
+            resourcesDirectory: resourcesDirectory, workingDirectory: workingDirectory,
+            userShell: Self.loginShell(), homeDirectory: NSHomeDirectory())
+        wireTerminal()
+    }
+
+    deinit { pty?.close() }
+
+    var isRunning: Bool { pty != nil }
+
+    var foregroundProcess: RunningProcess? { pty?.foregroundProcess }
+
+    func start(grid: SessionGrid) {
+        guard pty == nil, !isClosed else { return }
+        resize(grid)
+        let terminal = terminal
+        guard
+            let pty = PseudoTerminal(
+                launch: launch, columns: grid.columns, rows: grid.rows, queue: ioQueue,
+                onData: { [weak self] bytes in
+                    terminal.feed(bytes)
+                    self?.onOutput?()
+                },
+                onExit: { [weak self] in
+                    DispatchQueue.main.async { self?.handleExit() }
+                })
+        else {
+            feedLocally("terminal-h: no se pudo iniciar \(launch.path)\r\n")
+            return
+        }
+        self.pty = pty
+        pty.resize(
+            columns: grid.columns, rows: grid.rows, widthPixels: grid.widthPixels, heightPixels: grid.heightPixels)
+        pty.start()
+    }
+
+    func resize(_ grid: SessionGrid) {
+        terminal.resize(
+            columns: grid.columns, rows: grid.rows, cellWidthPixels: grid.cellWidthPixels,
+            cellHeightPixels: grid.cellHeightPixels)
+        pty?.resize(
+            columns: grid.columns, rows: grid.rows, widthPixels: grid.widthPixels, heightPixels: grid.heightPixels)
+        onOutput?()
+    }
+
+    func write(_ bytes: [UInt8]) {
+        guard !bytes.isEmpty else { return }
+        pty?.write(bytes)
+    }
+
+    func paste(_ text: String) {
+        guard !text.isEmpty, let encoded = Self.pasteEncoded(text, bracketed: terminal.mode(2004)) else { return }
+        terminal.scrollToBottom()
+        write(encoded)
+        onOutput?()
+    }
+
+    func submit() { write([Self.carriageReturn]) }
+
+    func clearScreen() {
+        guard !terminal.isAlternateScreen else { return }
+        Self.clearSequence.withUnsafeBytes { terminal.feed($0) }
+        write([Self.formFeed])
+        onOutput?()
+    }
+
+    func reportFocus(_ focused: Bool) {
+        guard terminal.mode(1004) else { return }
+        var buffer = [UInt8](repeating: 0, count: 8)
+        var written = 0
+        let event = focused ? GHOSTTY_FOCUS_GAINED : GHOSTTY_FOCUS_LOST
+        guard ghostty_focus_encode(event, &buffer, buffer.count, &written) == GHOSTTY_SUCCESS else { return }
+        write(Array(buffer.prefix(written)))
+    }
+
+    func apply(_ config: AppConfig) {
+        terminal.apply(
+            scrollbackLines: config.scrollback, cursorStyle: config.cursorStyle, cursorBlink: config.cursorBlink)
+        onOutput?()
+    }
+
+    func terminate() {
+        isClosed = true
+        pty?.close()
+        pty = nil
+    }
+
+    func feedLocally(_ text: String) {
+        Array(text.utf8).withUnsafeBytes { terminal.feed($0) }
+        onOutput?()
+    }
+
+    static func pasteEncoded(_ text: String, bracketed: Bool) -> [UInt8]? {
+        var data = Array(text.utf8)
+        var needed = 0
+        _ = data.withUnsafeMutableBufferPointer { pointer in
+            pointer.withMemoryRebound(to: CChar.self) {
+                ghostty_paste_encode($0.baseAddress, $0.count, bracketed, nil, 0, &needed)
+            }
+        }
+        guard needed > 0 else { return nil }
+        var output = [UInt8](repeating: 0, count: needed)
+        var written = 0
+        let result = data.withUnsafeMutableBufferPointer { pointer in
+            pointer.withMemoryRebound(to: CChar.self) { input in
+                output.withUnsafeMutableBufferPointer {
+                    ghostty_paste_encode(input.baseAddress, input.count, bracketed, $0.baseAddress, $0.count, &written)
+                }
+            }
+        }
+        guard result == GHOSTTY_SUCCESS else { return nil }
+        return Array(output.prefix(written))
+    }
+
+    private func handleExit() {
+        guard !isClosed else { return }
+        isClosed = true
+        delegate?.sessionDidExit()
+    }
+
+    private func wireTerminal() {
+        terminal.onWritePty = { [weak self] bytes in self?.pty?.write(bytes) }
+        terminal.onRenderHoldEnded = { [weak self] in self?.onOutput?() }
+        terminal.onTitleChanged = { [weak self] title in
+            DispatchQueue.main.async { self?.delegate?.sessionDidChangeTitle(title) }
+        }
+        terminal.onWorkingDirectoryChanged = { [weak self] path in
+            let resolved = Self.resolvedDirectory(path)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.workingDirectory = resolved
+                self.delegate?.sessionDidChangeWorkingDirectory(resolved)
+            }
+        }
+        terminal.onBell = { [weak self] in
+            DispatchQueue.main.async { self?.delegate?.sessionDidRingBell() }
+        }
+        terminal.onClipboardRead = { [weak self] in self?.clipboard?.read() }
+        terminal.onClipboardWrite = { [weak self] text in
+            DispatchQueue.main.async { self?.clipboard?.write(text) }
+        }
+    }
+
+    static func resolvedDirectory(_ path: String) -> String {
+        URL(string: path).flatMap { $0.isFileURL ? $0.path : nil } ?? path
+    }
+
+    private static func loginShell() -> String? {
+        guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return nil }
+        return String(cString: shell)
+    }
+}

@@ -4,6 +4,8 @@ import CoreText
 extension VTSurfaceView {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let interval = Self.signposter.beginInterval("draw")
+        defer { Self.signposter.endInterval("draw", interval) }
         context.setFillColor(color(frameState.background))
         context.fill(dirtyRect)
         guard !frameState.rows.isEmpty else { return }
@@ -60,6 +62,7 @@ extension VTSurfaceView {
     func color(_ value: VTColor, faint: Bool = false) -> CGColor {
         let key = value.packed | (faint ? 1 << 24 : 0)
         if let cached = colorCache[key] { return cached }
+        if colorCache.count >= Self.colorCacheLimit { colorCache.removeAll(keepingCapacity: true) }
         let created = CGColor(
             srgbRed: CGFloat(value.red) / 255, green: CGFloat(value.green) / 255, blue: CGFloat(value.blue) / 255,
             alpha: faint ? 0.55 : 1)

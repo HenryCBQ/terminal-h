@@ -134,14 +134,22 @@ El paso 3 está hecho: libghostty-vt es el único motor. Se borraron GhosttyKit,
 - Buscar en el historial.
 - Ligaduras: las celdas se dibujan glifo a glifo.
 - Imágenes del protocolo de Kitty.
-- Editor de la línea de comandos, el siguiente paso grande. Los bloques de comandos ya están hechos: [bloques.md](bloques.md).
+- Editor de la línea de comandos. Los bloques de comandos ya están hechos: [bloques.md](bloques.md). El orden de lo pendiente está en [plan-por-fases.md](plan-por-fases.md).
 
 ## Cómo medir
 
-1. Arma la app en release: `make app`.
-2. Crea una carpeta de configuración con `{"shell": "/ruta/a/bench.sh"}` y lanza la app con `TERMINAL_H_CONFIG_DIR` apuntando a ella. El script hace de shell: escribe `$EPOCHREALTIME` al arrancar (con `zmodload zsh/datetime`), mide un `cat` del archivo de 25 MB y termina, con lo que la app se cierra sola.
-3. **Arranque**: la hora que escribe el script menos la hora a la que se lanzó la app.
-4. **Memoria**: `footprint -p <pid>`, `phys_footprint` en reposo y `phys_footprint_peak` al final.
-5. **Tamaño**: `du -sh build/terminal-h.app` y `ls -l vendor/*/macos-arm64/*.a`.
+```bash
+make bench                  # arma la app en release y la mide 3 veces
+BENCH_RUNS=5 make bench     # más ejecuciones
+```
 
-Repite cada medida al menos tres veces y compara contra la versión anterior en el mismo Mac.
+`scripts/bench.sh` genera una vez un archivo de 25 MB con colores ANSI, acentos, emoji y CJK (en `~/.cache/terminal-h/bench`) y lanza la app con una carpeta de configuración temporal (`TERMINAL_H_CONFIG_DIR`) cuyo shell es un script que:
+
+1. anota la hora al arrancar (**arranque**: esa hora menos la del lanzamiento);
+2. espera dos segundos (**reposo**: `phys_footprint` de `footprint -p`);
+3. hace `cat` del archivo y anota cuánto tardó (**cat**);
+4. termina, con lo que la app se cierra sola (**pico**: `phys_footprint_peak` antes de salir).
+
+Imprime cada ejecución y la mediana. Compara siempre contra la versión anterior en el mismo Mac y **en ejecuciones intercaladas**: el arranque varía 15–20 ms de un minuto a otro según la carga de la máquina.
+
+Para ver dónde se va el tiempo de un fotograma, abre Instruments con la plantilla *Points of Interest*: cada lectura del motor sale como `frame` y cada dibujo como `draw` (subsistema `dev.personal.terminal-h`).

@@ -13,7 +13,9 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | surface     | One terminal: a PTY, a shell and its renderer. `TerminalSurface` protocol; implemented by `VTSurfaceView`                        |
 | engine      | `TerminalEngine`: the facade that creates surfaces and pushes config reloads to them                                             |
-| pane        | `TerminalPane`: a surface placed in the UI. Owns the title and working directory shown to the user                              |
+| session     | `TerminalSession`: one terminal without a view (shell, PTY, libghostty-vt, I/O queue, blocks, foreground process). `VTSurfaceView` draws one |
+| pane        | Anything placed in the pane tree, conforming to `WorkspacePane` (title, working directory, running process, focus, terminate). Today only `TerminalPane`, which wraps a surface |
+| sidebar     | The collapsible left column of a workspace (⌘B), built on first use. Views live in `TerminalPanels`                             |
 | workspace   | `WorkspaceWindowController`: one window, a tree of panes split with `PaneContainer`. Native macOS window tabs group workspaces    |
 | command     | `AppCommand`: an app-level action (new tab, split, font size…). Single source of truth for the menu, the palette and shortcuts   |
 | snippet     | A shell command template in the palette, with `{{name}}` or `{{name:default}}` placeholders. Bundled in `Resources/snippets/`, extended by the user in `~/.config/terminal-h/snippets.json` |
@@ -27,14 +29,19 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 - **The user's files are never overwritten.** `config.json` and `snippets.json` are created once if missing and never rewritten. A `ghostty.conf` or `ghostty.generated.conf` left by an older build is ignored and never deleted.
 - **Option types accents by default** (`optionAsMeta = false`). The user writes Spanish on a U.S. layout with dead keys.
 - **No network access, telemetry or update checks.** The app talks to nothing but the local shell.
+- **Nothing waits on the shell.** PTY writes are non-blocking and queued; neither the main thread nor the io queue ever blocks on a program that does not read.
+- **Closing never silently kills work.** Closing a pane, a window or the app asks first when a program other than the idle shell holds the terminal (`CloseWarning`).
+- **⌘-click only opens `http`, `https` and `mailto`.** `file://` links are revealed in Finder; anything else beeps (`VTLinkPolicy`).
 
 ## Module map
 
 ```
 TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text.
 TerminalPty     C. forkpty + window size. Swift cannot fork safely.
-TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty. Shell launch, parser state, our renderer, input, links, command blocks.
-TerminalUI      AppKit. Windows, panes, splits, the palette. Talks to the engine through TerminalSurface.
+SystemProbe     Darwin. Process names and the foreground process of a terminal; later CPU, memory, disks.
+TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty. TerminalSession (no AppKit), shell launch, parser state, our renderer, input, links, command blocks.
+TerminalPanels  AppKit. Sidebar views, fed plain values; never sees the engine.
+TerminalUI      AppKit. Windows, panes (WorkspacePane), splits, the sidebar, close confirmation, the palette. Talks to the engine through TerminalSurface.
 TerminalH       Executable. Composition root: wires modules, builds the menu from AppCommand.
 ```
 

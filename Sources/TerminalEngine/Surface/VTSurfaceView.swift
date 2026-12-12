@@ -1,6 +1,6 @@
 import AppKit
 import TerminalCore
-internal import GhosttyVt
+import os
 
 struct VTSurfaceOptions {
     let config: AppConfig
@@ -14,11 +14,14 @@ final class VTSurfaceView: NSView, TerminalSurface {
     static let blinkInterval: TimeInterval = 0.6
     static let scrollbarLinger: TimeInterval = 1.2
     static let scrollbarWidth: CGFloat = 4
-    private static let initialGrid = (columns: UInt16(80), rows: UInt16(24))
+    static let renderHoldTimeout: TimeInterval = 1
+    static let idleFramesBeforePause = 4
+    static let colorCacheLimit = 4_096
+    static let signposter = OSSignposter(subsystem: "dev.personal.terminal-h", category: .pointsOfInterest)
 
     weak var delegate: TerminalSurfaceDelegate?
 
-    let terminal: VTTerminal
+    let session: TerminalSession
     let reader: VTFrameReader
     let keyEncoder: VTKeyEncoder
     let mouseEncoder: VTMouseEncoder
@@ -27,9 +30,6 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var font: VTFont
     var config: AppConfig
     let palette: ThemePalette
-    private let launch: ShellLaunch
-    private let ioQueue = DispatchQueue(label: "terminal-h.vt.io", qos: .userInteractive)
-    private(set) var pty: PseudoTerminal?
 
     var focused = false
     var blinkVisible = true
@@ -47,23 +47,27 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var lastBlockVersion = -1
     var colorCache: [UInt32: CGColor] = [:]
     private var blinkTimer: Timer?
-    private var closed = false
+    private var displayLink: CADisplayLink?
+    private var idleFrames = 0
+    private var holdRecheckScheduled = false
     private let refreshLock = NSLock()
     private var refreshPending = false
+    private let clipboard = PasteboardClipboard()
+
+    var terminal: VTTerminal { session.terminal }
 
     init(options: VTSurfaceOptions) {
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         guard
-            let terminal = VTTerminal(
-                columns: Self.initialGrid.columns, rows: Self.initialGrid.rows,
-                scrollbackLines: options.config.scrollback, palette: options.palette,
-                cursorStyle: options.config.cursorStyle, cursorBlink: options.config.cursorBlink),
+            let session = TerminalSession(
+                config: options.config, palette: options.palette, resourcesDirectory: options.resourcesDirectory,
+                workingDirectory: options.workingDirectory),
             let reader = VTFrameReader(),
             let keyEncoder = VTKeyEncoder(),
             let mouseEncoder = VTMouseEncoder(),
             let selectionGesture = VTSelectionGesture()
         else { fatalError("libghostty-vt could not allocate a terminal") }
-        self.terminal = terminal
+        self.session = session
         self.reader = reader
         self.keyEncoder = keyEncoder
         self.mouseEncoder = mouseEncoder
@@ -71,23 +75,22 @@ final class VTSurfaceView: NSView, TerminalSurface {
         config = options.config
         palette = options.palette
         font = VTFont(family: options.config.fontFamily, size: CGFloat(options.config.fontSize), scale: scale)
-        launch = ShellLaunchBuilder.make(
-            config: options.config, baseEnvironment: ProcessInfo.processInfo.environment,
-            resourcesDirectory: options.resourcesDirectory, workingDirectory: options.workingDirectory,
-            userShell: Self.loginShell(), homeDirectory: NSHomeDirectory())
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         registerForDraggedTypes([.fileURL, .string])
-        wireTerminal()
+        session.delegate = self
+        session.clipboard = clipboard
+        session.onOutput = { [weak self] in self?.scheduleRefresh() }
     }
 
     required init?(coder: NSCoder) { nil }
 
     deinit {
         blinkTimer?.invalidate()
+        displayLink?.invalidate()
         selectionGesture.free(terminal: terminal)
-        pty?.close()
+        session.terminate()
     }
 
     override var isFlipped: Bool { true }
@@ -98,18 +101,22 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     var view: NSView { self }
 
+    var workingDirectory: String? { session.workingDirectory }
+
+    var runningProcessName: String? { session.foregroundProcess?.name }
+
     func focus() { window?.makeFirstResponder(self) }
 
-    func insert(_ text: String) { writePaste(text) }
+    func insert(_ text: String) { session.paste(text) }
 
-    func submit() { write([0x0D]) }
+    func submit() { session.submit() }
 
     func perform(_ action: TerminalAction) {
         switch action {
         case .increaseFontSize: adjustFontSize(by: 1)
         case .decreaseFontSize: adjustFontSize(by: -1)
         case .resetFontSize: resetFontSize()
-        case .clearScreen: clearScreen()
+        case .clearScreen: session.clearScreen()
         case .copy: copy(nil)
         case .paste: paste(nil)
         case .selectAll: selectAll(nil)
@@ -121,18 +128,10 @@ final class VTSurfaceView: NSView, TerminalSurface {
     }
 
     func terminate() {
-        closed = true
         blinkTimer?.invalidate()
-        pty?.close()
-        pty = nil
-    }
-
-    func clearScreen() {
-        guard !terminal.isAlternateScreen else { return }
-        let erase: [UInt8] = Array("\u{1B}[H\u{1B}[2J\u{1B}[3J".utf8)
-        erase.withUnsafeBytes { terminal.feed($0) }
-        write([0x0C])
-        scheduleRefresh()
+        displayLink?.invalidate()
+        displayLink = nil
+        session.terminate()
     }
 
     func adjustFontSize(by delta: CGFloat) {
@@ -145,54 +144,63 @@ final class VTSurfaceView: NSView, TerminalSurface {
     }
 
     func apply(_ newConfig: AppConfig) {
+        let fontChanged = newConfig.fontFamily != config.fontFamily || newConfig.fontSize != config.fontSize
         config = newConfig
-        applyFont(size: CGFloat(newConfig.fontSize))
+        session.apply(newConfig)
+        if fontChanged { applyFont(size: CGFloat(newConfig.fontSize)) }
+        restartBlink()
     }
 
-    func write(_ bytes: [UInt8]) {
-        guard !bytes.isEmpty else { return }
-        pty?.write(bytes)
-    }
+    func write(_ bytes: [UInt8]) { session.write(bytes) }
 
-    func writePaste(_ text: String) {
-        guard !text.isEmpty else { return }
-        let bracketed = terminal.mode(2004)
-        var data = Array(text.utf8)
-        var needed = 0
-        _ = data.withUnsafeMutableBufferPointer { pointer in
-            pointer.withMemoryRebound(to: CChar.self) {
-                ghostty_paste_encode($0.baseAddress, $0.count, bracketed, nil, 0, &needed)
-            }
-        }
-        guard needed > 0 else { return }
-        var output = [UInt8](repeating: 0, count: needed)
-        var written = 0
-        let result = data.withUnsafeMutableBufferPointer { pointer in
-            pointer.withMemoryRebound(to: CChar.self) { input in
-                output.withUnsafeMutableBufferPointer {
-                    ghostty_paste_encode(input.baseAddress, input.count, bracketed, $0.baseAddress, $0.count, &written)
-                }
-            }
-        }
-        guard result == GHOSTTY_SUCCESS else { return }
-        terminal.scrollToBottom()
-        write(Array(output.prefix(written)))
-        scheduleRefresh()
-    }
+    func writePaste(_ text: String) { session.paste(text) }
 
     func scheduleRefresh() {
         refreshLock.lock()
-        let alreadyPending = refreshPending
+        let wake = !refreshPending
         refreshPending = true
         refreshLock.unlock()
-        guard !alreadyPending else { return }
-        DispatchQueue.main.async { [weak self] in self?.refresh() }
+        guard wake else { return }
+        if Thread.isMainThread {
+            wakeDisplay()
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.wakeDisplay() }
+        }
+    }
+
+    private func wakeDisplay() {
+        guard let displayLink else {
+            displayTick()
+            return
+        }
+        idleFrames = 0
+        displayLink.isPaused = false
+    }
+
+    fileprivate func displayTick() {
+        refreshLock.lock()
+        let pending = refreshPending
+        refreshPending = false
+        refreshLock.unlock()
+        guard pending else {
+            idleFrames += 1
+            if idleFrames >= Self.idleFramesBeforePause { displayLink?.isPaused = true }
+            return
+        }
+        idleFrames = 0
+        refresh()
     }
 
     private func refresh() {
-        refreshLock.lock()
-        refreshPending = false
-        refreshLock.unlock()
+        if let heldSince = terminal.renderHoldStart {
+            let remaining = Self.renderHoldTimeout - Date().timeIntervalSince(heldSince)
+            if remaining > 0 {
+                scheduleHoldRecheck(after: remaining)
+                return
+            }
+        }
+        let interval = Self.signposter.beginInterval("frame")
+        defer { Self.signposter.endInterval("frame", interval) }
 
         let previousCursor = frameState.cursor
         let dirty = reader.update(from: terminal, into: &frameState)
@@ -207,6 +215,16 @@ final class VTSurfaceView: NSView, TerminalSurface {
         }
         let scrolled = updateScrollbar()
         updateBlocks(force: scrolled || dirty != .none)
+    }
+
+    private func scheduleHoldRecheck(after delay: TimeInterval) {
+        guard !holdRecheckScheduled else { return }
+        holdRecheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.holdRecheckScheduled = false
+            self.scheduleRefresh()
+        }
     }
 
     @discardableResult
@@ -252,6 +270,16 @@ final class VTSurfaceView: NSView, TerminalSurface {
         return (UInt16(min(columns, Int(UInt16.max))), UInt16(min(rows, Int(UInt16.max))))
     }
 
+    private var sessionGrid: SessionGrid {
+        let size = gridSize
+        let scale = window?.backingScaleFactor ?? 2
+        return SessionGrid(
+            columns: size.columns, rows: size.rows, cellWidthPixels: UInt32((font.cellWidth * scale).rounded()),
+            cellHeightPixels: UInt32((font.cellHeight * scale).rounded()),
+            widthPixels: UInt16(clamping: Int(bounds.width * scale)),
+            heightPixels: UInt16(clamping: Int(bounds.height * scale)))
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         updateGrid()
@@ -268,9 +296,16 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard window != nil else { return }
+        displayLink?.invalidate()
+        displayLink = nil
+        guard window != nil, !session.isClosed else { return }
         viewDidChangeBackingProperties()
-        startIfNeeded()
+        if !session.isRunning { session.start(grid: sessionGrid) }
+        let link = displayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.tick(_:)))
+        link.isPaused = true
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+        scheduleRefresh()
     }
 
     private func applyFont(size: CGFloat) {
@@ -282,92 +317,19 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     private func updateGrid() {
         guard bounds.width > 0, bounds.height > 0 else { return }
-        let size = gridSize
-        let scale = window?.backingScaleFactor ?? 2
-        let cellWidth = UInt32((font.cellWidth * scale).rounded())
-        let cellHeight = UInt32((font.cellHeight * scale).rounded())
-        guard size.columns != terminal.columns || size.rows != terminal.rows else { return }
-        terminal.resize(
-            columns: size.columns, rows: size.rows, cellWidthPixels: cellWidth, cellHeightPixels: cellHeight)
-        pty?.resize(
-            columns: size.columns, rows: size.rows, widthPixels: UInt16(clamping: Int(bounds.width * scale)),
-            heightPixels: UInt16(clamping: Int(bounds.height * scale)))
-        scheduleRefresh()
-    }
-
-    private func startIfNeeded() {
-        guard pty == nil, !closed else { return }
-        updateGrid()
-        let size = gridSize
-        let terminal = terminal
+        let grid = sessionGrid
+        let pixels = terminal.cellPixels
         guard
-            let pty = PseudoTerminal(
-                launch: launch, columns: size.columns, rows: size.rows, queue: ioQueue,
-                onData: { [weak self] bytes in
-                    terminal.feed(bytes)
-                    self?.scheduleRefresh()
-                },
-                onExit: { [weak self] in
-                    DispatchQueue.main.async { self?.handleExit() }
-                })
-        else {
-            let message = Array("terminal-h: no se pudo iniciar \(launch.path)\r\n".utf8)
-            message.withUnsafeBytes { terminal.feed($0) }
-            scheduleRefresh()
-            return
-        }
-        self.pty = pty
-        pty.start()
-    }
-
-    private func handleExit() {
-        guard !closed else { return }
-        closed = true
-        blinkTimer?.invalidate()
-        delegate?.terminalSurfaceDidClose(self)
-    }
-
-    private func wireTerminal() {
-        terminal.onWritePty = { [weak self] bytes in self?.pty?.write(bytes) }
-        terminal.onTitleChanged = { [weak self] title in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.delegate?.terminalSurface(self, didChangeTitle: title)
-            }
-        }
-        terminal.onWorkingDirectoryChanged = { [weak self] path in
-            let resolved = URL(string: path).flatMap { $0.isFileURL ? $0.path : nil } ?? path
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.delegate?.terminalSurface(self, didChangeWorkingDirectory: resolved)
-            }
-        }
-        terminal.onClipboardRead = { NSPasteboard.general.string(forType: .string) }
-        terminal.onBell = { [weak self] in
-            DispatchQueue.main.async {
-                guard let self, let window = self.window, !(NSApp.isActive && window.isKeyWindow) else { return }
-                NSApp.requestUserAttention(.informationalRequest)
-            }
-        }
-        terminal.onClipboardWrite = { text in
-            DispatchQueue.main.async {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-            }
-        }
+            grid.columns != terminal.columns || grid.rows != terminal.rows
+                || grid.cellWidthPixels != pixels.width || grid.cellHeightPixels != pixels.height
+        else { return }
+        session.resize(grid)
     }
 
     func setFocused(_ value: Bool) {
         guard focused != value else { return }
         focused = value
-        if terminal.mode(1004) {
-            var buffer = [UInt8](repeating: 0, count: 8)
-            var written = 0
-            let event = value ? GHOSTTY_FOCUS_GAINED : GHOSTTY_FOCUS_LOST
-            if ghostty_focus_encode(event, &buffer, buffer.count, &written) == GHOSTTY_SUCCESS {
-                write(Array(buffer.prefix(written)))
-            }
-        }
+        session.reportFocus(value)
         restartBlink()
     }
 
@@ -399,10 +361,52 @@ final class VTSurfaceView: NSView, TerminalSurface {
         if accepted { setFocused(false) }
         return accepted
     }
+}
 
-    private static func loginShell() -> String? {
-        guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return nil }
-        return String(cString: shell)
+extension VTSurfaceView: TerminalSessionDelegate {
+    func sessionDidChangeTitle(_ title: String) {
+        delegate?.terminalSurface(self, didChangeTitle: title)
+    }
+
+    func sessionDidChangeWorkingDirectory(_ path: String) {
+        delegate?.terminalSurface(self, didChangeWorkingDirectory: path)
+    }
+
+    func sessionDidRingBell() {
+        guard let window, !(NSApp.isActive && window.isKeyWindow) else { return }
+        NSApp.requestUserAttention(.informationalRequest)
+    }
+
+    func sessionDidExit() {
+        blinkTimer?.invalidate()
+        displayLink?.invalidate()
+        displayLink = nil
+        delegate?.terminalSurfaceDidClose(self)
+    }
+}
+
+private final class DisplayLinkTarget: NSObject {
+    private weak var view: VTSurfaceView?
+
+    init(_ view: VTSurfaceView) {
+        self.view = view
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard let view else {
+            link.invalidate()
+            return
+        }
+        view.displayTick()
+    }
+}
+
+private final class PasteboardClipboard: SessionClipboard {
+    func read() -> String? { NSPasteboard.general.string(forType: .string) }
+
+    func write(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

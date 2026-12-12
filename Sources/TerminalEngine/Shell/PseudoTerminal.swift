@@ -1,15 +1,22 @@
 import Darwin
 import Foundation
+import SystemProbe
 import TerminalPty
 
 final class PseudoTerminal {
     private static let readChunk = 65_536
+    static let hangupGrace: TimeInterval = 2
+    private static let reapPollInterval: useconds_t = 50_000
 
     let processID: pid_t
-    private let descriptor: Int32
+    let descriptor: Int32
     private let readSource: DispatchSourceRead
+    private let writeSource: DispatchSourceWrite
     private let exitSource: DispatchSourceProcess
-    private var buffer: UnsafeMutableRawPointer
+    private let buffer: UnsafeMutableRawPointer
+    private let writeLock = NSLock()
+    private var pending: [UInt8] = []
+    private var writing = false
     private var closed = false
     private var started = false
 
@@ -26,11 +33,13 @@ final class PseudoTerminal {
         }
         guard pid > 0, master >= 0 else { return nil }
         _ = fcntl(master, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
 
         processID = pid
         descriptor = master
         buffer = UnsafeMutableRawPointer.allocate(byteCount: Self.readChunk, alignment: 1)
         readSource = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
+        writeSource = DispatchSource.makeWriteSource(fileDescriptor: master, queue: queue)
         exitSource = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
 
         let chunk = Self.readChunk
@@ -43,7 +52,10 @@ final class PseudoTerminal {
                 onExit()
             }
         }
-        readSource.setCancelHandler { Darwin.close(master) }
+        let closer = DescriptorCloser(descriptor: master, sources: 2)
+        readSource.setCancelHandler { closer.release() }
+        writeSource.setCancelHandler { closer.release() }
+        writeSource.setEventHandler { [weak self] in self?.flush() }
         exitSource.setEventHandler { [exitSource] in
             var status: Int32 = 0
             waitpid(pid, &status, WNOHANG)
@@ -64,39 +76,134 @@ final class PseudoTerminal {
         buffer.deallocate()
     }
 
+    var foregroundProcess: RunningProcess? {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard !closed else { return nil }
+        return ProcessProbe.foregroundProcess(terminal: descriptor, shell: processID)
+    }
+
     func write(_ bytes: UnsafeRawBufferPointer) {
-        guard !closed, var base = bytes.baseAddress else { return }
-        var remaining = bytes.count
-        while remaining > 0 {
-            let written = Darwin.write(descriptor, base, remaining)
-            if written < 0 {
-                if errno == EINTR || errno == EAGAIN { continue }
-                return
-            }
-            remaining -= written
-            base += written
+        guard let base = bytes.baseAddress, bytes.count > 0 else { return }
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard !closed else { return }
+        var offset = 0
+        if pending.isEmpty {
+            offset = Self.writeAvailable(descriptor, base, bytes.count)
+            guard offset >= 0 else { return }
         }
+        guard offset < bytes.count else { return }
+        pending.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[offset...]))
+        guard !writing else { return }
+        writing = true
+        writeSource.resume()
     }
 
     func write(_ bytes: [UInt8]) {
         bytes.withUnsafeBytes { write($0) }
     }
 
+    var pendingByteCount: Int {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        return pending.count
+    }
+
+    private func flush() {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard writing else { return }
+        let written = pending.withUnsafeBytes { raw -> Int in
+            guard let base = raw.baseAddress else { return 0 }
+            return Self.writeAvailable(descriptor, base, raw.count)
+        }
+        if written < 0 {
+            pending.removeAll()
+        } else if written > 0 {
+            pending.removeFirst(written)
+        }
+        guard pending.isEmpty else { return }
+        writing = false
+        writeSource.suspend()
+    }
+
+    private static func writeAvailable(_ descriptor: Int32, _ base: UnsafeRawPointer, _ count: Int) -> Int {
+        var offset = 0
+        while offset < count {
+            let written = Darwin.write(descriptor, base + offset, count - offset)
+            if written > 0 {
+                offset += written
+            } else if written < 0, errno == EINTR {
+                continue
+            } else if written < 0, errno == EAGAIN {
+                break
+            } else {
+                return -1
+            }
+        }
+        return offset
+    }
+
     func resize(columns: UInt16, rows: UInt16, widthPixels: UInt16, heightPixels: UInt16) {
+        writeLock.lock()
+        defer { writeLock.unlock() }
         guard !closed else { return }
         _ = terminal_pty_resize(descriptor, columns, rows, widthPixels, heightPixels)
     }
 
     func close() {
-        guard !closed else { return }
+        writeLock.lock()
+        guard !closed else {
+            writeLock.unlock()
+            return
+        }
         closed = true
+        pending.removeAll()
+        if !writing { writeSource.resume() }
+        writing = false
+        writeLock.unlock()
+
         if !started {
             readSource.resume()
             exitSource.resume()
         }
+        writeSource.cancel()
         readSource.cancel()
         exitSource.cancel()
         kill(processID, SIGHUP)
+        let pid = processID
+        DispatchQueue.global(qos: .utility).async { Self.reap(pid) }
+    }
+
+    static func reap(_ pid: pid_t, grace: TimeInterval = hangupGrace) {
+        var status: Int32 = 0
+        let deadline = Date().addingTimeInterval(grace)
+        while Date() < deadline {
+            if waitpid(pid, &status, WNOHANG) != 0 { return }
+            usleep(reapPollInterval)
+        }
+        kill(pid, SIGKILL)
+        waitpid(pid, &status, 0)
+    }
+}
+
+private final class DescriptorCloser {
+    private let descriptor: Int32
+    private let lock = NSLock()
+    private var remaining: Int
+
+    init(descriptor: Int32, sources: Int) {
+        self.descriptor = descriptor
+        remaining = sources
+    }
+
+    func release() {
+        lock.lock()
+        remaining -= 1
+        let last = remaining == 0
+        lock.unlock()
+        if last { Darwin.close(descriptor) }
     }
 }
 

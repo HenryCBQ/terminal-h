@@ -3,6 +3,8 @@ import TerminalCore
 internal import GhosttyVt
 
 final class VTTerminal {
+    static let scrollbackByteLimit = 128 * 1024 * 1024
+
     let handle: GhosttyTerminal
     private let lock = NSLock()
 
@@ -12,12 +14,14 @@ final class VTTerminal {
     var onBell: (() -> Void)?
     var onClipboardWrite: ((String) -> Void)?
     var onClipboardRead: (() -> String?)?
+    var onRenderHoldEnded: (() -> Void)?
     let blockRecorder = VTBlockRecorder()
 
     private(set) var columns: UInt16
     private(set) var rows: UInt16
     private var cellWidthPixels: UInt32 = 1
     private var cellHeightPixels: UInt32 = 1
+    private var renderHeldSince: Date?
 
     init?(
         columns: UInt16, rows: UInt16, scrollbackLines: Int, palette: ThemePalette, cursorStyle: CursorStyle,
@@ -28,8 +32,8 @@ final class VTTerminal {
         handle = terminal
         self.columns = columns
         self.rows = rows
-        configure(
-            scrollbackLines: scrollbackLines, palette: palette, cursorStyle: cursorStyle, cursorBlink: cursorBlink)
+        configurePalette(palette)
+        configure(scrollbackLines: scrollbackLines, cursorStyle: cursorStyle, cursorBlink: cursorBlink)
         installCallbacks()
     }
 
@@ -46,6 +50,15 @@ final class VTTerminal {
         guard let base = bytes.baseAddress else { return }
         withLock { ghostty_terminal_vt_write($0, base.assumingMemoryBound(to: UInt8.self), bytes.count) }
     }
+
+    func apply(scrollbackLines: Int, cursorStyle: CursorStyle, cursorBlink: Bool) {
+        withLock { _ in configure(scrollbackLines: scrollbackLines, cursorStyle: cursorStyle, cursorBlink: cursorBlink)
+        }
+    }
+
+    var renderHoldStart: Date? { withLock { _ in renderHeldSince } }
+
+    var cellPixels: (width: UInt32, height: UInt32) { withLock { _ in (cellWidthPixels, cellHeightPixels) } }
 
     func resize(columns: UInt16, rows: UInt16, cellWidthPixels: UInt32, cellHeightPixels: UInt32) {
         withLock {
@@ -153,10 +166,19 @@ final class VTTerminal {
         }
     }
 
-    private func configure(scrollbackLines: Int, palette: ThemePalette, cursorStyle: CursorStyle, cursorBlink: Bool) {
+    private func configure(scrollbackLines: Int, cursorStyle: CursorStyle, cursorBlink: Bool) {
         var lines = max(scrollbackLines, 0)
+        var bytes = lines == 0 ? 0 : Self.scrollbackByteLimit
+        _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes)
         _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
 
+        var style = cursorStyle.ghostty
+        var blink = cursorBlink
+        _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
+        _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
+    }
+
+    private func configurePalette(_ palette: ThemePalette) {
         var foreground = palette.foreground.rgb
         var background = palette.background.rgb
         var cursor = palette.cursor.rgb
@@ -170,11 +192,6 @@ final class VTTerminal {
         }
         for (index, color) in palette.ansi.prefix(colors.count).enumerated() { colors[index] = color.rgb }
         _ = colors.withUnsafeBytes { ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, $0.baseAddress) }
-
-        var style = cursorStyle.ghostty
-        var blink = cursorBlink
-        _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
-        _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
     }
 
     private func installCallbacks() {
@@ -261,6 +278,12 @@ final class VTTerminal {
         let reset: GhosttyTerminalResetFn = { _, userdata in
             VTTerminal.from(userdata)?.blockRecorder.reset()
         }
+        let renderHold: GhosttyTerminalRenderHoldFn = { _, userdata, held in
+            guard let terminal = VTTerminal.from(userdata) else { return }
+            terminal.renderHeldSince = held ? Date() : nil
+            if !held { terminal.onRenderHoldEnded?() }
+        }
+        set(GHOSTTY_TERMINAL_OPT_RENDER_HOLD, unsafeBitCast(renderHold, to: UnsafeRawPointer.self))
         set(GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(semanticPrompt, to: UnsafeRawPointer.self))
         set(GHOSTTY_TERMINAL_OPT_RESET, unsafeBitCast(reset, to: UnsafeRawPointer.self))
     }

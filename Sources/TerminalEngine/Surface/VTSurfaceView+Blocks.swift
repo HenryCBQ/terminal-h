@@ -34,11 +34,59 @@ extension VTSurfaceView {
         let spans = terminal.isAlternateScreen ? [] : Self.spans(for: terminal.blocks(), total: scrollbar.total)
         lastBlockVersion = terminal.blockVersion
         guard spans != blockSpans else { return }
+        let changes = Self.changedRows(from: blockSpans, to: spans)
         blockSpans = spans
         if let selected = selectedBlockID, !spans.contains(where: { $0.block.id == selected }) {
             selectedBlockID = nil
         }
-        needsDisplay = true
+        invalidate(changes)
+    }
+
+    struct BlockRowChanges: Equatable {
+        var fullRows: [ClosedRange<Int>] = []
+        var gutterRows: [ClosedRange<Int>] = []
+    }
+
+    static func changedRows(from old: [VTBlockSpan], to new: [VTBlockSpan]) -> BlockRowChanges {
+        var changes = BlockRowChanges()
+        let previous = Dictionary(old.map { ($0.block.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let current = Dictionary(new.map { ($0.block.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for span in new {
+            guard let before = previous[span.block.id] else {
+                changes.fullRows.append(span.firstRow...span.lastRow)
+                continue
+            }
+            guard before != span else { continue }
+            if before.block == span.block, before.firstRow == span.firstRow, before.isFirst == span.isFirst {
+                let low = min(before.lastRow, span.lastRow)
+                let high = max(before.lastRow, span.lastRow)
+                changes.fullRows.append(low...high)
+                changes.gutterRows.append(span.firstRow...high)
+            } else {
+                changes.fullRows.append(min(before.firstRow, span.firstRow)...max(before.lastRow, span.lastRow))
+            }
+        }
+        for span in old where current[span.block.id] == nil {
+            changes.fullRows.append(span.firstRow...span.lastRow)
+        }
+        return changes
+    }
+
+    private func invalidate(_ changes: BlockRowChanges) {
+        let visible = 0...max(frameState.rows.count - 1, 0)
+        func viewportRange(_ rows: ClosedRange<Int>) -> ClosedRange<Int>? {
+            let first = max(viewportRow(rows.lowerBound), visible.lowerBound)
+            let last = min(viewportRow(rows.upperBound), visible.upperBound)
+            return first <= last ? first...last : nil
+        }
+        for rows in changes.fullRows.compactMap(viewportRange) {
+            setNeedsDisplay(blockRect(rows).insetBy(dx: 0, dy: -1))
+        }
+        for rows in changes.gutterRows.compactMap(viewportRange) {
+            var rect = blockRect(rows)
+            rect.size.width = Self.padding.width
+            setNeedsDisplay(rect)
+        }
     }
 
     static func spans(for blocks: [VTBlock], total: Int) -> [VTBlockSpan] {

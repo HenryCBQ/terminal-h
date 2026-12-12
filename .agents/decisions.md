@@ -70,3 +70,33 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Decision:** the app ships Ghostty's shell integration scripts (copied from the pinned `VT_TAG`) in `Contents/Resources/shell-integration` and its `xterm-ghostty` terminfo, compiled with `tic -x` from `Resources/terminfo/xterm-ghostty.terminfo`. `ShellLaunchBuilder` injects them like Ghostty does: `ZDOTDIR` for zsh, `XDG_DATA_DIRS` for fish, `--posix` + `ENV` for bash (but not `/bin/bash` 3.2, which the scripts do not support).
 - **Why:** OSC 133 prompt marks (click-to-move, future command blocks), OSC 7 working directory and titles for zsh, bash and fish without maintaining our own scripts. libghostty-vt implements exactly what `xterm-ghostty` declares.
 - **Consequence:** `scripts/build-app.sh` fails without `vendor/shell-integration`. Without the compiled terminfo the shell falls back to `TERM=xterm-256color`.
+
+## Scrollback has a byte cap as well as a line count
+
+- **Decision:** `VTTerminal` sets `GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES` from `scrollback` **and** `GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES` to `VTTerminal.scrollbackByteLimit` (128 MB; 0 when `scrollback` is 0).
+- **Why:** libghostty-vt applies whichever limit is hit first, and the byte limit defaults to 10,000 bytes (one ~400 KB page). With only the line count set, a terminal kept ~1,000 lines at 80 columns and ~330 at 160. The cap stops a runaway program from eating memory in a wide window.
+- **Consequence:** do not drop either call. Peak memory after a large `cat` is now ~50 MB higher than before; that is the history the user asked for.
+
+## PTY writes never block
+
+- **Decision:** the PTY master is `O_NONBLOCK`. `PseudoTerminal.write` writes what the kernel takes and queues the rest behind a `DispatchSourceWrite`; the descriptor is closed only after both the read and write sources are cancelled. `close()` sends `SIGHUP` and reaps the child on a utility queue, escalating to `SIGKILL` after `hangupGrace`.
+- **Why:** a blocking write on the main thread froze the app when pasting into a program in raw mode that was not reading, and replies written from libghostty-vt callbacks (under the terminal lock, on the io queue) could deadlock reading and writing. Closing without `waitpid` left a zombie per closed pane.
+- **Consequence:** never write to the descriptor directly; go through `write`. Never add a blocking `waitpid` on the main thread.
+
+## Frames follow the display, and synchronized output holds them
+
+- **Decision:** output only marks a refresh as pending; a paused-when-idle `CADisplayLink` on the surface reads the frame once per screen refresh. While a program holds rendering with mode 2026 (`GHOSTTY_TERMINAL_OPT_RENDER_HOLD`), refreshes are skipped for up to `renderHoldTimeout` (1 s).
+- **Why:** one main-queue refresh per PTY chunk redrew more often than the screen and contended for the terminal lock under heavy output. Claude Code and other TUIs wrap frames in mode 2026; drawing in the middle showed half-written screens. The timeout protects against a program that never releases the hold, as Ghostty does.
+- **Consequence:** call `scheduleRefresh()`, never `refresh()` directly. A surface outside a window has no display link and refreshes immediately.
+
+## ⌘-click opens only web and mail links
+
+- **Decision:** `VTLinkPolicy` opens `http`, `https` and `mailto`, reveals `file://` in Finder, and rejects every other scheme. Holding ⌘ over a link shows its destination as a tooltip.
+- **Why:** an OSC 8 link shows one text and can point anywhere, including `file:///…/Something.app` or a custom URL scheme that launches an app.
+- **Consequence:** widen the list only for a scheme that cannot run code.
+
+## The sidebar is AppKit and built on first use
+
+- **Decision:** the window content is the workspace view controller until ⌘B; the first toggle wraps it in an `NSSplitViewController` with a sidebar item. Sidebar views live in `TerminalPanels` and receive plain values (`SidebarContext`).
+- **Why:** nothing should cost startup time until it is used, and panels must not depend on the engine. AppKit gives the native sidebar material and collapse animation without SwiftUI.
+- **Consequence:** do not create the split view eagerly. A panel that needs terminal data gets it through `TerminalUI`.

@@ -114,4 +114,38 @@ struct BlockSpanTests {
         let spans = VTSurfaceView.spans(for: [block(0, row: 5), block(1, row: 5)], total: 3)
         #expect(spans.allSatisfy { $0.lastRow >= $0.firstRow })
     }
+
+    @Test func aGrowingBlockOnlyInvalidatesItsNewRowsAndGutter() {
+        let started = Date(timeIntervalSince1970: 0)
+        let running = VTBlock(
+            id: 3, command: "cat", promptRow: 10, outputRow: 11, started: started, finished: nil, exitCode: nil)
+        let before = [VTBlockSpan(block: running, firstRow: 10, lastRow: 20, isFirst: false)]
+        let after = [VTBlockSpan(block: running, firstRow: 10, lastRow: 25, isFirst: false)]
+        let changes = VTSurfaceView.changedRows(from: before, to: after)
+        #expect(changes.fullRows == [20...25])
+        #expect(changes.gutterRows == [10...25])
+    }
+
+    @Test func newRemovedAndChangedBlocksInvalidateTheirRows() {
+        let started = Date(timeIntervalSince1970: 0)
+        let first = VTBlock(
+            id: 1, command: "ls", promptRow: 0, outputRow: 1, started: started, finished: nil, exitCode: nil)
+        let done = VTBlock(
+            id: 1, command: "ls", promptRow: 0, outputRow: 1, started: started, finished: started, exitCode: 1)
+        let gone = VTBlock(id: 0, command: "", promptRow: 0, outputRow: nil, started: nil, finished: nil, exitCode: nil)
+        let next = VTBlock(id: 2, command: "", promptRow: 6, outputRow: nil, started: nil, finished: nil, exitCode: nil)
+        let changes = VTSurfaceView.changedRows(
+            from: [
+                VTBlockSpan(block: gone, firstRow: 0, lastRow: 0, isFirst: true),
+                VTBlockSpan(block: first, firstRow: 1, lastRow: 5, isFirst: false),
+            ],
+            to: [
+                VTBlockSpan(block: done, firstRow: 1, lastRow: 5, isFirst: true),
+                VTBlockSpan(block: next, firstRow: 6, lastRow: 9, isFirst: false),
+            ])
+        #expect(changes.fullRows.contains(1...5))
+        #expect(changes.fullRows.contains(6...9))
+        #expect(changes.fullRows.contains(0...0))
+        #expect(changes.gutterRows.isEmpty)
+    }
 }

@@ -1,0 +1,37 @@
+public enum CloseScope: Sendable {
+    case pane
+    case window
+    case application
+}
+
+public struct CloseWarning: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+    public let confirmTitle: String
+
+    public static let cancelTitle = "Cancelar"
+
+    public init?(scope: CloseScope, runningProcesses: [String]) {
+        var seen = Set<String>()
+        let names = runningProcesses.filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard let first = names.first else { return nil }
+        switch scope {
+        case .pane:
+            title = "¿Cerrar este panel?"
+            confirmTitle = "Cerrar"
+        case .window:
+            title = "¿Cerrar esta ventana?"
+            confirmTitle = "Cerrar"
+        case .application:
+            title = "¿Salir de terminal-h?"
+            confirmTitle = "Salir"
+        }
+        if names.count == 1 {
+            detail = "Se terminará «\(first)», que sigue en ejecución."
+        } else {
+            let quoted = names.map { "«\($0)»" }
+            let list = quoted.dropLast().joined(separator: ", ") + " y " + (quoted.last ?? "")
+            detail = "Se terminarán \(list), que siguen en ejecución."
+        }
+    }
+}

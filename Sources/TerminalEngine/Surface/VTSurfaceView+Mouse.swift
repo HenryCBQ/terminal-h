@@ -82,7 +82,7 @@ extension VTSurfaceView {
         let clicked = pressedCell == VTCellPosition(column: position.column, row: position.row)
         pressedCell = nil
         if clicked, event.modifierFlags.contains(.command), let url = link(at: position.column, row: position.row) {
-            NSWorkspace.shared.open(url)
+            follow(url)
             return
         }
         if reportsMouse(event) {
@@ -97,6 +97,14 @@ extension VTSurfaceView {
         }
     }
 
+    private func follow(_ url: URL) {
+        switch VTLinkPolicy.action(for: url) {
+        case .open: NSWorkspace.shared.open(url)
+        case .reveal: NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .reject: NSSound.beep()
+        }
+    }
+
     func link(at column: Int, row: Int) -> URL? {
         guard row < frameState.rows.count else { return nil }
         if let uri = terminal.hyperlink(column: column, row: row), let url = URL(string: uri) { return url }
@@ -108,7 +116,9 @@ extension VTSurfaceView {
         guard config.shellIntegration, !terminal.isAlternateScreen, terminal.isCursorAtPrompt,
             abs(row - cursor.row) <= Self.clickToMoveRowLimit
         else { return }
-        let distance = (row - cursor.row) * frameState.columns + (column - cursor.column)
+        let distance = VTCursorMotion.arrowPresses(
+            in: frameState.rows, columns: frameState.columns,
+            from: VTCellPosition(column: cursor.column, row: cursor.row), to: VTCellPosition(column: column, row: row))
         guard distance != 0 else { return }
         let arrow = VTKeyInput(
             action: .press, keyCode: distance < 0 ? Self.leftArrowKeyCode : Self.rightArrowKeyCode, modifiers: [],
@@ -121,7 +131,10 @@ extension VTSurfaceView {
 
     private func updatePointer(for event: NSEvent) {
         let position = location(of: event)
-        let overLink = event.modifierFlags.contains(.command) && link(at: position.column, row: position.row) != nil
+        let target = event.modifierFlags.contains(.command) ? link(at: position.column, row: position.row) : nil
+        let destination = target.map { $0.isFileURL ? $0.path : $0.absoluteString }
+        if toolTip != destination { toolTip = destination }
+        let overLink = target != nil
         guard overLink != pointerOverLink else { return }
         pointerOverLink = overLink
         (overLink ? NSCursor.pointingHand : NSCursor.iBeam).set()

@@ -26,10 +26,10 @@ final class PaneContainer: NSView {
         addSubview(view)
     }
 
-    var panes: [TerminalPane] {
-        var result: [TerminalPane] = []
+    var panes: [any WorkspacePane] {
+        var result: [any WorkspacePane] = []
         func collect(_ view: NSView) {
-            if let pane = view as? TerminalPane {
+            if let pane = view as? any WorkspacePane {
                 result.append(pane)
             } else {
                 view.subviews.forEach(collect)
@@ -39,7 +39,7 @@ final class PaneContainer: NSView {
         return result
     }
 
-    func split(_ pane: TerminalPane, direction: SplitDirection, adding newPane: TerminalPane) {
+    func split(_ pane: any WorkspacePane, direction: SplitDirection, adding newPane: any WorkspacePane) {
         guard let parent = pane.superview else { return }
         let split = ThinSplitView()
         split.isVertical = direction == .right
@@ -52,7 +52,7 @@ final class PaneContainer: NSView {
             split.autoresizingMask = [.width, .height]
             parent.replaceSubview(pane, with: split)
         }
-        for child in [pane, newPane] {
+        for child in [pane, newPane] as [NSView] {
             child.autoresizingMask = [.width, .height]
             split.addSubview(child)
         }
@@ -63,7 +63,7 @@ final class PaneContainer: NSView {
     }
 
     @discardableResult
-    func remove(_ pane: TerminalPane) -> Bool {
+    func remove(_ pane: any WorkspacePane) -> Bool {
         guard let parent = pane.superview else { return panes.isEmpty }
         pane.removeFromSuperview()
         guard let split = parent as? NSSplitView, split.subviews.count == 1, let survivor = split.subviews.first,

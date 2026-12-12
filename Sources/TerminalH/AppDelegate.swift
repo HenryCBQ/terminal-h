@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let running = controllers.flatMap(\.runningProcesses)
+        return CloseConfirmation.confirmQuit(runningProcesses: running) ? .terminateNow : .terminateCancel
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { openWorkspace(asTab: false) }
         return true
@@ -70,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .decreaseFontSize: activeController?.perform(.decreaseFontSize)
         case .resetFontSize: activeController?.perform(.resetFontSize)
         case .showPalette: activeController.map { palette.toggle(over: $0) }
+        case .toggleSidebar: activeController?.toggleSidebar()
         case .openConfig: NSWorkspace.shared.open(location.configFile)
         case .openSnippets:
             catalog.ensureUserFile()

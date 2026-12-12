@@ -13,6 +13,7 @@
 | `make verify`  | `lint` + `arch` + `build` + `test`: lo mínimo antes de entregar algo |
 | `make run`     | Arma la app en modo debug en `build/` y la abre                     |
 | `make app`     | Arma la app en modo release en `build/`                             |
+| `make bench`   | Arma la app en release y mide arranque, memoria y un `cat` de 25 MB ([cómo](../motor-terminal.md#cómo-medir)) |
 | `make install` | Igual que `./install.sh`                                            |
 | `make clean`   | Borra `.build/` y `build/` (no toca `vendor/`)                      |
 

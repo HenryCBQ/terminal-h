@@ -45,6 +45,7 @@ enum MainMenu {
         let view = submenu(in: main, title: "Ver")
         add(.showPalette, to: view, target: target)
         add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])).isHidden = true
+        add(.toggleSidebar, to: view, target: target)
         view.addItem(.separator())
         add(.increaseFontSize, to: view, target: target)
         add(.increaseFontSize, to: view, target: target, override: KeyShortcut("=")).isHidden = true

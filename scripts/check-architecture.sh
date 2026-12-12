@@ -15,10 +15,15 @@ forbid() {
     fi
 }
 
-forbid Sources/TerminalCore "AppKit|SwiftUI|GhosttyVt|TerminalPty|TerminalEngine|TerminalUI" \
+forbid Sources/TerminalCore "AppKit|SwiftUI|GhosttyVt|TerminalPty|SystemProbe|TerminalEngine|TerminalPanels|TerminalUI" \
     "TerminalCore must only depend on Foundation"
-forbid Sources/TerminalEngine "TerminalUI|SwiftUI" "TerminalEngine must not depend on the UI layer"
-forbid Sources/TerminalUI "GhosttyVt|TerminalPty" "Only TerminalEngine may import libghostty-vt or the PTY"
+forbid Sources/SystemProbe "AppKit|SwiftUI|GhosttyVt|TerminalPty|TerminalCore|TerminalEngine|TerminalPanels|TerminalUI" \
+    "SystemProbe must only depend on Darwin and Foundation"
+forbid Sources/TerminalEngine "TerminalUI|TerminalPanels|SwiftUI" "TerminalEngine must not depend on the UI layer"
+forbid Sources/TerminalEngine/Session "AppKit|CoreText" "TerminalSession must not depend on AppKit"
+forbid Sources/TerminalPanels "SwiftUI|GhosttyVt|TerminalPty|TerminalEngine|TerminalUI" \
+    "TerminalPanels must only depend on AppKit, TerminalCore and SystemProbe"
+forbid Sources/TerminalUI "GhosttyVt|TerminalPty|SwiftUI" "Only TerminalEngine may import libghostty-vt or the PTY"
 forbid Sources/TerminalH "GhosttyVt|TerminalPty" "Only TerminalEngine may import libghostty-vt or the PTY"
 
 leaked=$(grep -rnE "^\s*(public\s+)?import\s+GhosttyVt\b" Sources/TerminalEngine --include='*.swift' || true)

@@ -19,7 +19,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public static let defaults = AppConfig(
         fontFamily: nil,
         fontSize: 13,
-        scrollback: 10_000,
+        scrollback: 50_000,
         shell: nil,
         optionAsMeta: false,
         cursorStyle: .bar,

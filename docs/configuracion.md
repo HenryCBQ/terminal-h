@@ -1,6 +1,8 @@
 # Configuración
 
-Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica los cambios con ⇧⌘R, sin reiniciar.
+Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica los cambios con ⇧⌘R, sin reiniciar: la fuente, el historial, el cursor y su parpadeo cambian también en las terminales ya abiertas. `shell` y `shellIntegration` solo afectan a las terminales nuevas.
+
+Si tu `config.json` se creó con una versión anterior, puede tener `"scrollback": 10000` escrito. La app nunca reescribe tu archivo: sube el número a mano si quieres más historial.
 
 ## `config.json`
 
@@ -8,7 +10,7 @@ Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica l
 | ------------------ | ----------- | ----------------------------------------------------------------------------------------- |
 | `fontFamily`       | (vacío)     | Fuente monoespaciada instalada, por ejemplo `"JetBrains Mono"`. Vacío usa SF Mono           |
 | `fontSize`         | `13`        | Tamaño en puntos. Admite decimales                                                        |
-| `scrollback`       | `10000`     | Líneas de historial aproximadas por terminal                                              |
+| `scrollback`       | `50000`     | Líneas de historial por terminal (se guardan unas pocas más, en bloques). `0` lo desactiva. Además hay un tope de 128 MB por terminal, que solo se alcanza con ventanas muy anchas llenas de colores. La memoria solo se usa a medida que el historial se llena |
 | `shell`            | (vacío)     | Shell a usar. Vacío usa el de tu usuario                                                  |
 | `optionAsMeta`     | `false`     | `true` hace que ⌥ actúe como Alt (útil en Emacs o para saltar palabras), pero impide escribir tildes y ñ con ⌥ |
 | `cursorStyle`      | `"bar"`     | `bar`, `block` o `underline`                                                              |

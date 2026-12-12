@@ -30,6 +30,6 @@ Also required:
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
 | anything the user sees or types into           | `make run` and look at it; take a screenshot. Say what you could not exercise yourself |
 | the libghostty-vt pin or a build script        | `make engine` from a clean cache, then `make app`, and report the `.app` size          |
-| startup, rendering, or memory-sensitive code   | the measurements in [docs/motor-terminal.md](../../docs/motor-terminal.md) § Cómo medir |
+| startup, rendering, or memory-sensitive code   | `make bench` before and after, interleaved ([docs/motor-terminal.md](../../docs/motor-terminal.md) § Cómo medir) |
 
 If a command cannot be run, say which one and what risk that leaves. Do not present unrun commands as passing.

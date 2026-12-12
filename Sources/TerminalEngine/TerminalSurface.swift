@@ -24,6 +24,7 @@ public enum TerminalAction: Sendable {
 public protocol TerminalSurface: AnyObject {
     var view: NSView { get }
     var delegate: TerminalSurfaceDelegate? { get set }
+    var runningProcessName: String? { get }
     func focus()
     func insert(_ text: String)
     func submit()

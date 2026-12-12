@@ -48,6 +48,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
     case decreaseFontSize
     case resetFontSize
     case showPalette
+    case toggleSidebar
     case openConfig
     case openSnippets
     case reloadConfig
@@ -70,6 +71,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .decreaseFontSize: return "Reducir letra"
         case .resetFontSize: return "Tamaño de letra normal"
         case .showPalette: return "Paleta de comandos…"
+        case .toggleSidebar: return "Mostrar u ocultar la barra lateral"
         case .openConfig: return "Configuración…"
         case .openSnippets: return "Editar snippets…"
         case .reloadConfig: return "Recargar configuración y snippets"
@@ -94,6 +96,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .decreaseFontSize: return KeyShortcut("-")
         case .resetFontSize: return KeyShortcut("0")
         case .showPalette: return KeyShortcut("p")
+        case .toggleSidebar: return KeyShortcut("b")
         case .openConfig: return KeyShortcut(",")
         case .openSnippets: return nil
         case .reloadConfig: return KeyShortcut("r", [.command, .shift])

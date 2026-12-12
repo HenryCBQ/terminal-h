@@ -27,7 +27,8 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |
 | ⌘] / ⌘[ | Panel siguiente / anterior |
 | ⇧⌘] / ⇧⌘[ · ⌘1…9 | Cambiar de pestaña |
-| ⌘W | Cerrar panel |
+| ⌘W | Cerrar panel (pregunta si hay un programa en marcha) |
+| ⌘B | Mostrar u ocultar la barra lateral |
 | ⌘K | Limpiar pantalla |
 | ⌘+ / ⌘- / ⌘0 | Tamaño de letra |
 | ⌘, | Abrir configuración |
@@ -37,7 +38,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘↑ / ⌘↓ | Bloque anterior / siguiente |
 | ⌥⌘C / ⇧⌘C | Copiar la salida / el comando del bloque |
 | Clic en el margen izquierdo | Selecciona el bloque |
-| ⌘clic en un enlace | Lo abre (enlaces OSC 8 y URLs en texto) |
+| ⌘clic en un enlace | Abre las páginas web y los correos; los `file://` se muestran en Finder. Con ⌘ pulsado, el destino sale al pasar el ratón |
 | ⇧ + ratón | Selecciona texto aunque el programa use el ratón (vim, htop) |
 
 En la paleta: **↵** escribe el comando en la terminal sin ejecutarlo; **⌘↵** lo ejecuta. Los comandos marcados ⚠︎ nunca se ejecutan directo.
@@ -58,6 +59,6 @@ Guía completa en [docs/setup/desarrollo.md](docs/setup/desarrollo.md). Si eres 
 
 ## Hoja de ruta
 
-Hecho: motor propio, pestañas, paneles, paleta con snippets y bloques de comandos. Lo siguiente: editor de la línea de comandos, búsqueda en el historial, explorador de archivos, visor de CSV/XLSX y monitor del sistema. Estado detallado en [docs/README.md](docs/README.md#hoja-de-ruta).
+Hecho: motor propio, pestañas, paneles, paleta con snippets, bloques de comandos, los arreglos del motor (historial, PTY, salida sincronizada) y la base para paneles y barra lateral. Lo siguiente: identidad visual y búsqueda, visor de archivos (código, JSON, Markdown, CSV, XLSX), explorador y monitor del sistema, y el editor de la línea de comandos. Orden y motivos en [docs/plan-por-fases.md](docs/plan-por-fases.md). Estado detallado en [docs/README.md](docs/README.md#hoja-de-ruta).
 
 Licencias de terceros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

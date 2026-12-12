@@ -1,16 +1,10 @@
 import AppKit
 import TerminalEngine
 
-protocol TerminalPaneDelegate: AnyObject {
-    func paneDidUpdateTitle(_ pane: TerminalPane)
-    func paneDidTerminate(_ pane: TerminalPane)
-    func paneDidBecomeFocused(_ pane: TerminalPane)
-}
-
-final class TerminalPane: NSView, TerminalSurfaceDelegate {
+final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private static let defaultTitle = "terminal-h"
 
-    weak var delegate: TerminalPaneDelegate?
+    weak var paneDelegate: WorkspacePaneDelegate?
     private let surface: TerminalSurface
     private(set) var title = TerminalPane.defaultTitle
     private(set) var workingDirectory: String?
@@ -35,6 +29,8 @@ final class TerminalPane: NSView, TerminalSurfaceDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    var runningProcessName: String? { surface.runningProcessName }
+
     func focus() { surface.focus() }
     func type(_ text: String) { surface.insert(text) }
 
@@ -48,13 +44,14 @@ final class TerminalPane: NSView, TerminalSurfaceDelegate {
 
     func terminalSurface(_ surface: TerminalSurface, didChangeTitle title: String) {
         self.title = title.isEmpty ? Self.defaultTitle : title
-        delegate?.paneDidUpdateTitle(self)
+        paneDelegate?.paneDidChange(self)
     }
 
     func terminalSurface(_ surface: TerminalSurface, didChangeWorkingDirectory path: String) {
         workingDirectory = path
+        paneDelegate?.paneDidChange(self)
     }
 
-    func terminalSurfaceDidClose(_ surface: TerminalSurface) { delegate?.paneDidTerminate(self) }
-    func terminalSurfaceDidFocus(_ surface: TerminalSurface) { delegate?.paneDidBecomeFocused(self) }
+    func terminalSurfaceDidClose(_ surface: TerminalSurface) { paneDelegate?.paneDidTerminate(self) }
+    func terminalSurfaceDidFocus(_ surface: TerminalSurface) { paneDelegate?.paneDidBecomeFocused(self) }
 }

@@ -163,4 +163,47 @@ struct VTTerminalTests {
         let (frame, _) = try read(terminal)
         #expect(text(of: frame.rows[0]) == "abcdefghijKLMNO")
     }
+
+    @Test func scrollbackKeepsTheConfiguredLinesOnWideTerminals() throws {
+        let terminal = try #require(
+            VTTerminal(
+                columns: 160, rows: 40, scrollbackLines: 5_000, palette: .midnight, cursorStyle: .bar,
+                cursorBlink: true))
+        let line = String(repeating: "x", count: 120)
+        feed(terminal, (0..<8_000).map { "\($0) \(line)" }.joined(separator: "\r\n"))
+        #expect(terminal.scrollbar.total >= 5_000)
+        #expect(terminal.scrollbar.total < 8_000)
+    }
+
+    @Test func applyingConfigChangesTheScrollbackLimit() throws {
+        let terminal = try makeTerminal(columns: 20, rows: 4)
+        terminal.apply(scrollbackLines: 5_000, cursorStyle: .block, cursorBlink: false)
+        feed(terminal, (0..<3_000).map { "l\($0)" }.joined(separator: "\r\n"))
+        #expect(terminal.scrollbar.total >= 3_000)
+        terminal.apply(scrollbackLines: 0, cursorStyle: .bar, cursorBlink: true)
+        #expect(terminal.scrollbar.total < 3_000)
+    }
+
+    @Test func synchronizedOutputHoldsRendering() throws {
+        let terminal = try makeTerminal()
+        var released = 0
+        terminal.onRenderHoldEnded = { released += 1 }
+        #expect(terminal.renderHoldStart == nil)
+        feed(terminal, "\u{1B}[?2026h")
+        #expect(terminal.renderHoldStart != nil)
+        feed(terminal, "texto\u{1B}[?2026l")
+        #expect(terminal.renderHoldStart == nil)
+        #expect(released == 1)
+    }
+
+    @Test func pasteIsBracketedOnlyWhenTheShellAsks() throws {
+        #expect(TerminalSession.pasteEncoded("ls", bracketed: false) == Array("ls".utf8))
+        let bracketed = try #require(TerminalSession.pasteEncoded("ls", bracketed: true))
+        #expect(String(decoding: bracketed, as: UTF8.self) == "\u{1B}[200~ls\u{1B}[201~")
+    }
+
+    @Test func workingDirectoryURLsBecomePaths() {
+        #expect(TerminalSession.resolvedDirectory("file://mac.local/Users/h/Proyectos") == "/Users/h/Proyectos")
+        #expect(TerminalSession.resolvedDirectory("/tmp") == "/tmp")
+    }
 }
