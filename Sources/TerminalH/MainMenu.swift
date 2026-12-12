@@ -1,0 +1,106 @@
+import AppKit
+import TerminalCore
+
+enum MainMenu {
+    static let lastTabTag = 9
+
+    static func build(target: AppDelegate) -> NSMenu {
+        let main = NSMenu()
+
+        let app = submenu(in: main, title: "terminal-h")
+        app.addItem(
+            withTitle: "Acerca de terminal-h",
+            action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        add(.openConfig, to: app, target: target)
+        add(.openSnippets, to: app, target: target)
+        add(.reloadConfig, to: app, target: target)
+        app.addItem(.separator())
+        app.addItem(withTitle: "Ocultar terminal-h", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(
+            item("Ocultar otros", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
+        app.addItem(.separator())
+        app.addItem(
+            withTitle: "Salir de terminal-h", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let shell = submenu(in: main, title: "Shell")
+        [AppCommand.newWindow, .newTab].forEach { add($0, to: shell, target: target) }
+        shell.addItem(.separator())
+        [AppCommand.splitRight, .splitDown, .nextPane, .previousPane].forEach { add($0, to: shell, target: target) }
+        shell.addItem(.separator())
+        add(.closePane, to: shell, target: target)
+
+        let edit = submenu(in: main, title: "Edición")
+        edit.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Pegar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Seleccionar todo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        add(.clearScreen, to: edit, target: target)
+
+        let view = submenu(in: main, title: "Ver")
+        add(.showPalette, to: view, target: target)
+        add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])).isHidden = true
+        view.addItem(.separator())
+        add(.increaseFontSize, to: view, target: target)
+        add(.increaseFontSize, to: view, target: target, override: KeyShortcut("=")).isHidden = true
+        add(.decreaseFontSize, to: view, target: target)
+        add(.resetFontSize, to: view, target: target)
+        view.addItem(.separator())
+        view.addItem(
+            item("Pantalla completa", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+
+        let window = submenu(in: main, title: "Ventana")
+        window.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(.separator())
+        window.addItem(item("Pestaña siguiente", #selector(NSWindow.selectNextTab(_:)), "]", [.command, .shift]))
+        window.addItem(item("Pestaña anterior", #selector(NSWindow.selectPreviousTab(_:)), "[", [.command, .shift]))
+        for number in 1...lastTabTag {
+            let title = number == lastTabTag ? "Última pestaña" : "Pestaña \(number)"
+            let tabItem = item(title, #selector(AppDelegate.selectTabByNumber(_:)), "\(number)", [.command])
+            tabItem.tag = number
+            tabItem.target = target
+            window.addItem(tabItem)
+        }
+        NSApp.windowsMenu = window
+        return main
+    }
+
+    private static func submenu(in main: NSMenu, title: String) -> NSMenu {
+        let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: title)
+        holder.submenu = menu
+        main.addItem(holder)
+        return menu
+    }
+
+    @discardableResult
+    private static func add(
+        _ command: AppCommand, to menu: NSMenu, target: AppDelegate, override shortcut: KeyShortcut? = nil
+    ) -> NSMenuItem {
+        let binding = shortcut ?? command.shortcut
+        let menuItem = item(
+            command.title, #selector(AppDelegate.performMenuCommand(_:)), binding?.key ?? "",
+            binding.map { modifierFlags($0.modifiers) } ?? [])
+        menuItem.representedObject = command.rawValue
+        menuItem.target = target
+        menu.addItem(menuItem)
+        return menuItem
+    }
+
+    private static func item(
+        _ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags
+    ) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        menuItem.keyEquivalentModifierMask = modifiers
+        return menuItem
+    }
+
+    private static func modifierFlags(_ modifiers: Set<KeyShortcut.Modifier>) -> NSEvent.ModifierFlags {
+        var flags = NSEvent.ModifierFlags()
+        if modifiers.contains(.command) { flags.insert(.command) }
+        if modifiers.contains(.shift) { flags.insert(.shift) }
+        if modifiers.contains(.option) { flags.insert(.option) }
+        if modifiers.contains(.control) { flags.insert(.control) }
+        return flags
+    }
+}

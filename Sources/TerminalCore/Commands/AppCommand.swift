@@ -1,0 +1,85 @@
+public struct KeyShortcut: Hashable, Sendable {
+    public enum Modifier: Hashable, Sendable {
+        case command
+        case shift
+        case option
+        case control
+    }
+
+    public let key: String
+    public let modifiers: Set<Modifier>
+
+    public init(_ key: String, _ modifiers: Set<Modifier> = [.command]) {
+        self.key = key
+        self.modifiers = modifiers
+    }
+
+    public var symbol: String {
+        var text = ""
+        if modifiers.contains(.control) { text += "⌃" }
+        if modifiers.contains(.option) { text += "⌥" }
+        if modifiers.contains(.shift) { text += "⇧" }
+        if modifiers.contains(.command) { text += "⌘" }
+        return text + key.uppercased()
+    }
+}
+
+public enum AppCommand: String, CaseIterable, Sendable {
+    case newTab
+    case newWindow
+    case splitRight
+    case splitDown
+    case closePane
+    case nextPane
+    case previousPane
+    case clearScreen
+    case increaseFontSize
+    case decreaseFontSize
+    case resetFontSize
+    case showPalette
+    case openConfig
+    case openSnippets
+    case reloadConfig
+
+    public var title: String {
+        switch self {
+        case .newTab: return "Nueva pestaña"
+        case .newWindow: return "Nueva ventana"
+        case .splitRight: return "Dividir a la derecha"
+        case .splitDown: return "Dividir hacia abajo"
+        case .closePane: return "Cerrar panel"
+        case .nextPane: return "Panel siguiente"
+        case .previousPane: return "Panel anterior"
+        case .clearScreen: return "Limpiar pantalla"
+        case .increaseFontSize: return "Aumentar letra"
+        case .decreaseFontSize: return "Reducir letra"
+        case .resetFontSize: return "Tamaño de letra normal"
+        case .showPalette: return "Paleta de comandos…"
+        case .openConfig: return "Configuración…"
+        case .openSnippets: return "Editar snippets…"
+        case .reloadConfig: return "Recargar configuración y snippets"
+        }
+    }
+
+    public var shortcut: KeyShortcut? {
+        switch self {
+        case .newTab: return KeyShortcut("t")
+        case .newWindow: return KeyShortcut("n")
+        case .splitRight: return KeyShortcut("d")
+        case .splitDown: return KeyShortcut("d", [.command, .shift])
+        case .closePane: return KeyShortcut("w")
+        case .nextPane: return KeyShortcut("]")
+        case .previousPane: return KeyShortcut("[")
+        case .clearScreen: return KeyShortcut("k")
+        case .increaseFontSize: return KeyShortcut("+")
+        case .decreaseFontSize: return KeyShortcut("-")
+        case .resetFontSize: return KeyShortcut("0")
+        case .showPalette: return KeyShortcut("p")
+        case .openConfig: return KeyShortcut(",")
+        case .openSnippets: return nil
+        case .reloadConfig: return KeyShortcut("r", [.command, .shift])
+        }
+    }
+
+    public var showsInPalette: Bool { self != .showPalette }
+}

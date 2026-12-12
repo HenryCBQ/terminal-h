@@ -1,0 +1,247 @@
+import AppKit
+
+extension VTSurfaceView {
+    private static let wheelLinesPerNotch: CGFloat = 3
+    private static let clickToMoveRowLimit = 20
+    private static let leftArrowKeyCode: UInt16 = 0x7B
+    private static let rightArrowKeyCode: UInt16 = 0x7C
+
+    private var mouseGeometry: VTMouseGeometry {
+        let scale = window?.backingScaleFactor ?? 2
+        return VTMouseGeometry(
+            screenWidth: UInt32(max(bounds.width * scale, 0)), screenHeight: UInt32(max(bounds.height * scale, 0)),
+            cellWidth: UInt32(max((font.cellWidth * scale).rounded(), 1)),
+            cellHeight: UInt32(max((font.cellHeight * scale).rounded(), 1)),
+            paddingLeft: UInt32(Self.padding.width * scale), paddingTop: UInt32(Self.padding.height * scale))
+    }
+
+    private func location(of event: NSEvent) -> (point: NSPoint, pixels: NSPoint, column: Int, row: Int) {
+        let point = convert(event.locationInWindow, from: nil)
+        let scale = window?.backingScaleFactor ?? 2
+        let column = Int(((point.x - origin.x) / font.cellWidth).rounded(.down))
+        let row = Int(((point.y - origin.y) / font.cellHeight).rounded(.down))
+        let maxColumn = max(frameState.columns - 1, 0)
+        let maxRow = max(frameState.rows.count - 1, 0)
+        return (
+            point, NSPoint(x: point.x * scale, y: point.y * scale), min(max(column, 0), maxColumn),
+            min(max(row, 0), maxRow)
+        )
+    }
+
+    private func reportsMouse(_ event: NSEvent) -> Bool {
+        !event.modifierFlags.contains(.shift) && terminal.tracksMouse
+    }
+
+    private func sendMouse(_ action: VTMouseAction, button: VTMouseButton?, event: NSEvent, pressed: Bool) {
+        let position = location(of: event).pixels
+        let bytes = mouseEncoder.encode(
+            action: action, button: button, modifiers: Self.modifiers(event.modifierFlags), x: position.x,
+            y: position.y, geometry: mouseGeometry, anyButtonPressed: pressed, terminal: terminal)
+        write(bytes)
+    }
+
+    private func select(_ phase: VTSelectionPhase, event: NSEvent) {
+        let position = location(of: event)
+        selectionGesture.handle(
+            phase, column: position.column, row: position.row, x: position.pixels.x, y: position.pixels.y,
+            timestamp: event.timestamp, repeatInterval: NSEvent.doubleClickInterval, geometry: mouseGeometry,
+            columns: frameState.columns, terminal: terminal)
+        scheduleRefresh()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let position = location(of: event)
+        pressedCell = VTCellPosition(column: position.column, row: position.row)
+        if event.modifierFlags.contains(.command), link(at: position.column, row: position.row) != nil { return }
+        if reportsMouse(event) {
+            sendMouse(.press, button: .left, event: event, pressed: true)
+        } else {
+            select(.press, event: event)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let position = location(of: event)
+        if pressedCell != VTCellPosition(column: position.column, row: position.row) { pressedCell = nil }
+        if reportsMouse(event) {
+            sendMouse(.motion, button: .left, event: event, pressed: true)
+        } else {
+            select(.drag, event: event)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let position = location(of: event)
+        let clicked = pressedCell == VTCellPosition(column: position.column, row: position.row)
+        pressedCell = nil
+        if clicked, event.modifierFlags.contains(.command), let url = link(at: position.column, row: position.row) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        if reportsMouse(event) {
+            sendMouse(.release, button: .left, event: event, pressed: false)
+            return
+        }
+        select(.release, event: event)
+        if clicked, event.clickCount == 1,
+            event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
+        {
+            moveCursor(toColumn: position.column, row: position.row)
+        }
+    }
+
+    func link(at column: Int, row: Int) -> URL? {
+        guard row < frameState.rows.count else { return nil }
+        if let uri = terminal.hyperlink(column: column, row: row), let url = URL(string: uri) { return url }
+        return VTLinkDetector.url(in: frameState.rows[row], column: column)
+    }
+
+    private func moveCursor(toColumn column: Int, row: Int) {
+        let cursor = frameState.cursor
+        guard config.shellIntegration, !terminal.isAlternateScreen, terminal.isCursorAtPrompt,
+            abs(row - cursor.row) <= Self.clickToMoveRowLimit
+        else { return }
+        let distance = (row - cursor.row) * frameState.columns + (column - cursor.column)
+        guard distance != 0 else { return }
+        let arrow = VTKeyInput(
+            action: .press, keyCode: distance < 0 ? Self.leftArrowKeyCode : Self.rightArrowKeyCode, modifiers: [],
+            consumedModifiers: [], text: nil, unshiftedCodepoint: 0, composing: false)
+        let bytes = keyEncoder.encode(arrow, terminal: terminal, optionAsAlt: config.optionAsMeta)
+        guard !bytes.isEmpty else { return }
+        write(Array(Array(repeating: bytes, count: abs(distance)).joined()))
+        restartBlink()
+    }
+
+    private func updatePointer(for event: NSEvent) {
+        let position = location(of: event)
+        let overLink = event.modifierFlags.contains(.command) && link(at: position.column, row: position.row) != nil
+        guard overLink != pointerOverLink else { return }
+        pointerOverLink = overLink
+        (overLink ? NSCursor.pointingHand : NSCursor.iBeam).set()
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        super.flagsChanged(with: event)
+        guard let window, window.isKeyWindow else { return }
+        let point = window.mouseLocationOutsideOfEventStream
+        guard bounds.contains(convert(point, from: nil)),
+            let synthetic = NSEvent.mouseEvent(
+                with: .mouseMoved, location: point, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+        else { return }
+        updatePointer(for: synthetic)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard reportsMouse(event) else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        sendMouse(.press, button: .right, event: event, pressed: true)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        guard reportsMouse(event) else { return }
+        sendMouse(.release, button: .right, event: event, pressed: false)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard reportsMouse(event), event.buttonNumber == 2 else { return }
+        sendMouse(.press, button: .middle, event: event, pressed: true)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard reportsMouse(event), event.buttonNumber == 2 else { return }
+        sendMouse(.release, button: .middle, event: event, pressed: false)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updatePointer(for: event)
+        guard reportsMouse(event) else { return }
+        sendMouse(.motion, button: nil, event: event, pressed: false)
+    }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+        super.updateTrackingAreas()
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = event.scrollingDeltaY
+        guard delta != 0 else { return }
+        let lines: Int
+        if event.hasPreciseScrollingDeltas {
+            scrollRemainder += delta / font.cellHeight
+            lines = Int(scrollRemainder.rounded(.towardZero))
+            scrollRemainder -= CGFloat(lines)
+        } else {
+            lines = Int((delta * Self.wheelLinesPerNotch).rounded(.awayFromZero))
+        }
+        guard lines != 0 else { return }
+
+        if reportsMouse(event) {
+            let button: VTMouseButton = lines > 0 ? .wheelUp : .wheelDown
+            for _ in 0..<min(abs(lines), 10) { sendMouse(.press, button: button, event: event, pressed: false) }
+            return
+        }
+        if terminal.isAlternateScreen {
+            let arrow: [UInt8] =
+                terminal.mode(1)
+                ? (lines > 0 ? [0x1B, 0x4F, 0x41] : [0x1B, 0x4F, 0x42])
+                : (lines > 0 ? [0x1B, 0x5B, 0x41] : [0x1B, 0x5B, 0x42])
+            for _ in 0..<min(abs(lines), 10) { write(arrow) }
+            return
+        }
+        terminal.scrollViewport(by: -lines)
+        revealScrollbar()
+        scheduleRefresh()
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            as? [URL], !urls.isEmpty
+        {
+            writePaste(Self.shellEscaped(urls))
+            return true
+        }
+        guard let text = pasteboard.string(forType: .string) else { return false }
+        writePaste(text)
+        return true
+    }
+
+    static func shellEscaped(_ urls: [URL]) -> String {
+        let special = Set(" \\'\"()[]{}&;|<>*?$`!#~")
+        return urls.map { url in
+            url.path.map { special.contains($0) ? "\\\($0)" : String($0) }.joined()
+        }.joined(separator: " ")
+    }
+
+    @objc func copy(_ sender: Any?) {
+        guard let text = terminal.selectedText(), !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc func paste(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            as? [URL], !urls.isEmpty
+        {
+            writePaste(Self.shellEscaped(urls))
+        } else if let text = pasteboard.string(forType: .string) {
+            writePaste(text)
+        }
+    }
+
+    @objc override func selectAll(_ sender: Any?) {
+        terminal.selectAll()
+        scheduleRefresh()
+    }
+}

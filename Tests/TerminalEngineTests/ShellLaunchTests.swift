@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+import TerminalCore
+@testable import TerminalEngine
+
+struct ShellLaunchTests {
+    private let resources = URL(fileURLWithPath: "/App/Resources")
+
+    private func make(
+        _ config: AppConfig = .defaults, environment: [String: String] = [:], workingDirectory: String? = nil,
+        existing: Set<String>
+    ) -> ShellLaunch {
+        ShellLaunchBuilder.make(
+            config: config, baseEnvironment: environment, resourcesDirectory: resources,
+            workingDirectory: workingDirectory, userShell: "/bin/zsh", homeDirectory: "/Users/me",
+            fileExists: { existing.contains($0) })
+    }
+
+    @Test func loginShellWithBundledTerminfoAndZshIntegration() {
+        let launch = make(
+            environment: ["ZDOTDIR": "/custom"],
+            existing: ["/App/Resources/terminfo", "/App/Resources/shell-integration"])
+        #expect(launch.path == "/bin/zsh")
+        #expect(launch.arguments == ["-zsh"])
+        #expect(launch.environment["TERM"] == "xterm-ghostty")
+        #expect(launch.environment["TERMINFO"] == "/App/Resources/terminfo")
+        #expect(launch.environment["TERM_PROGRAM"] == "terminal-h")
+        #expect(launch.environment["ZDOTDIR"] == "/App/Resources/shell-integration/zsh")
+        #expect(launch.environment["GHOSTTY_ZSH_ZDOTDIR"] == "/custom")
+        #expect(launch.environment["GHOSTTY_SHELL_FEATURES"] == "cursor:blink,sudo,title")
+        #expect(launch.environment["LANG"] == "en_US.UTF-8")
+        #expect(launch.workingDirectory == "/Users/me")
+    }
+
+    @Test func withoutResourcesFallsBackToPortableTerm() {
+        var config = AppConfig.defaults
+        config.shell = "/opt/homebrew/bin/fish"
+        config.shellIntegration = false
+        let launch = make(config, environment: ["LANG": "es_ES.UTF-8"], workingDirectory: "/tmp", existing: ["/tmp"])
+        #expect(launch.path == "/opt/homebrew/bin/fish")
+        #expect(launch.arguments == ["-fish"])
+        #expect(launch.environment["TERM"] == "xterm-256color")
+        #expect(launch.environment["ZDOTDIR"] == nil)
+        #expect(launch.environment["LANG"] == "es_ES.UTF-8")
+        #expect(launch.workingDirectory == "/tmp")
+    }
+
+    @Test func homebrewBashIsInjectedButSystemBashIsLeftAlone() {
+        var config = AppConfig.defaults
+        config.shell = "/opt/homebrew/bin/bash"
+        let integration: Set<String> = ["/App/Resources/shell-integration"]
+        let injected = make(config, existing: integration)
+        #expect(injected.arguments == ["-bash", "--posix"])
+        #expect(injected.environment["ENV"] == "/App/Resources/shell-integration/bash/ghostty.bash")
+        #expect(injected.environment["GHOSTTY_BASH_INJECT"] == "1")
+        #expect(injected.environment["HISTFILE"] == "/Users/me/.bash_history")
+
+        config.shell = "/bin/bash"
+        let system = make(config, existing: integration)
+        #expect(system.arguments == ["-bash"])
+        #expect(system.environment["ENV"] == nil)
+    }
+}

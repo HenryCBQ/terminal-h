@@ -1,0 +1,44 @@
+# Configuración
+
+Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica los cambios con ⇧⌘R, sin reiniciar.
+
+## `config.json`
+
+| Clave              | Por defecto | Qué hace                                                                                  |
+| ------------------ | ----------- | ----------------------------------------------------------------------------------------- |
+| `fontFamily`       | (vacío)     | Fuente monoespaciada instalada, por ejemplo `"JetBrains Mono"`. Vacío usa SF Mono           |
+| `fontSize`         | `13`        | Tamaño en puntos. Admite decimales                                                        |
+| `scrollback`       | `10000`     | Líneas de historial aproximadas por terminal                                              |
+| `shell`            | (vacío)     | Shell a usar. Vacío usa el de tu usuario                                                  |
+| `optionAsMeta`     | `false`     | `true` hace que ⌥ actúe como Alt (útil en Emacs o para saltar palabras), pero impide escribir tildes y ñ con ⌥ |
+| `cursorStyle`      | `"bar"`     | `bar`, `block` o `underline`                                                              |
+| `cursorBlink`      | `true`      | Cursor parpadeante                                                                        |
+| `shellIntegration` | `true`      | Integración de shell (zsh, fish y bash de Homebrew): clic para mover el cursor, título y directorio actual |
+
+Si el archivo tiene un error, la app arranca con los valores por defecto y lo anota en el registro del sistema (`log stream --predicate 'process == "TerminalH"'`).
+
+Las claves `engine` de versiones anteriores se ignoran. Los archivos `ghostty.conf` y `ghostty.generated.conf` que dejaron esas versiones ya no se leen; puedes borrarlos.
+
+## Otra carpeta de configuración
+
+`TERMINAL_H_CONFIG_DIR` hace que la app use otra carpeta en lugar de `~/.config/terminal-h/`. Sirve para probar una configuración sin tocar la tuya:
+
+```bash
+mkdir -p /tmp/th-prueba && echo '{"fontSize": 15}' > /tmp/th-prueba/config.json
+TERMINAL_H_CONFIG_DIR=/tmp/th-prueba /Applications/terminal-h.app/Contents/MacOS/TerminalH
+```
+
+## `snippets.json`
+
+Tus propios comandos para la paleta. Si uno tiene la misma categoría y comando que uno incluido, el tuyo lo reemplaza.
+
+```json
+[
+  { "category": "personal", "title": "Ir a mis proyectos", "command": "cd ~/Projects", "keywords": "carpeta" },
+  { "category": "git", "title": "Rama nueva", "command": "git switch -c {{rama:feature/}}" },
+  { "category": "docker", "title": "Borrar todo", "command": "docker system prune -af", "danger": true }
+]
+```
+
+- `{{nombre}}` o `{{nombre:valor}}` abren un hueco que la paleta te pide rellenar.
+- `"danger": true` hace que el comando se escriba pero nunca se ejecute desde la paleta.
