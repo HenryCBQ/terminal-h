@@ -54,7 +54,7 @@ final class StatusBarView: NSView {
         var x = start
         if let symbol,
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(10), weight: .medium))
+                .withSymbolConfiguration(.init(pointSize: AppTheme.size(11.5), weight: .medium))
         {
             let tinted = image.tinted(color)
             tinted.draw(

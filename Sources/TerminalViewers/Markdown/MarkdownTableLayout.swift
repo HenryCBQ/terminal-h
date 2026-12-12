@@ -6,47 +6,47 @@ enum MarkdownTableAlignment: Equatable {
     case right
 }
 
-enum MarkdownTableLayout {
-    static let separator = " │ "
-    static let ruleJoint = "─┼─"
-    static let ruleCharacter: Character = "─"
+struct MarkdownTableLayout: Equatable {
+    static let maximumColumnCharacters = 48
+    static let longestWordWeight = 1.5
+    static let minimumShareOfEqualSplit = 0.45
+    static let averageCharacterWidth = 7.6
+    static let naturalWidthSlack = 1.25
+    static let totalPercentage = 100.0
 
-    static func lines(rows: [[String]], alignments: [MarkdownTableAlignment]) -> [String] {
-        let columnCount = rows.reduce(0) { max($0, $1.count) }
-        guard columnCount > 0 else { return [] }
-        var widths = [Int](repeating: 1, count: columnCount)
+    let naturalWidth: Double
+    let columnPercentages: [Double]
+
+    init(rows: [[String]], columnCount: Int, cellChrome: Double) {
+        guard columnCount > 0 else {
+            naturalWidth = 0
+            columnPercentages = []
+            return
+        }
+        var natural = [Int](repeating: 1, count: columnCount)
+        var words = [Int](repeating: 1, count: columnCount)
         for row in rows {
-            for (column, cell) in row.enumerated() {
-                widths[column] = max(widths[column], cell.count)
+            for (column, cell) in row.enumerated() where column < columnCount {
+                natural[column] = max(natural[column], cell.count)
+                words[column] = max(words[column], Self.longestWord(in: cell))
             }
         }
-        var lines: [String] = []
-        for (index, row) in rows.enumerated() {
-            let cells = (0..<columnCount).map { column in
-                pad(
-                    column < row.count ? row[column] : "", width: widths[column],
-                    alignment: alignment(column, alignments))
-            }
-            lines.append(cells.joined(separator: separator))
-            if index == 0 {
-                lines.append(widths.map { String(repeating: ruleCharacter, count: $0) }.joined(separator: ruleJoint))
-            }
+        let weights = (0..<columnCount).map { column in
+            max(
+                Double(words[column]) * Self.longestWordWeight,
+                Double(min(Self.maximumColumnCharacters, natural[column])))
         }
-        return lines
+        let total = weights.reduce(0, +)
+        let floor = Self.totalPercentage / Double(columnCount) * Self.minimumShareOfEqualSplit
+        let raised = weights.map { max(floor, $0 / total * Self.totalPercentage) }
+        let scale = Self.totalPercentage / raised.reduce(0, +)
+        columnPercentages = raised.map { $0 * scale }
+        naturalWidth = natural.reduce(0.0) { total, characters in
+            total + Double(characters) * Self.averageCharacterWidth * Self.naturalWidthSlack + cellChrome
+        }
     }
 
-    private static func alignment(_ column: Int, _ alignments: [MarkdownTableAlignment]) -> MarkdownTableAlignment {
-        column < alignments.count ? alignments[column] : .left
-    }
-
-    static func pad(_ text: String, width: Int, alignment: MarkdownTableAlignment) -> String {
-        let gap = max(0, width - text.count)
-        switch alignment {
-        case .left: return text + String(repeating: " ", count: gap)
-        case .right: return String(repeating: " ", count: gap) + text
-        case .center:
-            let left = gap / 2
-            return String(repeating: " ", count: left) + text + String(repeating: " ", count: gap - left)
-        }
+    static func longestWord(in text: String) -> Int {
+        text.split(whereSeparator: \.isWhitespace).map(\.count).max() ?? 0
     }
 }

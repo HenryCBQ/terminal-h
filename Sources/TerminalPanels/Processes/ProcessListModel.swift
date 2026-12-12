@@ -2,27 +2,55 @@ import Foundation
 import SystemProbe
 
 enum ProcessSortKey: String, CaseIterable {
-    case name, ports, cpu, memory, pid
+    case name, network, cpu, memory, pid
 
     var defaultAscending: Bool {
         switch self {
-        case .name, .pid, .ports: true
-        case .cpu, .memory: false
+        case .name, .pid: true
+        case .cpu, .memory, .network: false
         }
     }
 }
 
 struct ProcessSort: Equatable {
+    private static let separator: Character = ":"
+    private static let ascendingMark = "asc"
+    private static let descendingMark = "desc"
+
     var key: ProcessSortKey
     var ascending: Bool
 
-    static let standard = ProcessSort(key: .cpu, ascending: false)
+    static let standard = ProcessSort(key: .name, ascending: true)
+
+    init(key: ProcessSortKey, ascending: Bool) {
+        self.key = key
+        self.ascending = ascending
+    }
+
+    init?(storageValue: String) {
+        let parts = storageValue.split(separator: Self.separator)
+        guard parts.count == 2, let key = ProcessSortKey(rawValue: String(parts[0])),
+            parts[1] == Self.ascendingMark || parts[1] == Self.descendingMark
+        else { return nil }
+        self.init(key: key, ascending: parts[1] == Self.ascendingMark)
+    }
+
+    var storageValue: String {
+        key.rawValue + String(Self.separator) + (ascending ? Self.ascendingMark : Self.descendingMark)
+    }
+}
+
+struct ProcessFilter: Equatable {
+    var text = ""
+    var onlyTerminals = false
+    var onlyListening = false
 }
 
 struct ProcessRow: Equatable {
     let entry: ProcessEntry
     let isInTerminal: Bool
     var ports: [UInt16] = []
+    var traffic: Double = 0
     var bundle: AppBundle?
 
     var isAppMain: Bool { bundle?.isMainExecutable(entry.path) ?? false }
@@ -36,6 +64,7 @@ struct ProcessGroup: Equatable {
     var cpu: Double { members.reduce(0) { $0 + $1.entry.cpu } }
     var memory: UInt64 { members.reduce(0) { $0 + $1.entry.memory } }
     var ports: [UInt16] { Set(members.flatMap(\.ports)).sorted() }
+    var traffic: Double { members.reduce(0) { $0 + $1.traffic } }
     var isInTerminal: Bool { members.contains(where: \.isInTerminal) }
     var mainPIDs: [Int32] { members.filter(\.isAppMain).map(\.entry.pid).sorted() }
     var terminationPIDs: [Int32] {
@@ -69,14 +98,16 @@ enum ProcessListModel {
         let cpu: Double
         let memory: UInt64
         let pid: Int32
-        let ports: [UInt16]
+        let traffic: Double
+        let isApp: Bool
 
         init(_ row: ProcessRow) {
             name = row.entry.name
             cpu = row.entry.cpu
             memory = row.entry.memory
             pid = row.entry.pid
-            ports = row.ports
+            traffic = row.traffic
+            isApp = row.bundle != nil
         }
 
         init(_ group: ProcessGroup) {
@@ -84,7 +115,8 @@ enum ProcessListModel {
             cpu = group.cpu
             memory = group.memory
             pid = group.mainPIDs.first ?? group.members.map(\.entry.pid).min() ?? 0
-            ports = group.ports
+            traffic = group.traffic
+            isApp = true
         }
 
         init(_ node: ProcessNode) {
@@ -97,6 +129,7 @@ enum ProcessListModel {
 
     static let minimumGroupSize = 2
     static let visiblePortLimit = 3
+    private static let nameLocale = Locale(identifier: "es")
 
     static func terminalProcesses(roots: [Int32], in entries: [ProcessEntry]) -> Set<Int32> {
         guard !roots.isEmpty else { return [] }
@@ -114,32 +147,25 @@ enum ProcessListModel {
         return marked
     }
 
-    static func rows(
-        _ entries: [ProcessEntry], ports: [Int32: [UInt16]] = [:], terminalPIDs: Set<Int32>, filter: String,
-        onlyTerminals: Bool, sort: ProcessSort
-    ) -> [ProcessRow] {
-        let query = normalized(filter)
-        return candidates(entries, ports: ports, terminalPIDs: terminalPIDs, onlyTerminals: onlyTerminals)
-            .filter { matches($0, query: query) }
-            .sorted { areInIncreasingOrder($0, $1, sort: sort) }
-    }
-
     static func nodes(
-        _ entries: [ProcessEntry], ports: [Int32: [UInt16]] = [:], terminalPIDs: Set<Int32>, filter: String,
-        onlyTerminals: Bool, sort: ProcessSort
+        _ entries: [ProcessEntry], ports: [Int32: [UInt16]] = [:], traffic: [Int32: Double] = [:],
+        terminalPIDs: Set<Int32>, filter: ProcessFilter = ProcessFilter(), sort: ProcessSort = .standard
     ) -> [ProcessNode] {
-        let query = normalized(filter)
-        let all = candidates(entries, ports: ports, terminalPIDs: terminalPIDs, onlyTerminals: onlyTerminals)
+        let query = normalized(filter.text)
+        let all = candidates(
+            entries, ports: ports, traffic: traffic, terminalPIDs: terminalPIDs, onlyTerminals: filter.onlyTerminals)
         let byBundle = Dictionary(grouping: all.filter { $0.bundle != nil }) { $0.bundle?.path ?? "" }
+        let isListed: (ProcessRow) -> Bool = { !filter.onlyListening || !$0.ports.isEmpty }
         var nodes: [ProcessNode] = []
         for row in all {
             guard let bundle = row.bundle, let members = byBundle[bundle.path], members.count >= minimumGroupSize
             else {
-                if matches(row, query: query) { nodes.append(.process(row)) }
+                if isListed(row), matches(row, query: query) { nodes.append(.process(row)) }
                 continue
             }
             guard members.first?.entry.pid == row.entry.pid else { continue }
-            let children = matches(bundle.name, query: query) ? members : members.filter { matches($0, query: query) }
+            let named = matches(bundle.name, query: query)
+            let children = members.filter { isListed($0) && (named || matches($0, query: query)) }
             guard !children.isEmpty else { continue }
             let sortedChildren = children.sorted { areInIncreasingOrder($0, $1, sort: sort) }
             nodes.append(.group(ProcessGroup(bundle: bundle, members: members, children: sortedChildren)))
@@ -147,13 +173,10 @@ enum ProcessListModel {
         return nodes.sorted { lhs, rhs in
             let left = SortValues(lhs)
             let right = SortValues(rhs)
+            if left.isApp != right.isApp { return left.isApp }
             let tieBreak = left.pid == right.pid ? lhs.id < rhs.id : left.pid < right.pid
             return isOrdered(left, right, sort: sort, tieBreak: tieBreak)
         }
-    }
-
-    static func matches(_ entry: ProcessEntry, query: String) -> Bool {
-        matches(ProcessRow(entry: entry, isInTerminal: false), query: normalized(query))
     }
 
     static func matches(_ row: ProcessRow, query: String) -> Bool {
@@ -172,9 +195,11 @@ enum ProcessListModel {
         return hidden > 0 ? shown + " +" + String(hidden) : shown
     }
 
-    static func areInIncreasingOrder(_ lhs: ProcessEntry, _ rhs: ProcessEntry, sort: ProcessSort) -> Bool {
-        areInIncreasingOrder(
-            ProcessRow(entry: lhs, isInTerminal: false), ProcessRow(entry: rhs, isInTerminal: false), sort: sort)
+    static let minimumShownTraffic = 1.0
+
+    static func trafficText(_ bytesPerSecond: Double) -> String {
+        guard bytesPerSecond.isFinite, bytesPerSecond >= minimumShownTraffic else { return "" }
+        return ByteFormat.rate(bytesPerSecond)
     }
 
     static func areInIncreasingOrder(_ lhs: ProcessRow, _ rhs: ProcessRow, sort: ProcessSort) -> Bool {
@@ -182,14 +207,15 @@ enum ProcessListModel {
     }
 
     private static func candidates(
-        _ entries: [ProcessEntry], ports: [Int32: [UInt16]], terminalPIDs: Set<Int32>, onlyTerminals: Bool
+        _ entries: [ProcessEntry], ports: [Int32: [UInt16]], traffic: [Int32: Double], terminalPIDs: Set<Int32>,
+        onlyTerminals: Bool
     ) -> [ProcessRow] {
         entries
             .filter { !onlyTerminals || terminalPIDs.contains($0.pid) }
             .map {
                 ProcessRow(
                     entry: $0, isInTerminal: terminalPIDs.contains($0.pid), ports: ports[$0.pid] ?? [],
-                    bundle: AppBundle.containing(executable: $0.path))
+                    traffic: traffic[$0.pid] ?? 0, bundle: AppBundle.containing(executable: $0.path))
             }
     }
 
@@ -202,20 +228,25 @@ enum ProcessListModel {
     }
 
     private static func isOrdered(_ lhs: SortValues, _ rhs: SortValues, sort: ProcessSort, tieBreak: Bool) -> Bool {
-        if sort.key == .ports, lhs.ports.isEmpty != rhs.ports.isEmpty { return !lhs.ports.isEmpty }
         let order: ComparisonResult =
             switch sort.key {
-            case .name: lhs.name.localizedStandardCompare(rhs.name)
+            case .name: compareNames(lhs.name, rhs.name)
             case .cpu: compare(lhs.cpu, rhs.cpu)
             case .memory: compare(lhs.memory, rhs.memory)
             case .pid: compare(lhs.pid, rhs.pid)
-            case .ports: compare(lhs.ports.first ?? 0, rhs.ports.first ?? 0)
+            case .network: compare(lhs.traffic, rhs.traffic)
             }
         switch order {
         case .orderedAscending: return sort.ascending
         case .orderedDescending: return !sort.ascending
         case .orderedSame: return tieBreak
         }
+    }
+
+    private static func compareNames(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .numeric]
+        let order = lhs.compare(rhs, options: options, range: nil, locale: nameLocale)
+        return order == .orderedSame ? lhs.compare(rhs) : order
     }
 
     private static func compare<T: Comparable>(_ lhs: T, _ rhs: T) -> ComparisonResult {

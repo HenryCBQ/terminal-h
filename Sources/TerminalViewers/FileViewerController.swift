@@ -235,7 +235,8 @@ public final class FileViewerController: NSViewController, ViewerHost {
             let decoded = TextFileCodec.decode(data)
             install(
                 TextDocumentViewer(
-                    kind: kind, decoded: decoded, isTruncated: plan.isTruncated, theme: theme, host: self))
+                    kind: kind, decoded: decoded, isTruncated: plan.isTruncated, theme: theme, host: self,
+                    documentURL: url))
         } catch {
             install(message(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—"))
         }

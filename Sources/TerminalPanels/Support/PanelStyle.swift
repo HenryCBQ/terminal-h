@@ -10,11 +10,11 @@ extension NSColor {
 enum PanelStyle {
     static let inset: CGFloat = 12
     static var scale: CGFloat = 1
-    static var rowFontSize: CGFloat { scaled(12) }
-    static var secondaryFontSize: CGFloat { scaled(10.5) }
-    static var captionFontSize: CGFloat { scaled(10.5) }
-    static var titleFontSize: CGFloat { scaled(12.5) }
-    static var iconSize: CGFloat { scaled(16) }
+    static var rowFontSize: CGFloat { scaled(13) }
+    static var secondaryFontSize: CGFloat { scaled(11.5) }
+    static var captionFontSize: CGFloat { scaled(11) }
+    static var titleFontSize: CGFloat { scaled(13.5) }
+    static var iconSize: CGFloat { scaled(19) }
 
     static func scaled(_ points: CGFloat) -> CGFloat { (points * scale * 2).rounded() / 2 }
     static let cornerRadius: CGFloat = 6
@@ -42,7 +42,7 @@ enum PanelStyle {
         NSAppearance(named: palette.isLight ? .aqua : .darkAqua)
     }
 
-    static func symbol(_ name: String, description: String, pointSize: CGFloat = 12) -> NSImage? {
+    static func symbol(_ name: String, description: String, pointSize: CGFloat = 14) -> NSImage? {
         let configuration = NSImage.SymbolConfiguration(pointSize: scaled(pointSize), weight: .medium)
         return NSImage(systemSymbolName: name, accessibilityDescription: description)?
             .withSymbolConfiguration(configuration)

@@ -47,7 +47,7 @@ El historial junta el de tu shell (zsh, bash y fish) con lo que ejecutas en term
 
 Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa. Funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre.
 
-Tu prompt sigue saliendo en la terminal tal cual; el editor no lo cambia.
+Con bash o fish, o con el editor desactivado, tu prompt sigue saliendo en la terminal tal cual.
 
 ## Buscar en la salida
 
@@ -72,7 +72,7 @@ Qué se ve según el tipo:
 | --- | --- |
 | Código y configuración (Swift, JS/TS, Python, Go, Rust, C, shell, YAML, TOML, INI, `.env`, Dockerfile, Makefile…) | Colores, números de línea, se edita y se guarda con ⌘S; ⌘F busca dentro |
 | JSON | Valida al abrir y marca la línea del error; «Formatear» lo muestra indentado |
-| Markdown | Renderizado (títulos, listas, tablas, código con colores) o «Fuente» para editarlo |
+| Markdown | Renderizado (títulos, listas y tareas ☐/☑, tablas con columnas alineadas, citas, código con colores, imágenes locales) o «Fuente» para editarlo. Los enlaces web se abren en el navegador; las imágenes remotas se muestran como `[imagen: texto]` |
 | CSV y TSV | Tabla con cabecera fija; se ordena, se filtra y se edita con doble clic; ⌘S guarda |
 | XLSX | Tabla por hoja, solo lectura |
 | Imágenes y PDF | Vista previa |
@@ -85,9 +85,9 @@ Para dar color a `cat` dentro de la propia terminal, instala [`bat`](https://git
 
 ⌘B la muestra u oculta, o el botón de la derecha de la barra de pestañas. Tiene cuatro secciones (⌃⌘1…4):
 
-- **Archivos**: el árbol de la carpeta de la terminal activa, que sigue tus `cd`. Doble clic en una carpeta lleva la terminal a ella; en un archivo, lo abre en una pestaña. El botón de terminal de arriba hace `cd` a la carpeta seleccionada (o a la del archivo seleccionado). El menú contextual copia la ruta o la inserta en el comando. Arrastrar un archivo a la terminal pega su ruta. El botón del ojo muestra u oculta los archivos ocultos (se recuerda), y el del disco abre Inicio, Escritorio, Documentos, Descargas y los discos conectados.
+- **Archivos**: el árbol de la carpeta de la terminal activa, que sigue tus `cd`. Doble clic en una carpeta lleva la terminal a ella; en un archivo, lo abre en una pestaña. El botón de terminal de arriba hace `cd` a la carpeta seleccionada (o a la del archivo seleccionado). El menú contextual copia la ruta o la inserta en el comando. Arrastrar un archivo a la terminal pega su ruta. Cada archivo muestra su peso y cada carpeta el de todo su contenido; las carpetas se calculan en segundo plano, solo las visibles, y si una tiene más de 150 000 elementos se muestra como mínimo («> 2 GB»). El botón del ojo muestra u oculta los archivos ocultos (se recuerda), y el del disco abre Inicio, Escritorio, Documentos, Descargas y los discos conectados.
 - **Sistema**: uso de la CPU con su gráfica del último minuto y una barra por núcleo (agrupados en eficientes y rápidos), uso de la GPU y la memoria que ocupa, memoria y presión, discos, red (↓ recibido, ↑ enviado, por segundo) y batería. Al final, **Este Mac**: modelo, chip, memoria instalada, versión de macOS y cuánto lleva encendido. Se mide cada segundo, solo mientras la sección está a la vista.
-- **Procesos**: agrupados por app: los procesos que viven dentro de un `.app` (Claude y sus «Claude Helper», por ejemplo) van bajo una fila con el icono de la app, la suma de CPU y memoria y cuántos procesos tiene; despliégala para verlos. Los que no son de ninguna app van sueltos. La columna «Puertos» muestra los puertos TCP en escucha de tus procesos (`:3000, :5432`); con la barra estrecha aparecen junto al nombre. Ordenables por puertos, CPU, memoria, nombre o PID. El filtro busca por nombre, PID o puerto (escribe `3000` para encontrar quién escucha en él). «En tus terminales» deja solo los procesos lanzados desde esta ventana. Terminar o forzar el cierre de un proceso, o «Terminar la app» sobre una fila de app, siempre pide confirmación.
+- **Procesos**: en orden fijo, para que nada salte al refrescar: primero las apps y después los procesos sueltos, cada bloque por orden alfabético. Los procesos que viven dentro de un `.app` (Claude y sus «Claude Helper», por ejemplo) van bajo una fila con el icono de la app, la suma de CPU, memoria y red y cuántos procesos tiene; despliégala para verlos, también en orden alfabético. Junto al nombre, una etiqueta de color muestra el puerto TCP en el que escucha (`:3000`; `+2` si hay más, todos en la ayuda emergente). La columna «Red» da el tráfico recibido más enviado (se mide cada 5 s; vacía si no hay); CPU y memoria se ponen amarillas desde el 25 % o 1 GB y rojas desde el 70 % o 4 GB. Pulsa «Red», «CPU», «Memoria» o «PID» para ordenar por ellos y «Nombre» para volver al orden alfabético; la elección se recuerda. Con la barra estrecha se ocultan primero el PID y después la red. El filtro busca por nombre, PID o puerto (escribe `3000` para encontrar quién escucha en él). «En tus terminales» deja solo los procesos lanzados desde esta ventana y «Con puertos», solo los que escuchan en algún puerto. Terminar o forzar el cierre de un proceso, o «Terminar la app» sobre una fila de app, siempre pide confirmación.
 - **Apps**: las aplicaciones instaladas con su versión y tamaño, y los paquetes de Homebrew.
 
 Con la barra cerrada no se mide nada: no gasta CPU.

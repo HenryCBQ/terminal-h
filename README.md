@@ -7,10 +7,10 @@ Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 - Paleta de comandos con más de 120 snippets en español (git, gh, aws, docker, brew, node, python…).
 - Bloques de comandos: cada comando se separa del anterior, los que fallan se marcan en rojo con su código y se ve cuánto tardó. Se recorren con ⌘↑/⌘↓ y se copian con ⌥⌘C (salida) y ⇧⌘C (comando). Ver [docs/bloques.md](docs/bloques.md).
 - Integración de shell (zsh/bash/fish): clic para mover el cursor, título y directorio actual.
-- Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial.
+- Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial. Tu prompt (Starship o el que uses) se ve encima del editor, y la salida queda limpia, con solo `❯` delante de cada comando (zsh).
 - Pestañas propias con el icono del programa y su estado, barra de estado con carpeta, rama de git y resultado del último comando, y cinco temas (uno claro).
-- Visor de archivos al lado de la terminal: código con colores, JSON, Markdown, CSV editable, XLSX, imágenes y PDF. Cada archivo va en su pestaña; se abre con ⌘clic sobre una ruta, doble clic en la barra lateral o `th archivo`.
-- Barra lateral con explorador de archivos, salud del sistema, procesos y apps instaladas.
+- Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV editable, XLSX, imágenes y PDF. Cada archivo va en su pestaña; se abre con ⌘clic sobre una ruta, doble clic en la barra lateral o `th archivo`.
+- Barra lateral con explorador de archivos (peso de archivos y carpetas, ocultos, discos), salud del sistema (CPU, GPU, memoria, discos, red), procesos agrupados por app con colores de uso, puertos y red, y apps instaladas.
 - Uso diario explicado en [docs/uso.md](docs/uso.md).
 
 ## Instalar (gratis, sin cuenta de Apple)

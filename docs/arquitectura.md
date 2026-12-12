@@ -18,7 +18,7 @@ TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  Termina
 | ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), JSON (`Formats/`), CSV (`Tabular/`), historial del shell (`History/`), completado e historial del editor (`Input/`) | Solo Foundation |
 | `TerminalPty`     | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
-| `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, apps instaladas y Homebrew | Darwin, IOKit |
+| `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, sus puertos en escucha (libproc) y su tráfico (`nettop`), apps instaladas y Homebrew | Darwin, IOKit |
 | `DataFormats`     | Lector de ZIP (con `Compression` de Apple) y de XLSX                                                 | Foundation, Compression        |
 | `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
 | `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core, SystemProbe |
@@ -89,7 +89,7 @@ Sources/
                   Highlight/ Formats/ Tabular/ History/ Input/
   DataFormats/    ZipArchive, XLSXWorkbook
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
-  SystemProbe/    procesos, CPU, memoria, discos, red, batería, apps, Homebrew
+  SystemProbe/    procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
                   Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder)
                   Shell/ (ShellLaunch, PseudoTerminal)  Input/ (VTEncoders, VTKeymap)
@@ -103,7 +103,7 @@ Sources/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
 Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  TerminalEngineTests/
                   TerminalPanelsTests/  TerminalViewersTests/
-Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  AppIcon.icns
+Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/zsh/ (prompt encima del editor)  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
 vendor/           GhosttyVt.xcframework y shell-integration/ (no están en git; los crea `make engine`)
 ```

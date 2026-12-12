@@ -9,13 +9,14 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static var cpuWidth: CGFloat { PanelStyle.scaled(52) }
         static var memoryWidth: CGFloat { PanelStyle.scaled(60) }
         static var pidWidth: CGFloat { PanelStyle.scaled(48) }
-        static var portsWidth: CGFloat { PanelStyle.scaled(64) }
+        static var networkWidth: CGFloat { PanelStyle.scaled(58) }
         static var nameMinimumWidth: CGFloat { PanelStyle.scaled(60) }
         static var pidColumnMinimumWidth: CGFloat { PanelStyle.scaled(320) }
-        static var portsColumnMinimumWidth: CGFloat { PanelStyle.scaled(340) }
+        static var networkColumnMinimumWidth: CGFloat { PanelStyle.scaled(260) }
         static let spacing: CGFloat = 6
         static let interval: TimeInterval = 2
         static let portInterval: TimeInterval = 5
+        static let trafficInterval: TimeInterval = 5
         static let firstRefreshDelay: TimeInterval = 0.5
         static let tolerance: TimeInterval = 0.3
         static let refreshAfterTerminate: TimeInterval = 0.3
@@ -27,8 +28,10 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static let filter = "Filtrar procesos o puertos"
         static let onlyTerminals = "En tus terminales"
         static let name = "Nombre"
-        static let ports = "Puertos"
-        static let portsToolTip = "Puertos TCP en escucha"
+        static let onlyListening = "Con puertos"
+        static let onlyListeningToolTip = "Solo procesos con puertos TCP en escucha"
+        static let network = "Red"
+        static let networkToolTip = "Tráfico de red (recibido + enviado)"
         static let cpu = "CPU"
         static let cpuToolTip = "Uso de CPU en %"
         static let memory = "Memoria"
@@ -66,22 +69,31 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static func portsToolTip(_ ports: [UInt16]) -> String {
             "En escucha: " + ProcessListModel.portList(ports, limit: ports.count)
         }
+        static func trafficToolTip(received: Double, sent: Double) -> String {
+            "↓ \(ByteFormat.rate(received))  ↑ \(ByteFormat.rate(sent))"
+        }
     }
 
     private static let rowIdentifier = NSUserInterfaceItemIdentifier("processRow")
+    private static let sortDefaultsKey = "terminal-h.processes.sort"
 
     private var palette: ThemePalette
     private let sampler = ProcessSampler()
+    private let trafficSampler = ProcessTrafficSampler()
+    private let defaults: UserDefaults
     private let samplingQueue = DispatchQueue(label: "terminal-h.sidebar.processes", qos: .utility)
     private let outline = NSOutlineView()
     private let icons = AppIconCache(size: PanelStyle.iconSize)
     private var filterField = NSSearchField()
     private let terminalsToggle = NSButton(checkboxWithTitle: Copy.onlyTerminals, target: nil, action: nil)
+    private let listeningToggle = NSButton(checkboxWithTitle: Copy.onlyListening, target: nil, action: nil)
     private let countLabel = PanelStyle.label(font: PanelStyle.digits(PanelStyle.secondaryFontSize))
     private var timer: Timer?
     private var isActive = false
     private var isSampling = false
     private var lastPortSample: TimeInterval?
+    private var lastTrafficSample: TimeInterval?
+    private var traffic: [Int32: ProcessTraffic] = [:]
     private var entries: [ProcessEntry] = []
     private var ports: [Int32: [UInt16]] = [:]
     private var terminalPIDs = Set<Int32>()
@@ -91,11 +103,12 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     private var expandedApps = Set<String>()
     private var collapsedWhileFiltering = Set<String>()
     private var isRestoringExpansion = false
-    private var showsPortsColumn = false
-    private var sort = ProcessSort.standard
+    private var sort: ProcessSort
 
-    init(palette: ThemePalette) {
+    init(palette: ThemePalette, defaults: UserDefaults = .standard) {
         self.palette = palette
+        self.defaults = defaults
+        sort = defaults.string(forKey: Self.sortDefaultsKey).flatMap(ProcessSort.init(storageValue:)) ?? .standard
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -103,12 +116,15 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
 
     override func loadView() {
         filterField = PanelStyle.searchField(placeholder: Copy.filter, target: self, action: #selector(filterChanged))
-        terminalsToggle.target = self
-        terminalsToggle.action = #selector(terminalsToggled)
-        terminalsToggle.controlSize = .small
-        terminalsToggle.font = PanelStyle.font(PanelStyle.secondaryFontSize + 0.5)
+        for toggle in [terminalsToggle, listeningToggle] {
+            toggle.target = self
+            toggle.action = #selector(togglesChanged)
+            toggle.controlSize = .small
+            toggle.font = PanelStyle.font(PanelStyle.secondaryFontSize + 0.5)
+        }
+        listeningToggle.toolTip = Copy.onlyListeningToolTip
         countLabel.alignment = .right
-        let options = NSStackView(views: [terminalsToggle, NSView(), countLabel])
+        let options = NSStackView(views: [terminalsToggle, listeningToggle, NSView(), countLabel])
         options.orientation = .horizontal
         options.spacing = Layout.spacing
         let controls = NSStackView(views: [filterField, options])
@@ -138,18 +154,18 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     private func configureOutline() {
         PanelStyle.configure(outline, style: .plain)
         let columns: [(ProcessSortKey, String, CGFloat?)] = [
-            (.name, Copy.name, nil), (.ports, Copy.ports, Layout.portsWidth), (.cpu, Copy.cpu, Layout.cpuWidth),
+            (.name, Copy.name, nil), (.network, Copy.network, Layout.networkWidth), (.cpu, Copy.cpu, Layout.cpuWidth),
             (.memory, Copy.memory, Layout.memoryWidth), (.pid, Copy.pid, Layout.pidWidth),
         ]
         for (key, title, width) in columns {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key.rawValue))
             column.title = title
             column.headerCell.font = PanelStyle.font(PanelStyle.secondaryFontSize, weight: .medium)
-            column.headerCell.alignment = key == .name || key == .ports ? .left : .right
+            column.headerCell.alignment = key == .name ? .left : .right
             column.headerToolTip =
                 switch key {
                 case .cpu: Copy.cpuToolTip
-                case .ports: Copy.portsToolTip
+                case .network: Copy.networkToolTip
                 default: nil
                 }
             column.sortDescriptorPrototype = NSSortDescriptor(key: key.rawValue, ascending: key.defaultAscending)
@@ -159,7 +175,6 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
             outline.addTableColumn(column)
         }
         outline.outlineTableColumn = column(.name)
-        column(.ports)?.isHidden = true
         outline.indentationPerLevel = Layout.indentation
         outline.autoresizesOutlineColumn = false
         outline.columnAutoresizingStyle = .noColumnAutoresizing
@@ -177,12 +192,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         super.viewDidLayout()
         let available = outline.enclosingScrollView?.contentView.bounds.width ?? view.bounds.width
         column(.pid)?.isHidden = available < Layout.pidColumnMinimumWidth
-        let portsVisible = available >= Layout.portsColumnMinimumWidth
-        if portsVisible != showsPortsColumn {
-            showsPortsColumn = portsVisible
-            column(.ports)?.isHidden = !portsVisible
-            reloadNameColumn()
-        }
+        column(.network)?.isHidden = available < Layout.networkColumnMinimumWidth
         guard let name = column(.name) else { return }
         let others = outline.tableColumns.filter { $0 !== name && !$0.isHidden }.reduce(0) { $0 + $1.width }
         let width = max(name.minWidth, available - others)
@@ -191,13 +201,6 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
 
     private func column(_ key: ProcessSortKey) -> NSTableColumn? {
         outline.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(key.rawValue))
-    }
-
-    private func reloadNameColumn() {
-        guard outline.numberOfRows > 0, let index = outline.tableColumns.firstIndex(where: { $0 === column(.name) })
-        else { return }
-        outline.reloadData(
-            forRowIndexes: IndexSet(integersIn: 0..<outline.numberOfRows), columnIndexes: IndexSet(integer: index))
     }
 
     func update(_ context: SidebarContext) {
@@ -211,12 +214,14 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         self.palette = palette
         guard isViewLoaded else { return }
         countLabel.textColor = NSColor(panel: palette.muted)
-        terminalsToggle.attributedTitle = NSAttributedString(
-            string: Copy.onlyTerminals,
-            attributes: [
-                .foregroundColor: NSColor(panel: palette.foreground),
-                .font: PanelStyle.font(PanelStyle.secondaryFontSize + 0.5),
-            ])
+        for (toggle, title) in [(terminalsToggle, Copy.onlyTerminals), (listeningToggle, Copy.onlyListening)] {
+            toggle.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [
+                    .foregroundColor: NSColor(panel: palette.foreground),
+                    .font: PanelStyle.font(PanelStyle.secondaryFontSize + 0.5),
+                ])
+        }
         PanelStyle.recolorVisibleRows(of: outline, palette: palette)
     }
 
@@ -225,7 +230,12 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         isActive = active
         timer?.invalidate()
         timer = nil
-        guard active else { return }
+        guard active else {
+            lastTrafficSample = nil
+            let trafficSampler = trafficSampler
+            samplingQueue.async { trafficSampler.reset() }
+            return
+        }
         requestSample()
         schedule(after: Layout.firstRefreshDelay)
     }
@@ -247,12 +257,16 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         guard isActive, !isSampling else { return }
         isSampling = true
         let sampler = sampler
+        let trafficSampler = trafficSampler
         let roots = terminalRoots
         let now = ProcessInfo.processInfo.systemUptime
         let probesPorts = forcingPorts || lastPortSample.map { now - $0 >= Layout.portInterval } ?? true
         if probesPorts { lastPortSample = now }
+        let probesTraffic = lastTrafficSample.map { now - $0 >= Layout.trafficInterval } ?? true
+        if probesTraffic { lastTrafficSample = now }
         samplingQueue.async { [weak self] in
             let entries = sampler.sample()
+            let traffic = probesTraffic ? trafficSampler.sample() : nil
             let marked = ProcessListModel.terminalProcesses(roots: roots, in: entries)
             let user = getuid()
             let ports =
@@ -263,6 +277,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
                 self.isSampling = false
                 self.entries = entries
                 if let ports { self.ports = ports }
+                if let traffic { self.traffic = traffic }
                 self.terminalPIDs =
                     roots == self.terminalRoots
                     ? marked : ProcessListModel.terminalProcesses(roots: self.terminalRoots, in: entries)
@@ -272,14 +287,20 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     }
 
     private var isFiltering: Bool {
-        !filterField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
+        listeningToggle.state == .on || !filterField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var filter: ProcessFilter {
+        ProcessFilter(
+            text: filterField.stringValue, onlyTerminals: terminalsToggle.state == .on,
+            onlyListening: listeningToggle.state == .on)
     }
 
     private func rebuildItems() {
         let selectedID = (outline.item(atRow: outline.selectedRow) as? ProcessItem)?.id
         let nodes = ProcessListModel.nodes(
-            entries, ports: ports, terminalPIDs: terminalPIDs, filter: filterField.stringValue,
-            onlyTerminals: terminalsToggle.state == .on, sort: sort)
+            entries, ports: ports, traffic: traffic.mapValues(\.total), terminalPIDs: terminalPIDs, filter: filter,
+            sort: sort)
         var reused: [String: ProcessItem] = [:]
         items = nodes.map { makeItem(for: $0, into: &reused) }
         itemsByID = reused
@@ -331,7 +352,8 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         rebuildItems()
     }
 
-    @objc private func terminalsToggled() {
+    @objc private func togglesChanged() {
+        collapsedWhileFiltering.removeAll()
         rebuildItems()
     }
 
@@ -417,15 +439,11 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     fileprivate func cell(for item: ProcessItem, key: ProcessSortKey, identifier: NSUserInterfaceItemIdentifier)
         -> ProcessCellView
     {
-        let kind: ProcessCellView.Kind =
-            switch key {
-            case .name: .name
-            case .ports: .ports
-            case .cpu, .memory, .pid: .numeric
-            }
         let cell =
             outline.makeView(withIdentifier: identifier, owner: nil) as? ProcessCellView
-            ?? ProcessCellView(identifier: identifier, kind: kind)
+            ?? ProcessCellView(identifier: identifier, kind: key == .name ? .name : .numeric)
+        cell.tone = .normal
+        cell.toolTip = nil
         switch item.node {
         case .group(let group): fill(cell, group: group, key: key)
         case .process(let row): fill(cell, row: row, key: key, isChild: outline.parent(forItem: item) != nil)
@@ -435,45 +453,62 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     }
 
     private func fill(_ cell: ProcessCellView, group: ProcessGroup, key: ProcessSortKey) {
-        cell.toolTip = nil
         switch key {
         case .name:
             cell.label.stringValue = group.bundle.name
             cell.usesEmphasis = true
             cell.showsDot = group.isInTerminal
-            let inlinePorts =
-                showsPortsColumn ? "" : ProcessListModel.portList(group.ports, limit: Layout.inlinePortLimit)
-            let detail = [inlinePorts, String(group.members.count)].filter { !$0.isEmpty }.joined(separator: "  ")
-            cell.show(icon: icons.icon(for: group.bundle), detail: detail)
-            cell.toolTip = Copy.groupToolTip(group)
-        case .ports: fillPorts(cell, group.ports)
-        case .cpu: cell.label.stringValue = SystemFormat.cpuPercent(group.cpu)
-        case .memory: cell.label.stringValue = ByteFormat.string(group.memory)
+            cell.show(
+                icon: icons.icon(for: group.bundle),
+                ports: ProcessListModel.portList(group.ports, limit: Layout.inlinePortLimit),
+                detail: String(group.members.count))
+            cell.toolTip = [Copy.groupToolTip(group), portsLine(group.ports)].compactMap { $0 }.joined(separator: "\n")
+        case .network:
+            fillTraffic(cell, total: group.traffic, pids: group.members.map(\.entry.pid))
+        case .cpu:
+            cell.label.stringValue = SystemFormat.cpuPercent(group.cpu)
+            cell.tone = UsageLevel.cpu(group.cpu)
+        case .memory:
+            cell.label.stringValue = ByteFormat.string(group.memory)
+            cell.tone = UsageLevel.memory(group.memory)
         case .pid: cell.label.stringValue = group.mainPIDs.count == 1 ? String(group.mainPIDs[0]) : ""
         }
     }
 
     private func fill(_ cell: ProcessCellView, row: ProcessRow, key: ProcessSortKey, isChild: Bool) {
-        cell.toolTip = nil
         switch key {
         case .name:
             cell.label.stringValue = row.entry.name
             cell.usesEmphasis = false
             cell.showsDot = row.isInTerminal
-            let icon = isChild ? nil : row.bundle.map { icons.icon(for: $0) }
-            let detail = showsPortsColumn ? "" : ProcessListModel.portList(row.ports, limit: Layout.inlinePortLimit)
-            cell.show(icon: icon, detail: detail)
-            cell.toolTip = row.isInTerminal ? Copy.terminalTooltip : row.entry.path.isEmpty ? nil : row.entry.path
-        case .ports: fillPorts(cell, row.ports)
-        case .cpu: cell.label.stringValue = SystemFormat.cpuPercent(row.entry.cpu)
-        case .memory: cell.label.stringValue = ByteFormat.string(row.entry.memory)
+            cell.show(
+                icon: isChild ? nil : row.bundle.map { icons.icon(for: $0) },
+                ports: ProcessListModel.portList(row.ports, limit: Layout.inlinePortLimit), detail: "")
+            let origin = row.isInTerminal ? Copy.terminalTooltip : row.entry.path.isEmpty ? nil : row.entry.path
+            let lines = [origin, portsLine(row.ports)].compactMap { $0 }
+            cell.toolTip = lines.isEmpty ? nil : lines.joined(separator: "\n")
+        case .network:
+            fillTraffic(cell, total: row.traffic, pids: [row.entry.pid])
+        case .cpu:
+            cell.label.stringValue = SystemFormat.cpuPercent(row.entry.cpu)
+            cell.tone = UsageLevel.cpu(row.entry.cpu)
+        case .memory:
+            cell.label.stringValue = ByteFormat.string(row.entry.memory)
+            cell.tone = UsageLevel.memory(row.entry.memory)
         case .pid: cell.label.stringValue = String(row.entry.pid)
         }
     }
 
-    private func fillPorts(_ cell: ProcessCellView, _ ports: [UInt16]) {
-        cell.label.stringValue = ProcessListModel.portList(ports)
-        cell.toolTip = ports.isEmpty ? nil : Copy.portsToolTip(ports)
+    private func portsLine(_ ports: [UInt16]) -> String? {
+        ports.isEmpty ? nil : Copy.portsToolTip(ports)
+    }
+
+    private func fillTraffic(_ cell: ProcessCellView, total: Double, pids: [Int32]) {
+        cell.label.stringValue = ProcessListModel.trafficText(total)
+        guard !cell.label.stringValue.isEmpty else { return }
+        let parts = pids.compactMap { traffic[$0] }
+        cell.toolTip = Copy.trafficToolTip(
+            received: parts.reduce(0) { $0 + $1.received }, sent: parts.reduce(0) { $0 + $1.sent })
     }
 }
 
@@ -530,6 +565,7 @@ extension ProcessesPanelController: NSOutlineViewDataSource {
         guard let descriptor = outlineView.sortDescriptors.first, let key = descriptor.key.flatMap(ProcessSortKey.init)
         else { return }
         sort = ProcessSort(key: key, ascending: descriptor.ascending)
+        defaults.set(sort.storageValue, forKey: Self.sortDefaultsKey)
         rebuildItems()
     }
 }

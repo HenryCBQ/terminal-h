@@ -29,6 +29,7 @@ struct MarkdownRenderer {
     ]
 
     let style: MarkdownStyle
+    var documentURL: URL?
 
     static func language(forFence info: String?) -> SyntaxLanguage {
         guard let info else { return .plain }
@@ -50,9 +51,15 @@ struct MarkdownRenderer {
         let blocks = parsed.runs[\.presentationIntent].map { Block(intent: $0.0, range: $0.1) }
         let output = NSMutableAttributedString()
         var seenListItems = Set<Int>()
+        var previousRoot: PresentationIntent.IntentType?
         var index = 0
         while index < blocks.count {
             let block = blocks[index]
+            let root = block.intent?.components.last
+            if let previous = previousRoot, previous.identity != root?.identity, Self.isList(previous) {
+                closeList(before: output.length, in: output)
+            }
+            previousRoot = root
             if let table = Self.tableIdentity(block.intent) {
                 var end = index
                 while end < blocks.count, Self.tableIdentity(blocks[end].intent) == table { end += 1 }
@@ -84,6 +91,23 @@ struct MarkdownRenderer {
             output.deleteCharacters(in: NSRange(location: output.length - 1, length: 1))
         }
         return output
+    }
+
+    private static func isList(_ component: PresentationIntent.IntentType) -> Bool {
+        switch component.kind {
+        case .orderedList, .unorderedList: return true
+        default: return false
+        }
+    }
+
+    private func closeList(before location: Int, in output: NSMutableAttributedString) {
+        guard location > 0,
+            let current = output.attribute(.paragraphStyle, at: location - 1, effectiveRange: nil) as? NSParagraphStyle,
+            let widened = current.mutableCopy() as? NSMutableParagraphStyle
+        else { return }
+        widened.paragraphSpacing = max(current.paragraphSpacing, MarkdownStyle.blockSpacing * 1.5)
+        let paragraph = output.mutableString.paragraphRange(for: NSRange(location: location - 1, length: 0))
+        output.addAttribute(.paragraphStyle, value: widened, range: paragraph)
     }
 
     private static func tableIdentity(_ intent: PresentationIntent?) -> Int? {
@@ -130,16 +154,22 @@ struct MarkdownRenderer {
         }
         let color = context.quoteDepth > 0 ? style.muted : style.text
         let start = output.length
+        let body = NSMutableAttributedString(attributedString: inline(content, font: style.bodyFont, color: color))
         if let item = context.listItem {
-            let marker =
+            var marker =
                 item.ordered
                 ? "\(item.ordinal)." : MarkdownStyle.bullets[(context.listDepth - 1) % MarkdownStyle.bullets.count]
+            var markerColor = item.ordered ? style.text : style.muted
+            if !item.ordered, let task = MarkdownTaskMarker(prefixOf: body.string) {
+                body.deleteCharacters(in: NSRange(location: 0, length: MarkdownTaskMarker.prefixLength))
+                marker = task.isChecked ? MarkdownStyle.checkedBox : MarkdownStyle.uncheckedBox
+                markerColor = task.isChecked ? style.link : style.muted
+            }
             output.append(
                 NSAttributedString(
-                    string: marker + "\t",
-                    attributes: [.font: style.bodyFont, .foregroundColor: item.ordered ? style.text : style.muted]))
+                    string: marker + "\t", attributes: [.font: style.bodyFont, .foregroundColor: markerColor]))
         }
-        output.append(inline(content, font: style.bodyFont, color: color))
+        output.append(body)
         output.append(NSAttributedString(string: "\n", attributes: [.font: style.bodyFont]))
         let range = NSRange(location: start, length: output.length - start)
         output.addAttribute(.paragraphStyle, value: paragraph, range: range)
@@ -185,7 +215,7 @@ struct MarkdownRenderer {
             paragraph.headIndent = indent
             paragraph.firstLineHeadIndent = indent
             paragraph.tailIndent = -MarkdownStyle.codePadding
-            paragraph.lineBreakMode = .byCharWrapping
+            paragraph.lineBreakMode = .byWordWrapping
             paragraph.lineHeightMultiple = 1.1
             paragraph.paragraphSpacingBefore = location == 0 ? MarkdownStyle.codePadding + 4 : 0
             paragraph.paragraphSpacing =
@@ -210,44 +240,121 @@ struct MarkdownRenderer {
     private func appendTable(
         _ blocks: ArraySlice<Block>, in parsed: AttributedString, to output: NSMutableAttributedString
     ) {
-        var rows: [[String]] = []
+        let rows = Self.tableRows(blocks, in: parsed)
+        let columnCount = rows.reduce(0) { max($0, ($1.cells.keys.max() ?? -1) + 1) }
+        guard columnCount > 0 else { return }
+        let alignments = Self.tableAlignments(blocks.first?.intent)
+        let plainRows = rows.map { row in
+            (0..<columnCount).map { row.cells[$0].map { String($0.characters) } ?? "" }
+        }
+        let layout = MarkdownTableLayout(
+            rows: plainRows, columnCount: columnCount,
+            cellChrome: MarkdownStyle.cellPadding * 2 + MarkdownStyle.cellBorder)
+        let table = NSTextTable()
+        table.numberOfColumns = columnCount
+        table.layoutAlgorithm = .fixedLayoutAlgorithm
+        if layout.naturalWidth < MarkdownStyle.compactTableWidth {
+            table.setContentWidth(CGFloat(layout.naturalWidth), type: .absoluteValueType)
+        } else {
+            table.setContentWidth(100, type: .percentageValueType)
+        }
+        table.hidesEmptyCells = false
+        let headerFont = NSFontManager.shared.convert(style.bodyFont, toHaveTrait: .boldFontMask)
+        for (rowIndex, row) in rows.enumerated() {
+            for column in 0..<columnCount {
+                let cell = tableCell(
+                    table: table, row: rowIndex, column: column, width: CGFloat(layout.columnPercentages[column]),
+                    isHeader: row.isHeader,
+                    isLastRow: rowIndex == rows.count - 1)
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.textBlocks = [cell]
+                paragraph.lineHeightMultiple = MarkdownStyle.cellLineHeightMultiple
+                paragraph.alignment = Self.textAlignment(column < alignments.count ? alignments[column] : .left)
+                let font = row.isHeader ? headerFont : style.bodyFont
+                let start = output.length
+                if let content = row.cells[column] {
+                    output.append(inline(content, font: font, color: style.text))
+                }
+                output.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+                output.addAttribute(
+                    .paragraphStyle, value: paragraph, range: NSRange(location: start, length: output.length - start))
+            }
+        }
+    }
+
+    private func tableCell(
+        table: NSTextTable, row: Int, column: Int, width: CGFloat, isHeader: Bool, isLastRow: Bool
+    ) -> NSTextTableBlock {
+        let cell = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
+        cell.setContentWidth(width, type: .percentageValueType)
+        cell.setWidth(MarkdownStyle.cellPadding, type: .absoluteValueType, for: .padding)
+        var edges: [NSRectEdge] = [.maxX, .maxY]
+        if column == 0 { edges.append(.minX) }
+        if row == 0 { edges.append(.minY) }
+        for edge in edges {
+            cell.setWidth(MarkdownStyle.cellBorder, type: .absoluteValueType, for: .border, edge: edge)
+        }
+        cell.setBorderColor(style.tableBorder)
+        cell.verticalAlignment = .topAlignment
+        if isHeader { cell.backgroundColor = style.tableHeaderFill }
+        if isLastRow {
+            cell.setWidth(MarkdownStyle.blockSpacing, type: .absoluteValueType, for: .margin, edge: .maxY)
+        }
+        return cell
+    }
+
+    private struct TableRow {
+        var isHeader: Bool
+        var cells: [Int: AttributedSubstring] = [:]
+    }
+
+    private static func tableRows(_ blocks: ArraySlice<Block>, in parsed: AttributedString) -> [TableRow] {
+        var rows: [TableRow] = []
         var rowIdentity: Int?
-        var alignments: [MarkdownTableAlignment] = []
         for block in blocks {
             guard let components = block.intent?.components else { continue }
+            var column = 0
+            var isHeader = false
+            var identity: Int?
             for component in components {
-                if case .table(let columns) = component.kind {
-                    alignments = columns.map { column in
-                        switch column.alignment {
-                        case .center: return .center
-                        case .right: return .right
-                        default: return .left
-                        }
-                    }
-                }
-            }
-            let row = components.first { component in
                 switch component.kind {
-                case .tableHeaderRow, .tableRow: return true
-                default: return false
+                case .tableCell(let index): column = index
+                case .tableHeaderRow:
+                    isHeader = true
+                    identity = component.identity
+                case .tableRow: identity = component.identity
+                default: break
                 }
-            }?.identity
-            if row != rowIdentity || rows.isEmpty {
-                rows.append([])
-                rowIdentity = row
             }
-            let text = String(parsed[block.range].characters).replacingOccurrences(of: "\n", with: " ")
-            rows[rows.count - 1].append(text)
+            if identity != rowIdentity || rows.isEmpty {
+                rows.append(TableRow(isHeader: isHeader))
+                rowIdentity = identity
+            }
+            rows[rows.count - 1].cells[column] = parsed[block.range]
         }
-        let lines = MarkdownTableLayout.lines(rows: rows, alignments: alignments)
-        guard !lines.isEmpty else { return }
-        let start = output.length
-        appendCode(lines.joined(separator: "\n"), language: .plain, context: BlockContext(), to: output)
-        let headerLength = (lines[0] as NSString).length
-        let bold = NSFontManager.shared.convert(style.codeFont, toHaveTrait: .boldFontMask)
-        output.addAttribute(.font, value: bold, range: NSRange(location: start, length: headerLength))
-        let ruleRange = NSRange(location: start + headerLength + 1, length: (lines[1] as NSString).length)
-        output.addAttribute(.foregroundColor, value: style.muted, range: ruleRange)
+        return rows
+    }
+
+    private static func tableAlignments(_ intent: PresentationIntent?) -> [MarkdownTableAlignment] {
+        for component in intent?.components ?? [] {
+            guard case .table(let columns) = component.kind else { continue }
+            return columns.map { column in
+                switch column.alignment {
+                case .center: return .center
+                case .right: return .right
+                default: return .left
+                }
+            }
+        }
+        return []
+    }
+
+    private static func textAlignment(_ alignment: MarkdownTableAlignment) -> NSTextAlignment {
+        switch alignment {
+        case .left: return .natural
+        case .center: return .center
+        case .right: return .right
+        }
     }
 
     private func inline(_ content: AttributedSubstring, font: NSFont, color: NSColor) -> NSAttributedString {
@@ -280,12 +387,56 @@ struct MarkdownRenderer {
                 attributes[.link] = link
                 attributes[.foregroundColor] = style.link
             }
-            if run.imageURL != nil {
+            if let imageURL = run.imageURL {
+                if let image = localImage(imageURL) {
+                    result.append(image)
+                    continue
+                }
                 text = ViewerCopy.imageAlt(text)
                 attributes[.foregroundColor] = style.muted
             }
             result.append(NSAttributedString(string: text, attributes: attributes))
         }
         return result
+    }
+}
+
+extension MarkdownRenderer {
+    func localImage(_ reference: URL) -> NSAttributedString? {
+        guard let file = Self.localFile(reference, relativeTo: documentURL),
+            let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+            size <= MarkdownStyle.maximumImageBytes, let image = NSImage(contentsOf: file), image.size.width > 0,
+            image.size.height > 0
+        else { return nil }
+        let limit = MarkdownStyle.maximumImageSize
+        let scale = min(1, limit.width / image.size.width, limit.height / image.size.height)
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        attachment.bounds = NSRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
+        return NSAttributedString(attachment: attachment)
+    }
+
+    static func localFile(_ reference: URL, relativeTo document: URL?) -> URL? {
+        if reference.isFileURL { return reference }
+        guard reference.scheme == nil, let document else { return nil }
+        let path = reference.relativeString.removingPercentEncoding ?? reference.relativeString
+        guard !path.isEmpty else { return nil }
+        if path.hasPrefix("/") { return URL(fileURLWithPath: path) }
+        return URL(fileURLWithPath: path, relativeTo: document.deletingLastPathComponent()).standardizedFileURL
+    }
+}
+
+struct MarkdownTaskMarker {
+    static let prefixLength = 4
+
+    let isChecked: Bool
+
+    init?(prefixOf text: String) {
+        let head = text.prefix(Self.prefixLength)
+        switch head {
+        case "[ ] ": isChecked = false
+        case "[x] ", "[X] ": isChecked = true
+        default: return nil
+        }
     }
 }

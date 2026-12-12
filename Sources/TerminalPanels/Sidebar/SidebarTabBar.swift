@@ -3,9 +3,9 @@ import TerminalCore
 
 final class SidebarTabBar: NSView {
     private enum Layout {
-        static var buttonSize: CGFloat { PanelStyle.scaled(26) }
+        static var buttonSize: CGFloat { PanelStyle.scaled(32) }
         static let spacing: CGFloat = 4
-        static let symbolSize: CGFloat = 13
+        static let symbolSize: CGFloat = 17
         static let pillRadius: CGFloat = 6
         static let pillAlpha: CGFloat = 0.16
     }

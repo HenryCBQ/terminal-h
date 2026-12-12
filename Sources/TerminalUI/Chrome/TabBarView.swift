@@ -299,7 +299,7 @@ final class TabButton: NSView {
         let textColor = isSelected ? AppTheme.foreground : AppTheme.muted
         var x: CGFloat = 10
         if let image = NSImage(systemSymbolName: item.label.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: AppTheme.size(11), weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: AppTheme.size(13), weight: .medium))
         {
             let tinted = image.tinted(isSelected ? AppTheme.accent : AppTheme.muted)
             let size = tinted.size
@@ -325,7 +325,7 @@ final class TabButton: NSView {
                 NSBezierPath(roundedRect: closeRect, xRadius: 4, yRadius: 4).fill()
             }
             if let close = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Cerrar pestaña")?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(8.5), weight: .bold))
+                .withSymbolConfiguration(.init(pointSize: AppTheme.size(10), weight: .bold))
             {
                 let tinted = close.tinted(AppTheme.muted)
                 let size = tinted.size
@@ -395,7 +395,7 @@ final class SymbolButton: NSView {
         }
         guard
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(12), weight: .medium))
+                .withSymbolConfiguration(.init(pointSize: AppTheme.size(14), weight: .medium))
         else { return }
         let tinted = image.tinted(hovering ? AppTheme.foreground : AppTheme.muted)
         let size = tinted.size

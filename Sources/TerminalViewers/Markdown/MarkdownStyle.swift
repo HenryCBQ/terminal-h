@@ -19,6 +19,14 @@ struct MarkdownStyle {
     static let headingSpacingBefore: CGFloat = 18
     static let headingSpacingAfter: CGFloat = 6
     static let bullets = ["•", "◦", "▪"]
+    static let uncheckedBox = "☐"
+    static let checkedBox = "☑"
+    static let cellPadding: CGFloat = 6
+    static let cellBorder: CGFloat = 1
+    static let cellLineHeightMultiple: CGFloat = 1.12
+    static let compactTableWidth = 360.0
+    static let maximumImageSize = NSSize(width: 760, height: 560)
+    static let maximumImageBytes = 4_000_000
 
     let bodyFont: NSFont
     let codeFont: NSFont
@@ -26,6 +34,8 @@ struct MarkdownStyle {
     let muted: NSColor
     let link: NSColor
     let codeBackground: NSColor
+    let tableBorder: NSColor
+    let tableHeaderFill: NSColor
     let tokenColor: (TokenKind) -> NSColor
 
     init(theme: ViewerTheme) {
@@ -38,6 +48,8 @@ struct MarkdownStyle {
         muted = theme.muted
         link = theme.accent
         codeBackground = theme.subtleFill
+        tableBorder = theme.divider
+        tableHeaderFill = theme.chrome
         tokenColor = { theme.color(for: $0) }
     }
 

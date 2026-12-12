@@ -2,7 +2,7 @@ import AppKit
 import TerminalCore
 
 public final class SidebarViewController: NSViewController {
-    public static let width: CGFloat = 280
+    public static let width: CGFloat = 320
     public static let minimumWidth: CGFloat = 200
     public static let maximumWidth: CGFloat = 460
 

@@ -3,11 +3,11 @@ import TerminalCore
 
 final class FilesPanelController: NSViewController, SidebarPanel {
     private enum Layout {
-        static var rowHeight: CGFloat { PanelStyle.scaled(22) }
+        static var rowHeight: CGFloat { PanelStyle.scaled(25) }
         static var indentation: CGFloat { PanelStyle.scaled(12) }
-        static var headerHeight: CGFloat { PanelStyle.scaled(30) }
-        static var buttonSize: CGFloat { PanelStyle.scaled(22) }
-        static let folderSymbolSize: CGFloat = 12
+        static var headerHeight: CGFloat { PanelStyle.scaled(34) }
+        static var buttonSize: CGFloat { PanelStyle.scaled(26) }
+        static let folderSymbolSize: CGFloat = 14
         static let spacing: CGFloat = 6
     }
 
@@ -51,6 +51,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var placesButton = NSButton()
     private let placesMenu = NSMenu()
     private let icons = FileIconCache(size: PanelStyle.iconSize)
+    private let folderSizes = FolderSizeCache()
     private let listingQueue = DispatchQueue(label: "terminal-h.sidebar.files", qos: .userInitiated)
 
     private var root: FileNode?
@@ -66,6 +67,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         self.palette = palette
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
+        folderSizes.onMeasured = { [weak self] path in self?.showMeasuredSize(path) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -181,6 +183,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private func setRoot(_ path: String?) {
         stopWatching()
         generation += 1
+        folderSizes.reset()
         rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
         root = nil
         needsRootLoad = true
@@ -214,6 +217,10 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private func refresh(_ change: FileSystemWatcher.Change) {
         guard let root, root.children != nil else { return }
+        switch change {
+        case .everything: folderSizes.reset()
+        case .directories(let paths): paths.forEach(folderSizes.invalidate(under:))
+        }
         let targets = root.loadedDirectories().filter { node in
             switch change {
             case .everything: true
@@ -258,6 +265,27 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private func stopWatching() {
         watcher?.stop()
         watcher = nil
+    }
+
+    private func sizeText(for node: FileNode) -> String {
+        if node.isExpandable || node.entry.isPackage {
+            guard let size = folderSizes.size(of: node.url.path) else {
+                folderSizes.request(node.url.path)
+                return ""
+            }
+            return FolderSizing.format(size.bytes, isPartial: size.isPartial)
+        }
+        return FolderSizing.fileSize(node.url).map { FolderSizing.format($0) } ?? ""
+    }
+
+    private func showMeasuredSize(_ path: String) {
+        guard isViewLoaded else { return }
+        for row in outline.rows(in: outline.visibleRect).lowerBound..<outline.rows(in: outline.visibleRect).upperBound {
+            guard let node = outline.item(atRow: row) as? FileNode, node.url.path == path,
+                let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? IconTextCellView
+            else { continue }
+            cell.trailing.stringValue = sizeText(for: node)
+        }
     }
 
     private func renderHeader() {
@@ -462,6 +490,7 @@ extension FilesPanelController: NSOutlineViewDelegate {
         cell.title.lineBreakMode = .byTruncatingMiddle
         cell.icon.image = icons.icon(for: node.entry)
         cell.isDimmed = node.name.hasPrefix(".")
+        cell.trailing.stringValue = sizeText(for: node)
         cell.toolTip = node.url.path
         cell.apply(palette: palette)
         return cell

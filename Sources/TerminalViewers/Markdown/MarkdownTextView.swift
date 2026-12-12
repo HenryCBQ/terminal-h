@@ -2,7 +2,7 @@ import AppKit
 
 final class MarkdownTextView: NSTextView {
     enum Layout {
-        static let maximumTextWidth: CGFloat = 760
+        static let maximumTextWidth: CGFloat = 820
         static let minimumHorizontalInset: CGFloat = 28
         static let verticalInset: CGFloat = 24
         static let codeCornerRadius: CGFloat = 8
@@ -50,19 +50,39 @@ final class MarkdownTextView: NSTextView {
             codeBackground.setFill()
             NSBezierPath(roundedRect: box, xRadius: Layout.codeCornerRadius, yRadius: Layout.codeCornerRadius).fill()
         }
-        storage.enumerateAttribute(.markdownQuote, in: characters) { value, range, _ in
-            guard let depth = value as? Int, let used = usedRect(for: range) else { return }
-            quoteBar.setFill()
-            for level in 0..<depth {
-                let x = origin.x + CGFloat(level) * MarkdownStyle.quoteIndent + Layout.quoteBarOffset
-                NSRect(x: x, y: used.minY + origin.y, width: Layout.quoteBarWidth, height: used.height).fill()
-            }
+        quoteBar.setFill()
+        for (range, level) in quoteSpans(in: expanded(characters, in: storage, key: .markdownQuote), of: storage) {
+            guard let used = usedRect(for: range) else { continue }
+            let x = origin.x + CGFloat(level) * MarkdownStyle.quoteIndent + Layout.quoteBarOffset
+            NSRect(x: x, y: used.minY + origin.y, width: Layout.quoteBarWidth, height: used.height).fill()
         }
         storage.enumerateAttribute(.markdownRule, in: characters) { value, range, _ in
             guard value != nil, let used = usedRect(for: range) else { return }
             ruleColor.setFill()
             NSRect(x: origin.x, y: used.midY + origin.y, width: contentWidth, height: Layout.ruleThickness).fill()
         }
+    }
+
+    private func quoteSpans(in range: NSRange, of storage: NSTextStorage) -> [(NSRange, Int)] {
+        var spans: [(NSRange, Int)] = []
+        var open: [Int: Int] = [:]
+        var end = range.location
+        storage.enumerateAttribute(.markdownQuote, in: range) { value, run, _ in
+            let depth = value as? Int ?? 0
+            for level in open.keys.sorted() where level >= depth {
+                if let start = open.removeValue(forKey: level) {
+                    spans.append((NSRange(location: start, length: run.location - start), level))
+                }
+            }
+            for level in 0..<depth where open[level] == nil {
+                open[level] = run.location
+            }
+            end = NSMaxRange(run)
+        }
+        for (level, start) in open {
+            spans.append((NSRange(location: start, length: end - start), level))
+        }
+        return spans
     }
 
     private func expanded(_ range: NSRange, in storage: NSTextStorage, key: NSAttributedString.Key) -> NSRange {

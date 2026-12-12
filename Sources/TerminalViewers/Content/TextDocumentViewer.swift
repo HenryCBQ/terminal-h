@@ -14,6 +14,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     let view = NSView()
     private weak var host: ViewerHost?
     private let kind: ViewerKind
+    private let documentURL: URL?
     private let language: SyntaxLanguage
     private let isTruncated: Bool
     private var theme: ViewerTheme
@@ -43,8 +44,12 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     private lazy var modeControl = ViewerControls.segmented(
         [ViewerCopy.preview, ViewerCopy.source], target: self, action: #selector(changeMarkdownMode(_:)))
 
-    init(kind: ViewerKind, decoded: DecodedText, isTruncated: Bool, theme: ViewerTheme, host: ViewerHost) {
+    init(
+        kind: ViewerKind, decoded: DecodedText, isTruncated: Bool, theme: ViewerTheme, host: ViewerHost,
+        documentURL: URL? = nil
+    ) {
         self.kind = kind
+        self.documentURL = documentURL
         self.isTruncated = isTruncated
         self.theme = theme
         self.host = host
@@ -320,7 +325,8 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
 
     private func renderMarkdown() {
         guard let markdownView else { return }
-        let rendered = MarkdownRenderer(style: MarkdownStyle(theme: theme)).render(editor.text)
+        let renderer = MarkdownRenderer(style: MarkdownStyle(theme: theme), documentURL: documentURL)
+        let rendered = renderer.render(editor.text)
         markdownView.textStorage?.setAttributedString(rendered)
         markdownNeedsRender = false
     }

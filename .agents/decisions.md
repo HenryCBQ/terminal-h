@@ -142,3 +142,26 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 ## Default font size 14, zoom of the chrome
 
 - `fontSize` defaults to 14; the command editor uses `fontSize + 1`. ⌘+/⌘- scale every chrome element through `AppTheme.scale`; the sidebar follows at 60 % (`AppTheme.sidebarScale`) and is rebuilt 0.35 s after the last zoom step, because it grew out of proportion and rebuilding it on every step made zoom stutter.
+
+## Folder sizes in the explorer
+
+- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` on a utility-QoS serial queue, one folder at a time, only for rows that are displayed. A folder over 150 000 items stops early and shows "> size". Sizes are dropped when the root changes and invalidated per folder by the FSEvents watcher.
+- **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant (a dozen project folders, several GB, took about 12 s at near-zero foreground cost).
+
+## Per-process network usage comes from nettop
+
+- **Decision:** the Procesos panel reads per-process traffic by running `/usr/bin/nettop -P -L 1 -n -x -J bytes_in,bytes_out` (`ProcessTrafficSampler`) off the main thread, only while the section is visible, at most every 5 s, and turns cumulative byte counters into rates from deltas keyed by PID. The baseline is dropped when the section is hidden, so a rate never spans the time it was not visible.
+- **Why:** macOS has no public per-process network API; `nettop` ships with the system and reads the same private NetworkStatistics source as Activity Monitor, without entitlements.
+- **Cost:** measured on the user's Mac: about 8 ms wall time and 15 ms of CPU (user + system) per run, averaged over 10 runs, roughly 0.3 % of one core at a 5 s interval. A 3 s watchdog kills a hung `nettop`.
+- **Consequence:** the first rates appear one interval after opening the section. If a macOS update changes the CSV, the parser drops lines it does not understand and the column stays empty.
+
+## The process list has a fixed order
+
+- **Decision:** the Procesos panel sorts by name by default: app groups and app rows first, then loose processes, each alphabetical (case- and accent-insensitive), children alphabetical. Sorting by network, CPU, memory or PID is a header click and keeps apps first; the choice is stored in `UserDefaults` (`terminal-h.processes.sort`).
+- **Why:** sorting by CPU made rows jump on every 2 s refresh; the user asked for a static order and colours (`UsageLevel`) to show load instead.
+
+## Markdown tables are TextKit text tables
+
+- **Decision:** a GFM table becomes an `NSTextTable` with one `NSTextTableBlock` paragraph per cell (fixed layout, percentage widths from `MarkdownTableLayout`, 1 pt borders on the right and bottom edges plus the outer left and top). A table whose estimated natural width is under 360 pt gets that absolute width instead of 100 %. Cells never hyphenate.
+- **Why:** the earlier monospaced grid wrapped long cells character by character and turned the `|---|` row into stacked rules. TextKit 1 lays out text tables natively in `NSTextView`, without WebKit. `NSTextBlock`'s `maximumWidth` is ignored by the fixed layout, hence the absolute width for small tables. A non-zero `hyphenationFactor` in a cell made TextKit place another cell's text in the wrong column after a resize.
+- **Consequence:** column widths are estimated from character counts, not measured, so a long single word in a narrow column can still break mid-word. Extra cells beyond the header are dropped and missing ones are drawn empty, as on GitHub.

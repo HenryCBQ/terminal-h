@@ -58,7 +58,6 @@ Lo que se quedó fuera o cambió respecto al plan:
 - **La búsqueda ignora mayúsculas solo en letras sin tilde** (es lo que ofrece libghostty-vt).
 - **El XLSX es solo lectura**; el CSV sí se edita y se guarda.
 - **El editor de comandos necesita la integración de shell.** Sin ella (`ssh` a otra máquina, otro shell) la terminal funciona como antes.
-- **Dentro de Markdown, una tabla seguida de un bloque de código** se dibujan en el mismo recuadro; queda pendiente.
 
 ## Hallazgos
 
