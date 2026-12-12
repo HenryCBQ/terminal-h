@@ -17,6 +17,7 @@ extension VTSurfaceView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if markedText.length == 0, let keyInterceptor, keyInterceptor(event) { return }
         if event.modifierFlags.contains(.command) {
             super.keyDown(with: event)
             return

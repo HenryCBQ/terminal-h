@@ -23,6 +23,7 @@ cp "$BIN" "$APP/Contents/MacOS/TerminalH"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 cp -R Resources/snippets "$APP/Contents/Resources/"
 cp -R vendor/shell-integration "$APP/Contents/Resources/"
+cp -R Resources/shell "$APP/Contents/Resources/"
 tic -x -o "$APP/Contents/Resources/terminfo" Resources/terminfo/xterm-ghostty.terminfo 2>/dev/null
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi

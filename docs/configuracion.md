@@ -9,7 +9,7 @@ Si tu `config.json` se creó con una versión anterior, puede tener `"scrollback
 | Clave              | Por defecto | Qué hace                                                                                  |
 | ------------------ | ----------- | ----------------------------------------------------------------------------------------- |
 | `fontFamily`       | (vacío)     | Fuente monoespaciada instalada, por ejemplo `"JetBrains Mono"`. Vacío usa SF Mono           |
-| `fontSize`         | `13`        | Tamaño en puntos. Admite decimales                                                        |
+| `fontSize`         | `14`        | Tamaño en puntos. Admite decimales                                                        |
 | `scrollback`       | `50000`     | Líneas de historial por terminal (se guardan unas pocas más, en bloques). `0` lo desactiva. Además hay un tope de 128 MB por terminal, que solo se alcanza con ventanas muy anchas llenas de colores. La memoria solo se usa a medida que el historial se llena |
 | `shell`            | (vacío)     | Shell a usar. Vacío usa el de tu usuario                                                  |
 | `optionAsMeta`     | `false`     | `true` hace que ⌥ actúe como Alt (útil en Emacs o para saltar palabras), pero impide escribir tildes y ñ con ⌥ |

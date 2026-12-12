@@ -205,5 +205,8 @@ struct VTTerminalTests {
     @Test func workingDirectoryURLsBecomePaths() {
         #expect(TerminalSession.resolvedDirectory("file://mac.local/Users/h/Proyectos") == "/Users/h/Proyectos")
         #expect(TerminalSession.resolvedDirectory("/tmp") == "/tmp")
+        #expect(
+            TerminalSession.resolvedDirectory("kitty-shell-cwd://mac.local/Users/h/Mis%20Datos") == "/Users/h/Mis Datos"
+        )
     }
 }

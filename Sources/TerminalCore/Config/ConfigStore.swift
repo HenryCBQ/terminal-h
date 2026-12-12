@@ -32,6 +32,14 @@ public struct ConfigStore: Sendable {
         return .createdDefaults(.defaults)
     }
 
+    public func setTheme(_ id: String) throws {
+        let current = (try? String(contentsOf: location.configFile, encoding: .utf8)) ?? "{\n}\n"
+        try FileManager.default.createDirectory(
+            at: location.configFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ConfigText.setting("theme", to: id, in: current).write(
+            to: location.configFile, atomically: true, encoding: .utf8)
+    }
+
     public func write(_ config: AppConfig) throws {
         try FileManager.default.createDirectory(at: location.directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()

@@ -8,12 +8,24 @@ struct ShellLaunchTests {
 
     private func make(
         _ config: AppConfig = .defaults, environment: [String: String] = [:], workingDirectory: String? = nil,
-        existing: Set<String>
+        promptFile: String? = nil, existing: Set<String>
     ) -> ShellLaunch {
         ShellLaunchBuilder.make(
             config: config, baseEnvironment: environment, resourcesDirectory: resources,
             workingDirectory: workingDirectory, userShell: "/bin/zsh", homeDirectory: "/Users/me",
-            fileExists: { existing.contains($0) })
+            promptFile: promptFile, fileExists: { existing.contains($0) })
+    }
+
+    @Test func promptFileRoutesZshThroughThePromptHook() {
+        let launch = make(
+            promptFile: "/tmp/prompt", existing: ["/App/Resources/shell-integration", "/App/Resources/shell/zsh"])
+        #expect(launch.environment["ZDOTDIR"] == "/App/Resources/shell/zsh")
+        #expect(launch.environment["TERMINAL_H_GHOSTTY_ZDOTDIR"] == "/App/Resources/shell-integration/zsh")
+        #expect(launch.environment["TERMINAL_H_PROMPT_FILE"] == "/tmp/prompt")
+
+        let withoutHook = make(promptFile: "/tmp/prompt", existing: ["/App/Resources/shell-integration"])
+        #expect(withoutHook.environment["ZDOTDIR"] == "/App/Resources/shell-integration/zsh")
+        #expect(withoutHook.environment["TERMINAL_H_PROMPT_FILE"] == nil)
     }
 
     @Test func loginShellWithBundledTerminfoAndZshIntegration() {

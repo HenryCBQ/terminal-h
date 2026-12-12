@@ -15,16 +15,22 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var cursorStyle: CursorStyle
     public var cursorBlink: Bool
     public var shellIntegration: Bool
+    public var theme: String
+    public var inputEditor: Bool
+    public var statusBar: Bool
 
     public static let defaults = AppConfig(
         fontFamily: nil,
-        fontSize: 13,
+        fontSize: 14,
         scrollback: 50_000,
         shell: nil,
         optionAsMeta: false,
         cursorStyle: .bar,
         cursorBlink: true,
-        shellIntegration: true
+        shellIntegration: true,
+        theme: ThemePalette.midnight.id,
+        inputEditor: true,
+        statusBar: true
     )
 
     public init(
@@ -35,7 +41,10 @@ public struct AppConfig: Codable, Equatable, Sendable {
         optionAsMeta: Bool,
         cursorStyle: CursorStyle,
         cursorBlink: Bool,
-        shellIntegration: Bool
+        shellIntegration: Bool,
+        theme: String = ThemePalette.midnight.id,
+        inputEditor: Bool = true,
+        statusBar: Bool = true
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -45,6 +54,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.cursorStyle = cursorStyle
         self.cursorBlink = cursorBlink
         self.shellIntegration = shellIntegration
+        self.theme = theme
+        self.inputEditor = inputEditor
+        self.statusBar = statusBar
     }
 
     public init(from decoder: Decoder) throws {
@@ -59,5 +71,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         cursorBlink = try container.decodeIfPresent(Bool.self, forKey: .cursorBlink) ?? fallback.cursorBlink
         shellIntegration =
             try container.decodeIfPresent(Bool.self, forKey: .shellIntegration) ?? fallback.shellIntegration
+        theme = try container.decodeIfPresent(String.self, forKey: .theme) ?? fallback.theme
+        inputEditor = try container.decodeIfPresent(Bool.self, forKey: .inputEditor) ?? fallback.inputEditor
+        statusBar = try container.decodeIfPresent(Bool.self, forKey: .statusBar) ?? fallback.statusBar
     }
 }

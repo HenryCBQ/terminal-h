@@ -34,11 +34,20 @@ public struct KeyShortcut: Hashable, Sendable {
 public enum AppCommand: String, CaseIterable, Sendable {
     case newTab
     case newWindow
+    case closeTab
+    case nextTab
+    case previousTab
     case splitRight
     case splitDown
     case closePane
     case nextPane
     case previousPane
+    case openFile
+    case saveFile
+    case find
+    case findNext
+    case findPrevious
+    case showHistory
     case clearScreen
     case previousBlock
     case nextBlock
@@ -49,6 +58,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
     case resetFontSize
     case showPalette
     case toggleSidebar
+    case showFiles
+    case showSystem
+    case showProcesses
+    case showApps
     case openConfig
     case openSnippets
     case reloadConfig
@@ -57,11 +70,20 @@ public enum AppCommand: String, CaseIterable, Sendable {
         switch self {
         case .newTab: return "Nueva pestaña"
         case .newWindow: return "Nueva ventana"
+        case .closeTab: return "Cerrar pestaña"
+        case .nextTab: return "Pestaña siguiente"
+        case .previousTab: return "Pestaña anterior"
         case .splitRight: return "Dividir a la derecha"
         case .splitDown: return "Dividir hacia abajo"
         case .closePane: return "Cerrar panel"
         case .nextPane: return "Panel siguiente"
         case .previousPane: return "Panel anterior"
+        case .openFile: return "Abrir archivo…"
+        case .saveFile: return "Guardar"
+        case .find: return "Buscar…"
+        case .findNext: return "Buscar siguiente"
+        case .findPrevious: return "Buscar anterior"
+        case .showHistory: return "Historial de comandos"
         case .clearScreen: return "Limpiar pantalla"
         case .previousBlock: return "Bloque anterior"
         case .nextBlock: return "Bloque siguiente"
@@ -72,6 +94,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .resetFontSize: return "Tamaño de letra normal"
         case .showPalette: return "Paleta de comandos…"
         case .toggleSidebar: return "Mostrar u ocultar la barra lateral"
+        case .showFiles: return "Barra lateral: archivos"
+        case .showSystem: return "Barra lateral: salud del sistema"
+        case .showProcesses: return "Barra lateral: procesos"
+        case .showApps: return "Barra lateral: apps instaladas"
         case .openConfig: return "Configuración…"
         case .openSnippets: return "Editar snippets…"
         case .reloadConfig: return "Recargar configuración y snippets"
@@ -82,11 +108,20 @@ public enum AppCommand: String, CaseIterable, Sendable {
         switch self {
         case .newTab: return KeyShortcut("t")
         case .newWindow: return KeyShortcut("n")
+        case .closeTab: return KeyShortcut("w", [.command, .shift])
+        case .nextTab: return KeyShortcut("]", [.command, .shift])
+        case .previousTab: return KeyShortcut("[", [.command, .shift])
         case .splitRight: return KeyShortcut("d")
         case .splitDown: return KeyShortcut("d", [.command, .shift])
         case .closePane: return KeyShortcut("w")
         case .nextPane: return KeyShortcut("]")
         case .previousPane: return KeyShortcut("[")
+        case .openFile: return KeyShortcut("o")
+        case .saveFile: return KeyShortcut("s")
+        case .find: return KeyShortcut("f")
+        case .findNext: return KeyShortcut("g")
+        case .findPrevious: return KeyShortcut("g", [.command, .shift])
+        case .showHistory: return KeyShortcut("h", [.command, .shift])
         case .clearScreen: return KeyShortcut("k")
         case .previousBlock: return KeyShortcut(KeyShortcut.upArrow)
         case .nextBlock: return KeyShortcut(KeyShortcut.downArrow)
@@ -97,6 +132,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .resetFontSize: return KeyShortcut("0")
         case .showPalette: return KeyShortcut("p")
         case .toggleSidebar: return KeyShortcut("b")
+        case .showFiles: return KeyShortcut("1", [.command, .control])
+        case .showSystem: return KeyShortcut("2", [.command, .control])
+        case .showProcesses: return KeyShortcut("3", [.command, .control])
+        case .showApps: return KeyShortcut("4", [.command, .control])
         case .openConfig: return KeyShortcut(",")
         case .openSnippets: return nil
         case .reloadConfig: return KeyShortcut("r", [.command, .shift])

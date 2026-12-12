@@ -1,34 +1,54 @@
 # Arquitectura
 
-terminal-h es un paquete de SwiftPM con siete módulos. Cada uno solo conoce a los que están a su derecha o debajo:
+terminal-h es un paquete de SwiftPM con nueve módulos. Cada uno solo conoce a los que están a su derecha o debajo:
 
 ```
-TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine  ──▶  TerminalPty    (C: forkpty)
-(arranque)      (ventanas)  │    (el motor)       ├─▶  SystemProbe    (procesos, sin UI)
-                            │                     └─▶  TerminalCore   (lógica pura)
-                            └─▶  TerminalPanels  ──▶  TerminalCore
-                                 (barra lateral)
+TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  TerminalPty    (C: forkpty)
+(arranque)      (ventanas)  │    (el motor)        ├─▶  SystemProbe    (sistema, sin UI)
+                            │                      └─▶  TerminalCore   (lógica pura)
+                            ├─▶  TerminalPanels   ──▶  SystemProbe, TerminalCore
+                            │    (barra lateral)
+                            └─▶  TerminalViewers  ──▶  DataFormats (XLSX), TerminalCore
+                                 (visor de archivos)
 ```
 
 ## Módulos
 
-| Módulo           | Qué contiene                                                                                         | Depende de                     |
-| ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `TerminalCore`   | Configuración (`AppConfig`, `ConfigStore`), snippets, búsqueda difusa, ranking de la paleta, comandos de la app (`AppCommand`), colores del tema, resultado y duración de los comandos, el texto del aviso al cerrar | Solo Foundation |
-| `TerminalPty`    | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
-| `SystemProbe`    | Lee el sistema sin interfaz: nombre de un proceso y el programa que ocupa una terminal (`ProcessProbe`). Aquí llegarán CPU, memoria, disco y la lista de procesos | Darwin |
-| `TerminalEngine` | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
-| `TerminalPanels` | Vistas de la barra lateral (`SidebarViewController`). No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core |
-| `TerminalUI`     | Ventanas, pestañas, paneles divididos, la barra lateral, el aviso al cerrar y la paleta de comandos  | AppKit, Core, Engine, Panels   |
-| `TerminalH`      | El ejecutable: conecta las piezas y construye el menú a partir de `AppCommand`                       | Todos                          |
+| Módulo            | Qué contiene                                                                                         | Depende de                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), JSON (`Formats/`), CSV (`Tabular/`), historial del shell (`History/`), completado e historial del editor (`Input/`) | Solo Foundation |
+| `TerminalPty`     | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
+| `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, apps instaladas y Homebrew | Darwin, IOKit |
+| `DataFormats`     | Lector de ZIP (con `Compression` de Apple) y de XLSX                                                 | Foundation, Compression        |
+| `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
+| `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core, SystemProbe |
+| `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, Core, DataFormats |
+| `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, Core, Engine, Panels, Viewers |
+| `TerminalH`       | El ejecutable: conecta las piezas, construye el menú a partir de `AppCommand` y abre los archivos de `th` | Todos                          |
 
-Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. `make arch` comprueba estas reglas.
+Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. Ni los paneles ni los visores ven el motor. `make arch` comprueba estas reglas.
 
 ## Paneles y barra lateral
 
-Una ventana (`WorkspaceWindowController`) tiene un árbol de paneles (`PaneContainer`). Un panel es cualquier vista que cumpla `WorkspacePane`: título, carpeta, programa en marcha, foco y cerrar. Hoy el único es `TerminalPane`; el visor de archivos de la fase D será otro, y las divisiones, el foco y ⌘W funcionarán igual con él.
+Una ventana (`WorkspaceWindowController`) tiene sus propias pestañas (`WorkspaceTab`, dibujadas por `TabBarView`; no usa las pestañas nativas de macOS). Cada pestaña tiene un árbol de paneles (`PaneContainer`). Un panel es cualquier vista que cumpla `WorkspacePane`: título, carpeta, programa en marcha, estado del shell, foco, cerrar y tema. Hay dos: `TerminalPane` (la terminal, su editor de comandos y su barra de búsqueda) y `FileViewerPane` (envuelve el visor). Cada archivo se abre en una pestaña propia; las divisiones (⌘D) son para terminales. El foco y ⌘W funcionan igual con los dos.
 
-La barra lateral (⌘B) se crea la primera vez que la abres, para no gastar nada al arrancar. Muestra la carpeta y el programa del panel activo, y es donde irán el explorador y la salud del sistema.
+⌘+ y ⌘- cambian `AppTheme.scale`, que siguen las terminales (vía `TerminalEngine.apply`), el editor, las pestañas, la barra de estado y la barra lateral (`SidebarViewController.apply(scale:)`).
+
+El motor avisa del estado del shell con `ShellActivity` (en el prompt, qué corre, cómo terminó el último comando), sacado de las marcas OSC 133. De ahí salen el icono y el punto de cada pestaña, la barra de estado y cuándo se muestra el editor de comandos.
+
+La barra lateral (⌘B) se crea la primera vez que la abres, para no gastar nada al arrancar, y deja de medir en cuanto se cierra.
+
+## El editor de comandos
+
+`CommandInputView` es un `NSTextView` debajo de la terminal que solo aparece cuando el shell espera un comando. Al pulsar ↵ llama a `TerminalSurface.execute`: borra lo que hubiera en la línea del shell (⌃E ⌃U), teclea el comando y un retorno de carro en una sola escritura. Solo los comandos de varias líneas van como pegado, con el retorno 50 ms después. El shell lo ejecuta y lo guarda en su historial como siempre. Mientras el editor está activo, la terminal oculta su cursor y un clic en ella devuelve el foco al editor. Mientras corre un programa se oculta, tras 150 ms para no parpadear con los comandos rápidos, y las teclas vuelven a ir a la terminal.
+
+### El prompt encima del editor
+
+Con `inputEditor` y `shellIntegration` activos, cada sesión de zsh arranca con `ZDOTDIR` en `Resources/shell/zsh`, que carga la integración de Ghostty y después `terminal-h.zsh`. Ese script, en cada `precmd`, expande el prompt del usuario con `print -P`, lo escribe en un archivo temporal de la sesión (`$TMPDIR/terminal-h-prompts/`) y deja como `PS1` solo `❯ `. Cuando la terminal vuelve al prompt (OSC 133), `TerminalPane` lee ese archivo, `PromptText` (en `TerminalCore`) convierte sus colores ANSI en tramos y el editor los muestra en una línea encima.
+
+## Temas
+
+`ThemePalette.all` tiene los cinco temas. `AppTheme.apply` cambia el tema de la app y avisa con una notificación; cada ventana, panel, visor y la barra lateral se vuelven a pintar, y el motor recibe la paleta nueva (`TerminalEngine.apply(palette:)`).
 
 ## Una terminal por dentro
 
@@ -66,17 +86,23 @@ En `~/.config/terminal-h/`:
 ```
 Sources/
   TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/
+                  Highlight/ Formats/ Tabular/ History/ Input/
+  DataFormats/    ZipArchive, XLSXWorkbook
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
-  SystemProbe/    ProcessProbe.swift
+  SystemProbe/    procesos, CPU, memoria, discos, red, batería, apps, Homebrew
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
                   Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder)
                   Shell/ (ShellLaunch, PseudoTerminal)  Input/ (VTEncoders, VTKeymap)
                   Rendering/ (VTFont, dibujo, VTBoxDrawing)
-                  Surface/ (VTSurfaceView, teclado, ratón, bloques, VTLinkDetector, VTLinkPolicy, VTCursorMotion)
-  TerminalPanels/ Sidebar/
-  TerminalUI/     Theme/ Workspace/ (WorkspacePane, TerminalPane, PaneContainer, CloseConfirmation) Palette/
+                  Surface/ (VTSurfaceView, teclado, ratón, bloques, búsqueda, barra de desplazamiento,
+                            VTLinkDetector, VTPathDetector, VTLinkPolicy, VTCursorMotion)
+  TerminalPanels/ Sidebar/ y una carpeta por sección
+  TerminalViewers/ FileViewerController y un visor por tipo
+  TerminalUI/     Theme/ Chrome/ (pestañas, barra de estado, búsqueda) Input/ (editor de comandos)
+                  Workspace/ (WorkspaceTab, WorkspacePane, TerminalPane, FileViewerPane, PaneContainer) Palette/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
-Tests/            TerminalCoreTests/  SystemProbeTests/  TerminalEngineTests/
+Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  TerminalEngineTests/
+                  TerminalPanelsTests/  TerminalViewersTests/
 Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
 vendor/           GhosttyVt.xcframework y shell-integration/ (no están en git; los crea `make engine`)

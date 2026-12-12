@@ -16,6 +16,7 @@ extension VTSurfaceView {
 
         for row in first...last { drawBackgrounds(row: row, in: context) }
         drawBlockTints(in: context, rows: first...last)
+        drawFindHighlights(in: context, rows: first...last)
         for row in first...last { drawText(row: row, in: context) }
         if (first...last).contains(frameState.cursor.row) {
             drawCursor(in: context)
@@ -26,18 +27,25 @@ extension VTSurfaceView {
     }
 
     private func drawScrollbar(in context: CGContext, dirtyRect: NSRect) {
-        guard scrollbar.total > scrollbar.length, scrollbar.length > 0, dirtyRect.intersects(scrollbarTrack),
-            scrollbar.isScrolledBack || Date() < scrollbarVisibleUntil
+        let geometry = scrollbarGeometry
+        let active = scrollbarHovered || scrollbarGrab != nil
+        guard geometry.isScrollable, dirtyRect.intersects(scrollbarTrack),
+            active || scrollbar.isScrolledBack || Date() < scrollbarVisibleUntil
         else { return }
-        let track = bounds.insetBy(dx: 0, dy: 4)
-        let height = max(track.height * CGFloat(scrollbar.length) / CGFloat(scrollbar.total), 24)
-        let travel = track.height - height
-        let progress = CGFloat(scrollbar.offset) / CGFloat(max(scrollbar.total - scrollbar.length, 1))
+        let width = active ? Self.scrollbarHoverWidth : Self.scrollbarWidth
+        let foreground = color(frameState.foreground)
+        if active {
+            let track = CGRect(
+                x: bounds.maxX - width - 3, y: VTScrollbarGeometry.inset, width: width,
+                height: geometry.trackHeight)
+            context.setFillColor(foreground.copy(alpha: 0.08) ?? foreground)
+            context.addPath(CGPath(roundedRect: track, cornerWidth: width / 2, cornerHeight: width / 2, transform: nil))
+            context.fillPath()
+        }
         let thumb = CGRect(
-            x: bounds.maxX - Self.scrollbarWidth - 2, y: track.minY + travel * min(max(progress, 0), 1),
-            width: Self.scrollbarWidth, height: height)
-        context.setFillColor(color(frameState.foreground).copy(alpha: 0.35) ?? color(frameState.foreground))
-        context.addPath(CGPath(roundedRect: thumb, cornerWidth: 2, cornerHeight: 2, transform: nil))
+            x: bounds.maxX - width - 3, y: geometry.thumbTop, width: width, height: geometry.thumbHeight)
+        context.setFillColor(foreground.copy(alpha: active ? 0.55 : 0.35) ?? foreground)
+        context.addPath(CGPath(roundedRect: thumb, cornerWidth: width / 2, cornerHeight: width / 2, transform: nil))
         context.fillPath()
     }
 
@@ -178,7 +186,7 @@ extension VTSurfaceView {
 
     private func drawCursor(in context: CGContext) {
         let cursor = frameState.cursor
-        guard cursor.visible, markedText.length == 0, cursor.row < frameState.rows.count,
+        guard cursor.visible, !inputEditorActive, markedText.length == 0, cursor.row < frameState.rows.count,
             cursor.column < frameState.columns
         else { return }
         if focused, cursor.blinking, config.cursorBlink, !blinkVisible { return }

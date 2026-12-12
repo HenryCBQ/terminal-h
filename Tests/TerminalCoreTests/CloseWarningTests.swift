@@ -21,4 +21,13 @@ struct CloseWarningTests {
         #expect(warning.detail == "Se terminarán «node», «vim» y «claude», que siguen en ejecución.")
         #expect(warning.confirmTitle == "Salir")
     }
+
+    @Test func unsavedDocumentsAskToDiscard() throws {
+        #expect(CloseWarning(unsavedDocuments: []) == nil)
+        let one = try #require(CloseWarning(unsavedDocuments: ["datos.csv"]))
+        #expect(one.detail == "«datos.csv» tiene cambios que no se han guardado.")
+        #expect(one.confirmTitle == "Descartar")
+        let two = try #require(CloseWarning(unsavedDocuments: ["a.json", "b.md"]))
+        #expect(two.detail == "«a.json» y «b.md» tienen cambios que no se han guardado.")
+    }
 }

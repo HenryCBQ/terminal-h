@@ -2,9 +2,22 @@ import AppKit
 import TerminalCore
 
 public enum CloseConfirmation {
-    public static func confirmQuit(runningProcesses: [String]) -> Bool {
+    public static func confirmQuit(runningProcesses: [String], unsavedDocuments: [String] = []) -> Bool {
+        if let unsaved = CloseWarning(unsavedDocuments: unsavedDocuments),
+            alert(for: unsaved).runModal() != .alertFirstButtonReturn
+        {
+            return false
+        }
         guard let warning = CloseWarning(scope: .application, runningProcesses: runningProcesses) else { return true }
         return alert(for: warning).runModal() == .alertFirstButtonReturn
+    }
+
+    static func confirmDiscard(documents: [String], in window: NSWindow?, then proceed: @escaping () -> Void) {
+        guard let warning = CloseWarning(unsavedDocuments: documents) else {
+            proceed()
+            return
+        }
+        present(alert(for: warning), in: window, then: proceed)
     }
 
     static func confirm(
@@ -14,7 +27,10 @@ public enum CloseConfirmation {
             proceed()
             return
         }
-        let alert = alert(for: warning)
+        present(alert(for: warning), in: window, then: proceed)
+    }
+
+    private static func present(_ alert: NSAlert, in window: NSWindow?, then proceed: @escaping () -> Void) {
         guard let window else {
             if alert.runModal() == .alertFirstButtonReturn { proceed() }
             return

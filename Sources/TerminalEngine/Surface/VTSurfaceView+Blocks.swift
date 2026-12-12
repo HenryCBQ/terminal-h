@@ -31,8 +31,10 @@ extension VTSurfaceView {
     func updateBlocks(force: Bool) {
         let version = terminal.blockVersion
         guard force || version != lastBlockVersion else { return }
-        let spans = terminal.isAlternateScreen ? [] : Self.spans(for: terminal.blocks(), total: scrollbar.total)
-        lastBlockVersion = terminal.blockVersion
+        let blocks = terminal.blocks()
+        lastBlockVersion = version
+        reportActivity(blocks)
+        let spans = terminal.isAlternateScreen ? [] : Self.spans(for: blocks, total: scrollbar.total)
         guard spans != blockSpans else { return }
         let changes = Self.changedRows(from: blockSpans, to: spans)
         blockSpans = spans
@@ -40,6 +42,30 @@ extension VTSurfaceView {
             selectedBlockID = nil
         }
         invalidate(changes)
+    }
+
+    private func reportActivity(_ blocks: [VTBlock]) {
+        let activity = Self.activity(
+            blocks: blocks,
+            atPrompt: config.shellIntegration && !terminal.isAlternateScreen && terminal.isCursorAtPrompt)
+        guard activity != shellActivity else { return }
+        shellActivity = activity
+        delegate?.terminalSurface(self, didChangeActivity: activity)
+    }
+
+    static func activity(blocks: [VTBlock], atPrompt: Bool) -> ShellActivity {
+        var activity = ShellActivity()
+        activity.isAtPrompt = atPrompt
+        if let last = blocks.last(where: \.ran), last.finished == nil, !atPrompt {
+            activity.runningCommand = last.command
+        }
+        if let finished = blocks.last(where: { $0.finished != nil }) {
+            activity.lastCommand = finished.command
+            activity.lastOutcome = finished.outcome
+            activity.lastDuration = finished.duration
+            activity.lastCommandID = finished.id
+        }
+        return activity
     }
 
     struct BlockRowChanges: Equatable {

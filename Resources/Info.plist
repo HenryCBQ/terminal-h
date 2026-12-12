@@ -26,7 +26,33 @@
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Archivo o carpeta</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>None</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.item</string>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>terminal-h muestra y abre archivos de los discos externos desde la terminal y el explorador.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>terminal-h muestra y abre archivos de los discos de red desde la terminal y el explorador.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>terminal-h muestra y abre archivos del Escritorio desde la terminal y el explorador.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>terminal-h muestra y abre archivos de Documentos desde la terminal y el explorador.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>terminal-h muestra y abre archivos de Descargas desde la terminal y el explorador.</string>
 </dict>
 </plist>

@@ -49,18 +49,42 @@ final class TerminalSession {
         else { return nil }
         self.terminal = terminal
         self.workingDirectory = workingDirectory
+        promptFile = config.inputEditor && config.shellIntegration ? Self.makePromptFile() : nil
         launch = ShellLaunchBuilder.make(
             config: config, baseEnvironment: ProcessInfo.processInfo.environment,
             resourcesDirectory: resourcesDirectory, workingDirectory: workingDirectory,
-            userShell: Self.loginShell(), homeDirectory: NSHomeDirectory())
+            userShell: Self.loginShell(), homeDirectory: NSHomeDirectory(), promptFile: promptFile?.path)
         wireTerminal()
     }
 
-    deinit { pty?.close() }
+    deinit {
+        pty?.close()
+        if let promptFile { try? FileManager.default.removeItem(at: promptFile) }
+    }
+
+    private let promptFile: URL?
+
+    var shellPrompt: String? {
+        guard let promptFile, let data = try? Data(contentsOf: promptFile), !data.isEmpty else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func makePromptFile() -> URL? {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("terminal-h-prompts")
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch {
+            return nil
+        }
+        return directory.appendingPathComponent(UUID().uuidString)
+    }
 
     var isRunning: Bool { pty != nil }
 
     var foregroundProcess: RunningProcess? { pty?.foregroundProcess }
+
+    var shellProcessID: Int32? { pty?.processID }
 
     func start(grid: SessionGrid) {
         guard pty == nil, !isClosed else { return }
@@ -108,6 +132,29 @@ final class TerminalSession {
     }
 
     func submit() { write([Self.carriageReturn]) }
+
+    func execute(_ command: String) {
+        terminal.scrollToBottom()
+        if let typed = Self.typedCommand(command) {
+            write(typed)
+            onOutput?()
+            return
+        }
+        write(Self.lineClear)
+        paste(command)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.multilineSubmitDelay) { [weak self] in
+            self?.submit()
+        }
+    }
+
+    static let lineClear: [UInt8] = [0x05, 0x15]
+    static let multilineSubmitDelay: TimeInterval = 0.05
+
+    static func typedCommand(_ command: String) -> [UInt8]? {
+        let bytes = Array(command.utf8)
+        guard !bytes.contains(where: { $0 < 0x20 || $0 == 0x7F }) else { return nil }
+        return lineClear + bytes + [carriageReturn]
+    }
 
     func clearScreen() {
         guard !terminal.isAlternateScreen else { return }
@@ -194,7 +241,10 @@ final class TerminalSession {
     }
 
     static func resolvedDirectory(_ path: String) -> String {
-        URL(string: path).flatMap { $0.isFileURL ? $0.path : nil } ?? path
+        guard let url = URL(string: path), ["file", "kitty-shell-cwd"].contains(url.scheme?.lowercased()) else {
+            return path
+        }
+        return url.path.isEmpty ? path : url.path
     }
 
     private static func loginShell() -> String? {

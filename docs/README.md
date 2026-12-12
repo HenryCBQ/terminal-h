@@ -4,9 +4,10 @@ Documentación para personas. Las reglas para agentes de código están en [`AGE
 
 | Documento                                        | Contenido                                                                      |
 | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| [Arquitectura](arquitectura.md)                  | Los siete módulos, una terminal por dentro y cómo fluye una acción             |
+| [Arquitectura](arquitectura.md)                  | Los nueve módulos, una terminal por dentro y cómo fluye una acción             |
 | [Instalación](setup/instalacion.md)              | Cómo instalarla gratis en cualquier Mac y qué hacer si algo falla              |
 | [Desarrollo](setup/desarrollo.md)                | Comandos `make`, estructura de carpetas y cómo añadir una función              |
+| [Uso diario](uso.md)                             | Pestañas, editor de comandos, buscar, abrir archivos, barra lateral y temas    |
 | [Bloques de comandos](bloques.md)                | Qué muestra cada bloque, cómo seleccionarlo, recorrerlo y copiarlo             |
 | [Configuración](configuracion.md)                | Cada opción de `config.json` y `snippets.json`                                 |
 | [Motor de terminal](motor-terminal.md)           | Por qué libghostty-vt: alternativas, medidas y la migración desde GhosttyKit |
@@ -22,8 +23,8 @@ El detalle y el porqué de cada fase están en [plan-por-fases.md](plan-por-fase
 | — | Bloques de comandos | Hecho |
 | A | Arreglos: historial, PTY (zombis, bloqueos al pegar), recarga de config, salida sincronizada, `make bench` | Hecho |
 | B | Arquitectura: sesión separada de la vista, paneles genéricos, barra lateral, módulos nuevos | Hecho |
-| C | Identidad visual: temas, barra de pestañas y de estado; buscar en la salida (⌘F) | Pendiente |
-| D | Visor de archivos: código con colores, JSON, config, Markdown, CSV y XLSX | Pendiente |
-| E | Barra lateral: explorador, salud del sistema, procesos e inventario de apps | Pendiente |
-| F | Editor de la línea de comandos e historial de comandos | Pendiente |
+| C | Identidad visual: temas, barra de pestañas y de estado; buscar en la salida (⌘F) | Hecho |
+| D | Visor de archivos: código con colores, JSON, config, Markdown, CSV y XLSX | Hecho |
+| E | Barra lateral: explorador, salud del sistema, procesos e inventario de apps | Hecho |
+| F | Editor de la línea de comandos e historial de comandos | Hecho |
 | G | Perfiles para Claude, Antigravity y opencode; notificaciones; restaurar sesión | Pendiente |

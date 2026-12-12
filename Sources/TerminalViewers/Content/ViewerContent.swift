@@ -1,0 +1,58 @@
+import AppKit
+
+protocol ViewerHost: AnyObject {
+    func contentStateDidChange()
+    func setBanner(_ model: BannerModel?, slot: BannerSlot)
+    func reloadFromDisk()
+    func saveRequested()
+}
+
+protocol ViewerContent: AnyObject {
+    var view: NSView { get }
+    var accessoryViews: [NSView] { get }
+    var kindDescription: String { get }
+    var hasUnsavedChanges: Bool { get }
+    var isEditable: Bool { get }
+    var focusView: NSView? { get }
+    func serializedData() throws -> Data
+    func didSave()
+    func reload(from url: URL) throws
+    func reveal(line: Int?)
+    func apply(theme: ViewerTheme)
+}
+
+extension ViewerContent {
+    var accessoryViews: [NSView] { [] }
+    var hasUnsavedChanges: Bool { false }
+    var isEditable: Bool { false }
+    func serializedData() throws -> Data { Data() }
+    func didSave() {}
+    func reveal(line: Int?) {}
+}
+
+struct ViewerError: LocalizedError {
+    let message: String
+
+    var errorDescription: String? { message }
+}
+
+enum FindKeyEquivalent {
+    static func handle(_ event: NSEvent, in textView: NSTextView) -> Bool {
+        guard textView.window?.firstResponder === textView else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        let action: NSTextFinder.Action
+        switch (flags, key) {
+        case (.command, "f"): action = .showFindInterface
+        case (.command, "g"): action = .nextMatch
+        case ([.command, .shift], "g"): action = .previousMatch
+        case ([.command, .option], "f"): action = .showReplaceInterface
+        default: return false
+        }
+        if action == .showReplaceInterface && !textView.isEditable { return false }
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        textView.performTextFinderAction(item)
+        return true
+    }
+}

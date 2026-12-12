@@ -1,11 +1,13 @@
 public enum PaletteEntry: Hashable, Sendable {
     case command(AppCommand)
     case snippet(Snippet)
+    case theme(ThemePalette)
 
     public var title: String {
         switch self {
         case .command(let command): return command.title
         case .snippet(let snippet): return snippet.title
+        case .theme(let theme): return "Tema: " + theme.name
         }
     }
 
@@ -13,6 +15,7 @@ public enum PaletteEntry: Hashable, Sendable {
         switch self {
         case .command: return ""
         case .snippet(let snippet): return snippet.command
+        case .theme(let theme): return theme.isLight ? "claro" : "oscuro"
         }
     }
 
@@ -20,6 +23,7 @@ public enum PaletteEntry: Hashable, Sendable {
         switch self {
         case .command(let command): return command.shortcut?.symbol ?? ""
         case .snippet(let snippet): return snippet.category
+        case .theme: return "tema"
         }
     }
 
@@ -37,6 +41,7 @@ public enum PaletteSearch {
         query: String,
         commands: [AppCommand],
         snippets: [Snippet],
+        themes: [ThemePalette] = [],
         lastUsed: (Snippet) -> Double
     ) -> [PaletteEntry] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -44,6 +49,13 @@ public enum PaletteSearch {
         for command in commands {
             if let score = FuzzyMatcher.score(query: trimmed, fields: [command.title]) {
                 scored.append((.command(command), score + commandBoost, 0))
+            }
+        }
+        if !trimmed.isEmpty {
+            for theme in themes {
+                if let score = FuzzyMatcher.score(query: trimmed, fields: ["Tema " + theme.name, "theme " + theme.id]) {
+                    scored.append((.theme(theme), score + commandBoost, 0))
+                }
             }
         }
         for snippet in snippets {

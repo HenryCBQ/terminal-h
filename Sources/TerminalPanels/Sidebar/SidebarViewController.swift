@@ -2,113 +2,177 @@ import AppKit
 import TerminalCore
 
 public final class SidebarViewController: NSViewController {
-    public static let width: CGFloat = 240
-    public static let minimumWidth: CGFloat = 180
-    public static let maximumWidth: CGFloat = 420
+    public static let width: CGFloat = 280
+    public static let minimumWidth: CGFloat = 200
+    public static let maximumWidth: CGFloat = 460
 
-    enum Layout {
-        static let inset: CGFloat = 14
-        static let topInset: CGFloat = 12
-        static let sectionSpacing: CGFloat = 18
-        static let rowSpacing: CGFloat = 4
-        static let headerSize: CGFloat = 10.5
-        static let labelSize: CGFloat = 11
-        static let valueSize: CGFloat = 12.5
+    private enum Layout {
+        static let titleBarInset: CGFloat = 38
+        static let headerSpacing: CGFloat = 8
+        static let contentSpacing: CGFloat = 8
+        static let initialHeight: CGFloat = 600
     }
 
-    enum Copy {
-        static let activePane = "PANEL ACTIVO"
-        static let folder = "Carpeta"
-        static let process = "Proceso"
-        static let idle = "Shell en espera"
-        static let unknown = "—"
-        static let upcoming = "Aquí llegarán el explorador de archivos y la salud del sistema."
+    public var onOpenFile: ((URL) -> Void)?
+    public var onInsertText: ((String) -> Void)?
+    public var onChangeDirectory: ((String) -> Void)?
+
+    public var isVisible = true {
+        didSet {
+            guard isVisible != oldValue else { return }
+            refreshActivity()
+        }
     }
 
-    private let palette: ThemePalette
-    private let folderValue = SidebarViewController.valueLabel()
-    private let processValue = SidebarViewController.valueLabel()
     public private(set) var context = SidebarContext.empty
+    public private(set) var section: SidebarSection = .files
 
-    public init(palette: ThemePalette) {
+    private var palette: ThemePalette
+    private let tabBar: SidebarTabBar
+    private let titleLabel = PanelStyle.label(font: PanelStyle.font(PanelStyle.titleFontSize, weight: .semibold))
+    private let content = NSView()
+    private let divider = NSBox()
+    private var panels: [SidebarSection: SidebarPanelController] = [:]
+    private var isOnScreen = false
+
+    public init(palette: ThemePalette, scale: CGFloat = 1) {
         self.palette = palette
+        PanelStyle.scale = scale
+        tabBar = SidebarTabBar(palette: palette)
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { nil }
 
     public override func loadView() {
-        let root = NSView()
-        let header = Self.label(Copy.activePane, size: Layout.headerSize, weight: .semibold)
-        header.textColor = NSColor(sidebar: palette.muted)
-        let upcoming = Self.label(Copy.upcoming, size: Layout.labelSize, weight: .regular)
-        upcoming.textColor = NSColor(sidebar: palette.muted)
-        upcoming.maximumNumberOfLines = 0
-        upcoming.lineBreakMode = .byWordWrapping
-
-        let stack = NSStackView(views: [
-            header,
-            row(Copy.folder, value: folderValue),
-            row(Copy.process, value: processValue),
-            upcoming,
-        ])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Layout.sectionSpacing
-        stack.setCustomSpacing(Layout.sectionSpacing / 2, after: header)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(stack)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: Layout.initialHeight))
+        root.wantsLayer = true
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabBar.onSelect = { [weak self] section in self?.show(section) }
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = PanelStyle.font(PanelStyle.titleFontSize, weight: .semibold)
+        divider.boxType = .custom
+        divider.borderWidth = 0
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        [tabBar, titleLabel, divider, content].forEach(root.addSubview)
+        let inset = PanelStyle.inset
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Layout.inset),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Layout.inset),
-            stack.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: Layout.topInset),
-            upcoming.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: Layout.titleBarInset),
+            tabBar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset - 4),
+            tabBar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -inset),
+            titleLabel.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: Layout.headerSpacing),
+            titleLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -inset),
+            divider.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: Layout.contentSpacing),
+            divider.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            divider.heightAnchor.constraint(equalToConstant: 1),
+            content.topAnchor.constraint(equalTo: divider.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
         view = root
-        render()
+        applyChrome()
+        install(section)
+    }
+
+    public override func viewDidAppear() {
+        super.viewDidAppear()
+        isOnScreen = true
+        refreshActivity()
+    }
+
+    public override func viewDidDisappear() {
+        super.viewDidDisappear()
+        isOnScreen = false
+        refreshActivity()
     }
 
     public func update(_ newContext: SidebarContext) {
         guard newContext != context else { return }
         context = newContext
-        if isViewLoaded { render() }
+        panels.values.forEach { $0.update(newContext) }
     }
 
-    private func render() {
-        let folder = context.workingDirectory.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        folderValue.stringValue = folder ?? Copy.unknown
-        folderValue.toolTip = context.workingDirectory
-        processValue.stringValue = context.runningProcess ?? Copy.idle
-        processValue.textColor = NSColor(sidebar: context.runningProcess == nil ? palette.muted : palette.foreground)
+    public func apply(palette newPalette: ThemePalette) {
+        guard newPalette != palette else { return }
+        palette = newPalette
+        guard isViewLoaded else { return }
+        applyChrome()
+        tabBar.apply(palette: newPalette)
+        panels.values.forEach { $0.apply(palette: newPalette) }
     }
 
-    private func row(_ title: String, value: NSTextField) -> NSView {
-        let caption = Self.label(title, size: Layout.labelSize, weight: .medium)
-        caption.textColor = NSColor(sidebar: palette.muted)
-        value.textColor = NSColor(sidebar: palette.foreground)
-        let stack = NSStackView(views: [caption, value])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Layout.rowSpacing
-        return stack
+    public func apply(scale: CGFloat) {
+        guard abs(scale - PanelStyle.scale) > 0.001 else { return }
+        PanelStyle.scale = scale
+        guard isViewLoaded else { return }
+        titleLabel.font = PanelStyle.font(PanelStyle.titleFontSize, weight: .semibold)
+        panels.values.forEach { panel in
+            panel.setActive(false)
+            panel.view.removeFromSuperview()
+            panel.removeFromParent()
+        }
+        panels.removeAll()
+        install(section)
+        refreshActivity()
     }
 
-    private static func valueLabel() -> NSTextField {
-        let field = label("", size: Layout.valueSize, weight: .regular)
-        field.lineBreakMode = .byTruncatingMiddle
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return field
+    public func show(_ newSection: SidebarSection) {
+        guard newSection != section || panels[newSection] == nil else { return }
+        panels[section]?.setActive(false)
+        section = newSection
+        guard isViewLoaded else { return }
+        install(newSection)
+        refreshActivity()
     }
 
-    private static func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: size, weight: weight)
-        return field
+    private func install(_ section: SidebarSection) {
+        tabBar.select(section)
+        titleLabel.stringValue = section.title
+        content.subviews.forEach { $0.removeFromSuperview() }
+        let panel = panels[section] ?? makePanel(section)
+        panels[section] = panel
+        panel.view.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(panel.view)
+        NSLayoutConstraint.activate([
+            panel.view.topAnchor.constraint(equalTo: content.topAnchor),
+            panel.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            panel.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            panel.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
     }
-}
 
-extension NSColor {
-    fileprivate convenience init(sidebar color: HexColor) {
-        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
+    private func makePanel(_ section: SidebarSection) -> SidebarPanelController {
+        let actions = SidebarActions(
+            openFile: { [weak self] url in self?.onOpenFile?(url) },
+            insertText: { [weak self] text in self?.onInsertText?(text) },
+            changeDirectory: { [weak self] path in self?.onChangeDirectory?(path) })
+        let panel: SidebarPanelController =
+            switch section {
+            case .files: FilesPanelController(palette: palette, actions: actions)
+            case .system: SystemPanelController(palette: palette)
+            case .processes: ProcessesPanelController(palette: palette)
+            case .apps: AppsPanelController(palette: palette)
+            }
+        addChild(panel)
+        panel.update(context)
+        return panel
+    }
+
+    private func refreshActivity() {
+        let active = isVisible && isOnScreen
+        for (key, panel) in panels {
+            panel.setActive(active && key == section)
+        }
+    }
+
+    private func applyChrome() {
+        view.appearance = PanelStyle.appearance(for: palette)
+        view.layer?.backgroundColor = NSColor(panel: palette.chrome).cgColor
+        titleLabel.textColor = NSColor(panel: palette.foreground)
+        divider.fillColor = NSColor(panel: palette.divider)
     }
 }

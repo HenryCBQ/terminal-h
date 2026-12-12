@@ -15,15 +15,24 @@ forbid() {
     fi
 }
 
-forbid Sources/TerminalCore "AppKit|SwiftUI|GhosttyVt|TerminalPty|SystemProbe|TerminalEngine|TerminalPanels|TerminalUI" \
+forbid Sources/TerminalCore \
+    "AppKit|SwiftUI|GhosttyVt|TerminalPty|SystemProbe|DataFormats|TerminalEngine|TerminalPanels|TerminalViewers|TerminalUI" \
     "TerminalCore must only depend on Foundation"
-forbid Sources/SystemProbe "AppKit|SwiftUI|GhosttyVt|TerminalPty|TerminalCore|TerminalEngine|TerminalPanels|TerminalUI" \
-    "SystemProbe must only depend on Darwin and Foundation"
-forbid Sources/TerminalEngine "TerminalUI|TerminalPanels|SwiftUI" "TerminalEngine must not depend on the UI layer"
+forbid Sources/SystemProbe \
+    "AppKit|SwiftUI|GhosttyVt|TerminalPty|TerminalCore|DataFormats|TerminalEngine|TerminalPanels|TerminalViewers|TerminalUI" \
+    "SystemProbe must only depend on Darwin, Foundation and IOKit"
+forbid Sources/DataFormats \
+    "AppKit|SwiftUI|GhosttyVt|TerminalPty|TerminalCore|SystemProbe|TerminalEngine|TerminalPanels|TerminalViewers|TerminalUI" \
+    "DataFormats must only depend on Foundation and Compression"
+forbid Sources/TerminalEngine "TerminalUI|TerminalPanels|TerminalViewers|SwiftUI" \
+    "TerminalEngine must not depend on the UI layer"
 forbid Sources/TerminalEngine/Session "AppKit|CoreText" "TerminalSession must not depend on AppKit"
-forbid Sources/TerminalPanels "SwiftUI|GhosttyVt|TerminalPty|TerminalEngine|TerminalUI" \
+forbid Sources/TerminalPanels "SwiftUI|WebKit|GhosttyVt|TerminalPty|TerminalEngine|TerminalViewers|TerminalUI" \
     "TerminalPanels must only depend on AppKit, TerminalCore and SystemProbe"
-forbid Sources/TerminalUI "GhosttyVt|TerminalPty|SwiftUI" "Only TerminalEngine may import libghostty-vt or the PTY"
+forbid Sources/TerminalViewers \
+    "SwiftUI|WebKit|GhosttyVt|TerminalPty|SystemProbe|TerminalEngine|TerminalPanels|TerminalUI" \
+    "TerminalViewers must only depend on AppKit, PDFKit, TerminalCore and DataFormats"
+forbid Sources/TerminalUI "WebKit|GhosttyVt|TerminalPty|SwiftUI" "Only TerminalEngine may import libghostty-vt or the PTY"
 forbid Sources/TerminalH "GhosttyVt|TerminalPty" "Only TerminalEngine may import libghostty-vt or the PTY"
 
 leaked=$(grep -rnE "^\s*(public\s+)?import\s+GhosttyVt\b" Sources/TerminalEngine --include='*.swift' || true)

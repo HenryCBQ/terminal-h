@@ -9,24 +9,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let location = AppBundle.configLocation
     private lazy var configStore = ConfigStore(location: location)
     private var config = AppConfig.defaults
+    private var zoom = 0.0
+
+    private var effectiveConfig: AppConfig {
+        var zoomed = config
+        zoomed.fontSize = min(max(config.fontSize + zoom, Self.minimumFontSize), Self.maximumFontSize)
+        return zoomed
+    }
+
+    private static let minimumFontSize = 8.0
+    private static let maximumFontSize = 32.0
     private var engine: TerminalEngine!
+    private var services: WorkspaceServices!
     private var catalog: SnippetCatalog!
     private var palette: CommandPalette!
     private var controllers: [WorkspaceWindowController] = []
     private weak var lastActiveController: WorkspaceWindowController?
+    private var pendingFiles: [URL] = []
+    private var launched = false
+    private var chosenTheme = ThemePalette.midnight
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         config = loadConfig()
+        chosenTheme = ThemePalette.named(config.theme)
+        AppTheme.apply(chosenTheme)
+        AppTheme.setScale(fontSize: config.fontSize)
+        NSApp.appearance = NSAppearance(named: chosenTheme.isLight ? .aqua : .darkAqua)
         engine = TerminalEngine(
-            config: config, resourcesDirectory: AppBundle.resourcesDirectory, palette: AppTheme.palette)
+            config: config, resourcesDirectory: AppBundle.resourcesDirectory, palette: chosenTheme)
+        services = WorkspaceServices(config: config)
         catalog = SnippetCatalog(bundledFile: AppBundle.bundledSnippets, userFile: location.snippetsFile)
         catalog.reload()
         logDiagnostics(catalog.loadErrors)
         palette = CommandPalette(catalog: catalog, onCommand: { [weak self] command in self?.perform(command) })
+        palette.onPreviewTheme = { [weak self] theme in self?.show(theme ?? self?.chosenTheme ?? .midnight) }
+        palette.onChooseTheme = { [weak self] theme in self?.choose(theme) }
 
         NSApp.mainMenu = MainMenu.build(target: self)
-        NSApp.appearance = NSAppearance(named: .darkAqua)
-        openWorkspace(asTab: false)
+        launched = true
+        if pendingFiles.isEmpty {
+            openWorkspace(workingDirectory: nil)
+        } else {
+            open(pendingFiles)
+            pendingFiles = []
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -34,12 +60,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let running = controllers.flatMap(\.runningProcesses)
-        return CloseConfirmation.confirmQuit(runningProcesses: running) ? .terminateNow : .terminateCancel
+        let unsaved = controllers.flatMap(\.unsavedDocuments)
+        return CloseConfirmation.confirmQuit(runningProcesses: running, unsavedDocuments: unsaved)
+            ? .terminateNow : .terminateCancel
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { openWorkspace(asTab: false) }
+        if !hasVisibleWindows { openWorkspace(workingDirectory: nil) }
         return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard launched else {
+            pendingFiles += urls
+            return
+        }
+        open(urls)
     }
 
     @objc func performMenuCommand(_ sender: NSMenuItem) {
@@ -47,35 +83,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         perform(command)
     }
 
-    @objc func newWindowForTab(_ sender: Any?) { perform(.newTab) }
+    @objc func chooseTheme(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        choose(ThemePalette.named(id))
+    }
 
     @objc func selectTabByNumber(_ sender: NSMenuItem) {
-        guard let window = activeController?.window else { return }
-        let tabs = window.tabbedWindows ?? [window]
-        let index = sender.tag == MainMenu.lastTabTag ? tabs.count - 1 : sender.tag - 1
-        guard tabs.indices.contains(index) else { return }
-        tabs[index].makeKeyAndOrderFront(nil)
+        guard let controller = activeController else { return }
+        if sender.tag == MainMenu.lastTabTag {
+            controller.selectLastTab()
+        } else {
+            controller.selectTab(at: sender.tag - 1)
+        }
     }
 
     func perform(_ command: AppCommand) {
+        let active = activeController
         switch command {
-        case .newTab: openWorkspace(asTab: true)
-        case .newWindow: openWorkspace(asTab: false)
-        case .splitRight: activeController?.split(.right)
-        case .splitDown: activeController?.split(.down)
-        case .closePane: activeController?.closeActivePane()
-        case .nextPane: activeController?.cyclePane(forward: true)
-        case .previousPane: activeController?.cyclePane(forward: false)
-        case .clearScreen: activeController?.perform(.clearScreen)
-        case .previousBlock: activeController?.perform(.previousBlock)
-        case .nextBlock: activeController?.perform(.nextBlock)
-        case .copyBlockOutput: activeController?.perform(.copyBlockOutput)
-        case .copyBlockCommand: activeController?.perform(.copyBlockCommand)
-        case .increaseFontSize: activeController?.perform(.increaseFontSize)
-        case .decreaseFontSize: activeController?.perform(.decreaseFontSize)
-        case .resetFontSize: activeController?.perform(.resetFontSize)
-        case .showPalette: activeController.map { palette.toggle(over: $0) }
-        case .toggleSidebar: activeController?.toggleSidebar()
+        case .newTab: active.map { $0.newTab() } ?? openWorkspace(workingDirectory: nil)
+        case .newWindow: openWorkspace(workingDirectory: active?.activeWorkingDirectory)
+        case .closeTab: active?.closeCurrentTab()
+        case .nextTab: active?.cycleTab(forward: true)
+        case .previousTab: active?.cycleTab(forward: false)
+        case .splitRight: active?.split(.right)
+        case .splitDown: active?.split(.down)
+        case .closePane: active?.closeActivePane()
+        case .nextPane: active?.cyclePane(forward: true)
+        case .previousPane: active?.cyclePane(forward: false)
+        case .openFile: chooseFiles(for: active)
+        case .saveFile: active?.saveActiveDocument()
+        case .find: active?.showFind()
+        case .findNext: active?.findNext()
+        case .findPrevious: active?.findPrevious()
+        case .showHistory: active?.showHistory()
+        case .clearScreen: active?.perform(.clearScreen)
+        case .previousBlock: active?.perform(.previousBlock)
+        case .nextBlock: active?.perform(.nextBlock)
+        case .copyBlockOutput: active?.perform(.copyBlockOutput)
+        case .copyBlockCommand: active?.perform(.copyBlockCommand)
+        case .increaseFontSize: changeZoom(by: 1)
+        case .decreaseFontSize: changeZoom(by: -1)
+        case .resetFontSize: changeZoom(to: 0)
+        case .showPalette: active.map { palette.toggle(over: $0) }
+        case .toggleSidebar: active?.toggleSidebar()
+        case .showFiles: active?.showSidebar(.files)
+        case .showSystem: active?.showSidebar(.system)
+        case .showProcesses: active?.showSidebar(.processes)
+        case .showApps: active?.showSidebar(.apps)
         case .openConfig: NSWorkspace.shared.open(location.configFile)
         case .openSnippets:
             catalog.ensureUserFile()
@@ -90,18 +144,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return lastActiveController ?? controllers.last
     }
 
-    private func openWorkspace(asTab: Bool) {
+    private func open(_ urls: [URL]) {
+        if activeController == nil, let first = urls.first {
+            let directory = first.hasDirectoryPath ? first.path : first.deletingLastPathComponent().path
+            openWorkspace(workingDirectory: directory)
+            if first.hasDirectoryPath {
+                urls.dropFirst().forEach { activeController?.openFile($0) }
+                return
+            }
+        }
+        urls.forEach { activeController?.openFile($0) }
+    }
+
+    private func chooseFiles(for controller: WorkspaceWindowController?) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Abrir"
+        if let directory = controller?.activeWorkingDirectory {
+            panel.directoryURL = URL(fileURLWithPath: directory, isDirectory: true)
+        }
+        let handler: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK else { return }
+            self?.open(panel.urls)
+        }
+        if let window = controller?.window {
+            panel.beginSheetModal(for: window, completionHandler: handler)
+        } else {
+            handler(panel.runModal())
+        }
+    }
+
+    private func openWorkspace(workingDirectory: String?) {
         let parent = activeController
-        let controller = WorkspaceWindowController(engine: engine, workingDirectory: parent?.activeWorkingDirectory)
+        let controller = WorkspaceWindowController(
+            engine: engine, services: services, workingDirectory: workingDirectory ?? parent?.activeWorkingDirectory)
         controller.onClose = { [weak self] closed in self?.controllers.removeAll { $0 === closed } }
         controller.onBecomeKey = { [weak self] active in self?.lastActiveController = active }
         controllers.append(controller)
         guard let window = controller.window else { return }
-
-        if asTab, let parentWindow = parent?.window {
-            parentWindow.addTabbedWindow(window, ordered: .above)
-        } else if let parentWindow = parent?.window {
-            window.tabbingMode = .disallowed
+        if let parentWindow = parent?.window {
             window.setFrameTopLeftPoint(
                 NSPoint(
                     x: parentWindow.frame.minX + Self.newWindowOffset,
@@ -111,13 +194,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.showWindow(nil)
         window.makeKeyAndOrderFront(nil)
-        window.tabbingMode = .preferred
         controller.focusActivePane()
+    }
+
+    private func show(_ theme: ThemePalette) {
+        AppTheme.apply(theme)
+        engine.apply(palette: theme)
+        palette.applyTheme()
+    }
+
+    private func choose(_ theme: ThemePalette) {
+        chosenTheme = theme
+        show(theme)
+        do {
+            try configStore.setTheme(theme.id)
+            config.theme = theme.id
+        } catch {
+            logDiagnostics(["config.json: \(error.localizedDescription)"])
+        }
+    }
+
+    private func changeZoom(by delta: Double) { changeZoom(to: zoom + delta) }
+
+    private func changeZoom(to value: Double) {
+        let wanted = min(max(value, Self.minimumFontSize - config.fontSize), Self.maximumFontSize - config.fontSize)
+        guard wanted != zoom else { return }
+        zoom = wanted
+        applyEffectiveConfig()
+    }
+
+    private func applyEffectiveConfig() {
+        let effective = effectiveConfig
+        services.config = effective
+        engine.apply(effective)
+        AppTheme.setScale(fontSize: effective.fontSize)
+        controllers.forEach { $0.applyConfig(effective) }
     }
 
     private func reload() {
         config = loadConfig()
-        engine.apply(config)
+        chosenTheme = ThemePalette.named(config.theme)
+        show(chosenTheme)
+        applyEffectiveConfig()
         catalog.reload()
         logDiagnostics(catalog.loadErrors)
     }

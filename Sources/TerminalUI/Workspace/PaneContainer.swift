@@ -19,6 +19,15 @@ final class PaneContainer: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    func applyTheme() {
+        layer?.backgroundColor = AppTheme.background.cgColor
+        var stack: [NSView] = subviews
+        while let view = stack.popLast() {
+            if let split = view as? NSSplitView { split.needsDisplay = true }
+            if !(view is any WorkspacePane) { stack.append(contentsOf: view.subviews) }
+        }
+    }
+
     func setRoot(_ view: NSView) {
         subviews.forEach { $0.removeFromSuperview() }
         view.frame = bounds
@@ -52,14 +61,39 @@ final class PaneContainer: NSView {
             split.autoresizingMask = [.width, .height]
             parent.replaceSubview(pane, with: split)
         }
-        for child in [pane, newPane] as [NSView] {
+        let halves = Self.halves(of: split.bounds, vertical: split.isVertical, divider: split.dividerThickness)
+        for (child, frame) in zip([pane, newPane] as [NSView], halves) {
+            child.frame = frame
             child.autoresizingMask = [.width, .height]
             split.addSubview(child)
+            split.setHoldingPriority(Self.holdingPriority, forSubviewAt: split.subviews.count - 1)
         }
         split.adjustSubviews()
         layoutSubtreeIfNeeded()
         let length = split.isVertical ? split.bounds.width : split.bounds.height
         split.setPosition(length / 2, ofDividerAt: 0)
+        DispatchQueue.main.async { [weak split] in
+            guard let split, split.subviews.count == 2 else { return }
+            let length = split.isVertical ? split.bounds.width : split.bounds.height
+            split.setPosition(length / 2, ofDividerAt: 0)
+        }
+    }
+
+    static let holdingPriority = NSLayoutConstraint.Priority(rawValue: 760)
+
+    static func halves(of bounds: NSRect, vertical: Bool, divider: CGFloat) -> [NSRect] {
+        if vertical {
+            let first = ((bounds.width - divider) / 2).rounded(.down)
+            return [
+                NSRect(x: 0, y: 0, width: first, height: bounds.height),
+                NSRect(x: first + divider, y: 0, width: bounds.width - first - divider, height: bounds.height),
+            ]
+        }
+        let first = ((bounds.height - divider) / 2).rounded(.down)
+        return [
+            NSRect(x: 0, y: 0, width: bounds.width, height: first),
+            NSRect(x: 0, y: first + divider, width: bounds.width, height: bounds.height - first - divider),
+        ]
     }
 
     @discardableResult

@@ -1,0 +1,101 @@
+# Uso diario
+
+Cómo se trabaja con terminal-h: pestañas, el editor de comandos, buscar, abrir archivos, la barra lateral y los temas. Los atajos completos están en el [README](../README.md#atajos).
+
+## Pestañas y paneles
+
+Las pestañas están en la barra superior, junto a los botones de la ventana. Cada pestaña muestra:
+
+- **un icono** según lo que corre: terminal en reposo, ✦ para Claude, Codex u opencode, un lápiz para vim o nano, una caja para node, un martillo para `make`, `swift` o `cargo`…;
+- **el nombre** de la carpeta, o el del programa mientras corre;
+- **un punto** de color de acento mientras algo corre, y rojo si el último comando falló.
+
+Arrástralas para reordenarlas. Al pasar el ratón por encima aparece la ✕ para cerrarlas, y el clic central también las cierra. ⌘T abre una pestaña en la misma carpeta y ⌘1…9 salta a una. ⌘N abre otra ventana.
+
+Dentro de una pestaña, ⌘D y ⇧⌘D la dividen en paneles de terminal. Cada archivo que abres va en su propia pestaña, al lado de la actual; cerrarla (✕ o ⌘W) no toca la terminal.
+
+**Tamaño:** ⌘+ y ⌘- agrandan o achican toda la app (terminales, editor de comandos, pestañas, barra de estado, barra lateral y visores), y ⌘0 vuelve al tamaño de `fontSize`.
+
+## La barra de estado
+
+Abajo se ven la carpeta del panel activo, la rama de git y cómo terminó el último comando («Correcto · 1,2 s», «Falló con código 1») o lo que está corriendo. Con un archivo abierto muestra su tipo y tamaño. Se oculta con `"statusBar": false`.
+
+## El editor de comandos
+
+Cuando el shell espera un comando, abajo aparece un editor de texto de macOS de verdad. Es el único sitio donde se escribe: la terminal oculta su cursor, y si haces clic en ella o tecleas con el foco en ella, el texto va al editor.
+
+Encima del editor se ve tu prompt de siempre, con sus colores: carpeta, rama de git, versión de Node, etc. (Starship, oh-my-zsh o el que tengas). En la salida, cada comando queda solo con un `❯` delante, verde si el anterior salió bien y rojo si falló, así la salida no se mezcla con el prompt. Esto funciona con zsh; con `inputEditor` en `false` el prompt vuelve a la terminal.
+
+| Tecla | Qué hace |
+| --- | --- |
+| ↵ | Ejecuta |
+| ⇧↵ | Nueva línea (comandos de varias líneas) |
+| ← → ⌥← ⌥→, ⇧ + flechas, ratón | Moverse y seleccionar como en cualquier editor del Mac |
+| ⌘Z / ⇧⌘Z | Deshacer y rehacer |
+| ↑ / ↓ | Comandos anteriores que empiezan como lo escrito |
+| → al final | Acepta la sugerencia en gris (el último comando que empieza igual) |
+| ⇥ | Completa comandos y rutas; si hay varias opciones, muestra la lista |
+| ⌃R o ⇧⌘H | Historial con búsqueda difusa; los comandos que fallaron salen marcados |
+| ⌃C | Borra lo escrito; vacío, manda ⌃C al shell |
+| ⌃D | Vacío, cierra el shell |
+| ⌃L | Limpia la pantalla |
+| esc | Cierra la lista o borra la sugerencia |
+
+El comando se colorea mientras escribes: en verde y negrita si el programa existe, las opciones, las cadenas y las variables cada una de su color.
+
+El historial junta el de tu shell (zsh, bash y fish) con lo que ejecutas en terminal-h. Se lee la primera vez que lo usas, en segundo plano.
+
+Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa. Funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre.
+
+Tu prompt sigue saliendo en la terminal tal cual; el editor no lo cambia.
+
+## Buscar en la salida
+
+⌘F abre la búsqueda en la esquina del panel. Resalta todas las coincidencias, también en el historial, y dice «3 de 12». ↵ o ⌘G va a la siguiente (de la más reciente hacia atrás); ⇧↵ o ⇧⌘G, a la anterior. esc la cierra.
+
+La búsqueda ignora mayúsculas y minúsculas en las letras sin tilde; «Ñ» y «ñ» se tratan como distintas.
+
+## Abrir archivos
+
+Hay cuatro formas de abrir un archivo en una pestaña nueva:
+
+- **⌘clic sobre una ruta** en la salida: `src/app.swift`, `./datos.csv` o `Sources/App.swift:42`, que salta a la línea 42. La ruta se busca desde la carpeta de la terminal. Con ⌘ pulsado, el destino aparece al pasar el ratón.
+- **`th archivo`** desde cualquier terminal; `th carpeta` abre una pestaña en esa carpeta.
+- **⌘O**, o doble clic en el explorador de la barra lateral.
+
+Si el archivo ya está abierto, se va a su pestaña.
+- **Arrastrar** el archivo a la ventana pega su ruta en el comando, como antes.
+
+Qué se ve según el tipo:
+
+| Tipo | Vista |
+| --- | --- |
+| Código y configuración (Swift, JS/TS, Python, Go, Rust, C, shell, YAML, TOML, INI, `.env`, Dockerfile, Makefile…) | Colores, números de línea, se edita y se guarda con ⌘S; ⌘F busca dentro |
+| JSON | Valida al abrir y marca la línea del error; «Formatear» lo muestra indentado |
+| Markdown | Renderizado (títulos, listas, tablas, código con colores) o «Fuente» para editarlo |
+| CSV y TSV | Tabla con cabecera fija; se ordena, se filtra y se edita con doble clic; ⌘S guarda |
+| XLSX | Tabla por hoja, solo lectura |
+| Imágenes y PDF | Vista previa |
+
+Nada se guarda sin ⌘S. Si el archivo cambia en el disco mientras lo tienes abierto, se recarga solo; si tú también lo cambiaste, te pregunta. Cerrar un archivo con cambios sin guardar pide confirmación.
+
+Para dar color a `cat` dentro de la propia terminal, instala [`bat`](https://github.com/sharkdp/bat) (`brew install bat`): la terminal no sabe qué tipo de archivo escupe `cat`.
+
+## La barra lateral
+
+⌘B la muestra u oculta, o el botón de la derecha de la barra de pestañas. Tiene cuatro secciones (⌃⌘1…4):
+
+- **Archivos**: el árbol de la carpeta de la terminal activa, que sigue tus `cd`. Doble clic en una carpeta lleva la terminal a ella; en un archivo, lo abre en una pestaña. El botón de terminal de arriba hace `cd` a la carpeta seleccionada (o a la del archivo seleccionado). El menú contextual copia la ruta o la inserta en el comando. Arrastrar un archivo a la terminal pega su ruta. El botón del ojo muestra u oculta los archivos ocultos (se recuerda), y el del disco abre Inicio, Escritorio, Documentos, Descargas y los discos conectados.
+- **Sistema**: uso de la CPU con su gráfica del último minuto y una barra por núcleo (agrupados en eficientes y rápidos), uso de la GPU y la memoria que ocupa, memoria y presión, discos, red (↓ recibido, ↑ enviado, por segundo) y batería. Al final, **Este Mac**: modelo, chip, memoria instalada, versión de macOS y cuánto lleva encendido. Se mide cada segundo, solo mientras la sección está a la vista.
+- **Procesos**: agrupados por app: los procesos que viven dentro de un `.app` (Claude y sus «Claude Helper», por ejemplo) van bajo una fila con el icono de la app, la suma de CPU y memoria y cuántos procesos tiene; despliégala para verlos. Los que no son de ninguna app van sueltos. La columna «Puertos» muestra los puertos TCP en escucha de tus procesos (`:3000, :5432`); con la barra estrecha aparecen junto al nombre. Ordenables por puertos, CPU, memoria, nombre o PID. El filtro busca por nombre, PID o puerto (escribe `3000` para encontrar quién escucha en él). «En tus terminales» deja solo los procesos lanzados desde esta ventana. Terminar o forzar el cierre de un proceso, o «Terminar la app» sobre una fila de app, siempre pide confirmación.
+- **Apps**: las aplicaciones instaladas con su versión y tamaño, y los paquetes de Homebrew.
+
+Con la barra cerrada no se mide nada: no gasta CPU.
+
+## Temas
+
+Hay cinco: Medianoche (el de siempre), Grafito, Océano, Brasa y Papel (claro). Cámbialo desde la paleta (⌘P, escribe «tema»: al moverte por la lista se ve el cambio al momento), desde **Ver › Tema** o con `"theme"` en `config.json`. Al elegirlo en la paleta o el menú, terminal-h escribe solo esa clave en tu `config.json` y deja el resto del archivo como estaba.
+
+## Barra de desplazamiento
+
+La barra de la derecha aparece al desplazarte. Al acercar el ratón se ensancha y se puede arrastrar; un clic en el carril salta a ese punto.

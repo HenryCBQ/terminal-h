@@ -34,4 +34,19 @@ public struct CloseWarning: Equatable, Sendable {
             detail = "Se terminarán \(list), que siguen en ejecución."
         }
     }
+
+    public init?(unsavedDocuments documents: [String]) {
+        var seen = Set<String>()
+        let names = documents.filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard let first = names.first else { return nil }
+        title = "¿Descartar los cambios sin guardar?"
+        confirmTitle = "Descartar"
+        if names.count == 1 {
+            detail = "«\(first)» tiene cambios que no se han guardado."
+        } else {
+            let quoted = names.map { "«\($0)»" }
+            let list = quoted.dropLast().joined(separator: ", ") + " y " + (quoted.last ?? "")
+            detail = "\(list) tienen cambios que no se han guardado."
+        }
+    }
 }

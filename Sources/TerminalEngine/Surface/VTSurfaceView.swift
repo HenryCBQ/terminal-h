@@ -10,10 +10,11 @@ struct VTSurfaceOptions {
 }
 
 final class VTSurfaceView: NSView, TerminalSurface {
-    static let padding = CGSize(width: 12, height: 4)
+    static let padding = CGSize(width: 14, height: 8)
     static let blinkInterval: TimeInterval = 0.6
     static let scrollbarLinger: TimeInterval = 1.2
     static let scrollbarWidth: CGFloat = 4
+    static let scrollbarHoverWidth: CGFloat = 9
     static let renderHoldTimeout: TimeInterval = 1
     static let idleFramesBeforePause = 4
     static let colorCacheLimit = 4_096
@@ -29,9 +30,15 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var frameState = VTFrame()
     var font: VTFont
     var config: AppConfig
-    let palette: ThemePalette
+    var palette: ThemePalette
 
     var focused = false
+    var shellActivity = ShellActivity()
+    var keyInterceptor: ((NSEvent) -> Bool)?
+    var onInputEditorRequest: (() -> Void)?
+    var inputEditorActive = false {
+        didSet { if inputEditorActive != oldValue { needsDisplay = true } }
+    }
     var blinkVisible = true
     var markedText = NSMutableAttributedString()
     var keyTextAccumulator: [String]?
@@ -40,6 +47,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var pointerOverLink = false
     var scrollbar = VTScrollbar(total: 0, offset: 0, length: 0)
     var scrollbarVisibleUntil = Date.distantPast
+    var scrollbarHovered = false
+    var scrollbarGrab: CGFloat?
     var blockSpans: [VTBlockSpan] = []
     var selectedBlockID: Int?
     var hoveredBlockID: Int?
@@ -53,6 +62,11 @@ final class VTSurfaceView: NSView, TerminalSurface {
     private let refreshLock = NSLock()
     private var refreshPending = false
     private let clipboard = PasteboardClipboard()
+    var findSearch: VTSearch?
+    var findState = FindState()
+    var findViewport = VTSearchViewport()
+    var findTimer: Timer?
+    var onFindStateChange: ((FindState) -> Void)?
 
     var terminal: VTTerminal { session.terminal }
 
@@ -105,11 +119,37 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     var runningProcessName: String? { session.foregroundProcess?.name }
 
+    var shellProcessID: Int32? { session.shellProcessID }
+
+    var activity: ShellActivity { shellActivity }
+
+    var shellPrompt: String? { session.shellPrompt }
+
+    var isFocused: Bool { window?.firstResponder === self }
+
+    func apply(palette: ThemePalette) {
+        self.palette = palette
+        terminal.apply(palette: palette)
+        colorCache.removeAll()
+        layer?.backgroundColor =
+            NSColor(
+                srgbRed: palette.background.red, green: palette.background.green, blue: palette.background.blue,
+                alpha: 1
+            ).cgColor
+        lastBlockVersion = -1
+        scheduleRefresh()
+        needsDisplay = true
+    }
+
     func focus() { window?.makeFirstResponder(self) }
 
     func insert(_ text: String) { session.paste(text) }
 
     func submit() { session.submit() }
+
+    func execute(_ command: String) { session.execute(command) }
+
+    func sendControl(_ byte: UInt8) { session.write([byte]) }
 
     func perform(_ action: TerminalAction) {
         switch action {
@@ -215,6 +255,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
         }
         let scrolled = updateScrollbar()
         updateBlocks(force: scrolled || dirty != .none)
+        updateFindHighlights()
     }
 
     private func scheduleHoldRecheck(after delay: TimeInterval) {
@@ -247,7 +288,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
     }
 
     var scrollbarTrack: NSRect {
-        NSRect(x: bounds.maxX - Self.scrollbarWidth - 2, y: 0, width: Self.scrollbarWidth + 2, height: bounds.height)
+        NSRect(
+            x: bounds.maxX - VTScrollbarGeometry.hitWidth, y: 0, width: VTScrollbarGeometry.hitWidth,
+            height: bounds.height)
     }
 
     var origin: CGPoint { CGPoint(x: Self.padding.width, y: Self.padding.height) }

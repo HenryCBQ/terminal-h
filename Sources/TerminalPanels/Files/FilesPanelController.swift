@@ -1,0 +1,508 @@
+import AppKit
+import TerminalCore
+
+final class FilesPanelController: NSViewController, SidebarPanel {
+    private enum Layout {
+        static var rowHeight: CGFloat { PanelStyle.scaled(22) }
+        static var indentation: CGFloat { PanelStyle.scaled(12) }
+        static var headerHeight: CGFloat { PanelStyle.scaled(30) }
+        static var buttonSize: CGFloat { PanelStyle.scaled(22) }
+        static let folderSymbolSize: CGFloat = 12
+        static let spacing: CGFloat = 6
+    }
+
+    private enum Copy {
+        static let goUp = "Subir a la carpeta superior"
+        static let goHere = "Ir en la terminal a la carpeta seleccionada"
+        static let goToFolder = "Ir a esta carpeta en la terminal"
+        static let noFolder = "Sin carpeta"
+        static let empty = "Carpeta vacía"
+        static let unreadable = "No se puede leer esta carpeta"
+        static let open = "Abrir"
+        static let openDefault = "Abrir con la app predeterminada"
+        static let reveal = "Mostrar en Finder"
+        static let copyPath = "Copiar ruta"
+        static let insertPath = "Insertar ruta en la terminal"
+        static let showHidden = "Mostrar archivos ocultos"
+        static let hideHidden = "Ocultar archivos ocultos"
+        static let places = "Ubicaciones y discos"
+        static let home = "Inicio"
+        static let desktop = "Escritorio"
+        static let documents = "Documentos"
+        static let downloads = "Descargas"
+        static let volumes = "Discos"
+        static let rootDisk = "Disco del sistema ( / )"
+        static let folder = "Carpeta"
+    }
+
+    private static let cellIdentifier = NSUserInterfaceItemIdentifier("file")
+    private static let rowIdentifier = NSUserInterfaceItemIdentifier("fileRow")
+    private static let showsHiddenKey = "FilesShowHidden"
+
+    private var palette: ThemePalette
+    private let actions: SidebarActions
+    private let outline = NSOutlineView()
+    private let folderIcon = NSImageView()
+    private let folderLabel = PanelStyle.label(font: PanelStyle.font(PanelStyle.rowFontSize, weight: .semibold))
+    private let placeholder = PanelStyle.label(font: PanelStyle.font(PanelStyle.rowFontSize))
+    private var upButton = NSButton()
+    private var goHereButton = NSButton()
+    private var hiddenButton = NSButton()
+    private var placesButton = NSButton()
+    private let placesMenu = NSMenu()
+    private let icons = FileIconCache(size: PanelStyle.iconSize)
+    private let listingQueue = DispatchQueue(label: "terminal-h.sidebar.files", qos: .userInitiated)
+
+    private var root: FileNode?
+    private var rootPath: String?
+    private var terminalDirectory: String?
+    private var needsRootLoad = false
+    private var showsHidden = UserDefaults.standard.bool(forKey: FilesPanelController.showsHiddenKey)
+    private var isActive = false
+    private var generation = 0
+    private var watcher: FileSystemWatcher?
+
+    init(palette: ThemePalette, actions: SidebarActions) {
+        self.palette = palette
+        self.actions = actions
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        let root = NSView()
+        upButton = PanelStyle.iconButton(symbol: "arrow.up", toolTip: Copy.goUp, target: self, action: #selector(goUp))
+        goHereButton = PanelStyle.iconButton(
+            symbol: "terminal", toolTip: Copy.goHere, target: self, action: #selector(goHere))
+        hiddenButton = PanelStyle.iconButton(
+            symbol: "eye", toolTip: Copy.showHidden, target: self, action: #selector(toggleHidden))
+        placesButton = PanelStyle.iconButton(
+            symbol: "externaldrive", toolTip: Copy.places, target: self, action: #selector(showPlaces))
+        placesMenu.delegate = self
+        folderIcon.image = PanelStyle.symbol(
+            "folder.fill", description: Copy.folder, pointSize: Layout.folderSymbolSize)
+        folderLabel.lineBreakMode = .byTruncatingMiddle
+        let header = NSStackView(views: [folderIcon, folderLabel, placesButton, hiddenButton, upButton, goHereButton])
+        header.orientation = .horizontal
+        header.spacing = Layout.spacing
+        header.distribution = .fill
+        folderLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        for fixed in [folderIcon, placesButton, hiddenButton, upButton, goHereButton] {
+            fixed.setContentHuggingPriority(.required, for: .horizontal)
+            fixed.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        header.translatesAutoresizingMaskIntoConstraints = false
+        configureOutline()
+        let scroll = PanelStyle.scrollView(for: outline)
+        placeholder.alignment = .center
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        [header, scroll, placeholder].forEach(root.addSubview)
+        let inset = PanelStyle.inset
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.topAnchor),
+            header.heightAnchor.constraint(equalToConstant: Layout.headerHeight),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset + 4),
+            upButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
+            goHereButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
+            hiddenButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
+            placesButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            placeholder.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            placeholder.topAnchor.constraint(equalTo: header.bottomAnchor, constant: Layout.headerHeight),
+            placeholder.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -2 * inset),
+        ])
+        view = root
+        apply(palette: palette)
+        renderHeader()
+        renderPlaceholder()
+    }
+
+    private func configureOutline() {
+        PanelStyle.configure(outline)
+        let column = NSTableColumn(identifier: Self.cellIdentifier)
+        column.resizingMask = .autoresizingMask
+        outline.addTableColumn(column)
+        outline.outlineTableColumn = column
+        outline.headerView = nil
+        outline.rowHeight = Layout.rowHeight
+        outline.indentationPerLevel = Layout.indentation
+        outline.autoresizesOutlineColumn = false
+        outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        outline.dataSource = self
+        outline.delegate = self
+        outline.target = self
+        outline.doubleAction = #selector(doubleClicked)
+        outline.setDraggingSourceOperationMask(.copy, forLocal: false)
+        outline.setDraggingSourceOperationMask(.copy, forLocal: true)
+        let menu = NSMenu()
+        menu.delegate = self
+        outline.menu = menu
+    }
+
+    func update(_ context: SidebarContext) {
+        guard context.workingDirectory != terminalDirectory else { return }
+        terminalDirectory = context.workingDirectory
+        setRoot(context.workingDirectory)
+    }
+
+    func apply(palette: ThemePalette) {
+        self.palette = palette
+        guard isViewLoaded else { return }
+        folderIcon.contentTintColor = NSColor(panel: palette.accent)
+        folderLabel.textColor = NSColor(panel: palette.foreground)
+        placeholder.textColor = NSColor(panel: palette.muted)
+        upButton.contentTintColor = NSColor(panel: palette.muted)
+        goHereButton.contentTintColor = NSColor(panel: palette.muted)
+        placesButton.contentTintColor = NSColor(panel: palette.muted)
+        renderHiddenButton()
+        PanelStyle.recolorVisibleRows(of: outline, palette: palette)
+    }
+
+    func setActive(_ active: Bool) {
+        guard active != isActive else { return }
+        isActive = active
+        if active {
+            if needsRootLoad {
+                loadRoot()
+            } else {
+                startWatching()
+                refresh(.everything)
+            }
+        } else {
+            stopWatching()
+        }
+    }
+
+    private func setRoot(_ path: String?) {
+        stopWatching()
+        generation += 1
+        rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
+        root = nil
+        needsRootLoad = true
+        if isViewLoaded {
+            outline.reloadData()
+            renderHeader()
+            renderPlaceholder()
+        }
+        if isActive { loadRoot() }
+    }
+
+    private func loadRoot() {
+        needsRootLoad = false
+        guard let rootPath else { return }
+        let url = URL(fileURLWithPath: rootPath, isDirectory: true)
+        let showsHidden = showsHidden
+        let token = generation
+        listingQueue.async { [weak self] in
+            let node = FileNode(FileListing.entry(for: url))
+            let entries = FileListing.entries(in: url, showsHidden: showsHidden)
+            DispatchQueue.main.async {
+                guard let self, token == self.generation else { return }
+                node.merge(entries)
+                self.root = node
+                self.outline.reloadData()
+                self.renderPlaceholder()
+                if self.isActive { self.startWatching() }
+            }
+        }
+    }
+
+    private func refresh(_ change: FileSystemWatcher.Change) {
+        guard let root, root.children != nil else { return }
+        let targets = root.loadedDirectories().filter { node in
+            switch change {
+            case .everything: true
+            case .directories(let paths): paths.contains(node.resolvedPath)
+            }
+        }
+        guard !targets.isEmpty else { return }
+        let urls = targets.map(\.url)
+        let showsHidden = showsHidden
+        let token = generation
+        listingQueue.async { [weak self] in
+            let listings = urls.map { FileListing.entries(in: $0, showsHidden: showsHidden) }
+            DispatchQueue.main.async {
+                guard let self, token == self.generation else { return }
+                self.apply(listings: listings, to: targets)
+            }
+        }
+    }
+
+    private func apply(listings: [[FileEntry]?], to targets: [FileNode]) {
+        let selected = outline.selectedRowIndexes.compactMap { outline.item(atRow: $0) as? FileNode }
+        for (node, entries) in zip(targets, listings) {
+            node.merge(entries)
+        }
+        if targets.contains(where: { $0 === root }) {
+            outline.reloadData()
+        } else {
+            targets.forEach { outline.reloadItem($0, reloadChildren: true) }
+        }
+        let rows = IndexSet(selected.map { outline.row(forItem: $0) }.filter { $0 >= 0 })
+        outline.selectRowIndexes(rows, byExtendingSelection: false)
+        renderPlaceholder()
+    }
+
+    private func startWatching() {
+        guard watcher == nil, isActive, let root else { return }
+        watcher = FileSystemWatcher(path: root.resolvedPath) { [weak self] change in
+            MainActor.assumeIsolated { self?.refresh(change) }
+        }
+    }
+
+    private func stopWatching() {
+        watcher?.stop()
+        watcher = nil
+    }
+
+    private func renderHeader() {
+        let name = rootPath.map { $0 == "/" ? "/" : ($0 as NSString).lastPathComponent }
+        folderLabel.stringValue = name ?? Copy.noFolder
+        folderLabel.toolTip = rootPath.map { ($0 as NSString).abbreviatingWithTildeInPath }
+        upButton.isEnabled = rootPath.map { $0 != "/" } ?? false
+        goHereButton.isEnabled = rootPath != nil
+    }
+
+    private func renderPlaceholder() {
+        let message: String? =
+            if rootPath == nil {
+                Copy.noFolder
+            } else if let root, root.isUnreadable {
+                Copy.unreadable
+            } else if let root, root.children?.isEmpty == true {
+                Copy.empty
+            } else {
+                nil
+            }
+        placeholder.stringValue = message ?? ""
+        placeholder.isHidden = message == nil
+    }
+
+    @objc private func goUp() {
+        guard let rootPath, rootPath != "/" else { return }
+        setRoot((rootPath as NSString).deletingLastPathComponent)
+    }
+
+    @objc private func goHere() {
+        let selected = outline.selectedRow >= 0 ? outline.item(atRow: outline.selectedRow) as? FileNode : nil
+        if let selected {
+            actions.changeDirectory(Self.directory(of: selected))
+        } else if let rootPath {
+            actions.changeDirectory(rootPath)
+        }
+    }
+
+    private static func directory(of node: FileNode) -> String {
+        node.isExpandable ? node.url.path : node.url.deletingLastPathComponent().path
+    }
+
+    @objc private func doubleClicked() {
+        guard let node = outline.item(atRow: outline.clickedRow) as? FileNode else { return }
+        open(node)
+    }
+
+    private func open(_ node: FileNode) {
+        if node.isExpandable {
+            actions.changeDirectory(node.url.path)
+        } else if node.entry.isPackage {
+            NSWorkspace.shared.open(node.url)
+        } else {
+            actions.openFile(node.url)
+        }
+    }
+
+    private func clickedNode() -> FileNode? {
+        outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) as? FileNode : nil
+    }
+
+    @objc private func openClicked(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        open(node)
+    }
+
+    @objc private func openWithDefaultApp(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        NSWorkspace.shared.open(node.url)
+    }
+
+    @objc private func revealInFinder(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([node.url])
+    }
+
+    @objc private func copyPath(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(node.url.path, forType: .string)
+    }
+
+    @objc private func insertPath(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        actions.insertText(ShellQuoting.escape(node.url.path))
+    }
+
+    @objc private func goToFolder(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        actions.changeDirectory(Self.directory(of: node))
+    }
+
+    @objc private func toggleHidden() {
+        showsHidden.toggle()
+        UserDefaults.standard.set(showsHidden, forKey: Self.showsHiddenKey)
+        renderHiddenButton()
+        refresh(.everything)
+    }
+
+    private func renderHiddenButton() {
+        let title = showsHidden ? Copy.hideHidden : Copy.showHidden
+        hiddenButton.image = PanelStyle.symbol(showsHidden ? "eye.fill" : "eye.slash", description: title)
+        hiddenButton.toolTip = title
+        hiddenButton.setAccessibilityLabel(title)
+        hiddenButton.contentTintColor = NSColor(panel: showsHidden ? palette.accent : palette.muted)
+    }
+
+    @objc private func showPlaces() {
+        placesMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: placesButton.bounds.height + 2), in: placesButton)
+    }
+
+    private func fillPlaces(_ menu: NSMenu) {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders: [(String, String, URL)] = [
+            (Copy.home, "house", home),
+            (Copy.desktop, "menubar.dock.rectangle", home.appendingPathComponent("Desktop")),
+            (Copy.documents, "doc", home.appendingPathComponent("Documents")),
+            (Copy.downloads, "arrow.down.circle", home.appendingPathComponent("Downloads")),
+        ]
+        for (title, symbol, url) in folders { menu.addItem(placeItem(title, symbol: symbol, path: url.path)) }
+        menu.addItem(.separator())
+        let header = NSMenuItem(title: Copy.volumes, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(placeItem(Copy.rootDisk, symbol: "internaldrive", path: "/"))
+        for volume in Self.mountedVolumes() {
+            menu.addItem(
+                placeItem(
+                    volume.name, symbol: volume.isRemovable ? "externaldrive" : "internaldrive", path: volume.path))
+        }
+    }
+
+    private func placeItem(_ title: String, symbol: String, path: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(openPlace(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = path
+        item.image = PanelStyle.symbol(symbol, description: title)
+        item.toolTip = path
+        item.state = path == rootPath ? .on : .off
+        return item
+    }
+
+    @objc private func openPlace(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        setRoot(path)
+    }
+
+    struct Volume: Equatable {
+        let name: String
+        let path: String
+        let isRemovable: Bool
+    }
+
+    static func mountedVolumes() -> [Volume] {
+        let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeIsRemovableKey, .volumeIsEjectableKey]
+        let urls =
+            FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes])
+            ?? []
+        return urls.filter { $0.path.hasPrefix("/Volumes/") }.map { url in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            return Volume(
+                name: values?.volumeLocalizedName ?? url.lastPathComponent, path: url.path,
+                isRemovable: (values?.volumeIsRemovable ?? false) || (values?.volumeIsEjectable ?? false))
+        }
+    }
+}
+
+extension FilesPanelController: NSOutlineViewDataSource {
+    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        guard let node = (item as? FileNode) ?? root else { return 0 }
+        if node.children == nil, node.isExpandable {
+            node.merge(FileListing.entries(in: node.url, showsHidden: showsHidden))
+        }
+        return node.children?.count ?? 0
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        guard let node = (item as? FileNode) ?? root, let children = node.children, children.indices.contains(index)
+        else {
+            return FileNode(FileEntry(name: "", url: URL(fileURLWithPath: "/"), isDirectory: false, isPackage: false))
+        }
+        return children[index]
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        (item as? FileNode)?.isExpandable ?? false
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+        (item as? FileNode).map { $0.url as NSURL }
+    }
+}
+
+extension FilesPanelController: NSOutlineViewDelegate {
+    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+        guard let node = item as? FileNode else { return nil }
+        let cell =
+            outlineView.makeView(withIdentifier: Self.cellIdentifier, owner: nil) as? IconTextCellView
+            ?? IconTextCellView(identifier: Self.cellIdentifier, iconSize: PanelStyle.iconSize, showsSubtitle: false)
+        cell.title.stringValue = node.name
+        cell.title.lineBreakMode = .byTruncatingMiddle
+        cell.icon.image = icons.icon(for: node.entry)
+        cell.isDimmed = node.name.hasPrefix(".")
+        cell.toolTip = node.url.path
+        cell.apply(palette: palette)
+        return cell
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        let row =
+            outlineView.makeView(withIdentifier: Self.rowIdentifier, owner: nil) as? PanelRowView ?? PanelRowView()
+        row.identifier = Self.rowIdentifier
+        row.palette = palette
+        return row
+    }
+}
+
+extension FilesPanelController: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if menu === placesMenu {
+            fillPlaces(menu)
+            return
+        }
+        if let node = clickedNode() {
+            let items: [(String, Selector)] = [
+                (Copy.open, #selector(openClicked(_:))),
+                (Copy.openDefault, #selector(openWithDefaultApp(_:))),
+                (Copy.reveal, #selector(revealInFinder(_:))),
+                (Copy.copyPath, #selector(copyPath(_:))),
+                (Copy.insertPath, #selector(insertPath(_:))),
+                (Copy.goToFolder, #selector(goToFolder(_:))),
+            ]
+            for (title, action) in items {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = node
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
+        let hidden = NSMenuItem(title: Copy.showHidden, action: #selector(toggleHidden), keyEquivalent: "")
+        hidden.target = self
+        hidden.state = showsHidden ? .on : .off
+        menu.addItem(hidden)
+    }
+}

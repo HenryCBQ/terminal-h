@@ -3,10 +3,15 @@
 Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 
 - Motor: **libghostty-vt**, el intérprete de terminal de [Ghostty](https://ghostty.org), con dibujo propio en CoreText.
-- App de ~3 MB; ~0,2 % de CPU en reposo (solo el parpadeo del cursor).
+- App de unos pocos MB; ~0,2 % de CPU en reposo (solo el parpadeo del cursor).
 - Paleta de comandos con más de 120 snippets en español (git, gh, aws, docker, brew, node, python…).
 - Bloques de comandos: cada comando se separa del anterior, los que fallan se marcan en rojo con su código y se ve cuánto tardó. Se recorren con ⌘↑/⌘↓ y se copian con ⌥⌘C (salida) y ⇧⌘C (comando). Ver [docs/bloques.md](docs/bloques.md).
 - Integración de shell (zsh/bash/fish): clic para mover el cursor, título y directorio actual.
+- Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial.
+- Pestañas propias con el icono del programa y su estado, barra de estado con carpeta, rama de git y resultado del último comando, y cinco temas (uno claro).
+- Visor de archivos al lado de la terminal: código con colores, JSON, Markdown, CSV editable, XLSX, imágenes y PDF. Cada archivo va en su pestaña; se abre con ⌘clic sobre una ruta, doble clic en la barra lateral o `th archivo`.
+- Barra lateral con explorador de archivos, salud del sistema, procesos y apps instaladas.
+- Uso diario explicado en [docs/uso.md](docs/uso.md).
 
 ## Instalar (gratis, sin cuenta de Apple)
 
@@ -22,23 +27,31 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 
 | Atajo | Acción |
 |---|---|
-| ⌘P / ⇧⌘P | Paleta de comandos (acciones + snippets) |
+| ⌘P / ⇧⌘P | Paleta de comandos (acciones, snippets y temas) |
 | ⌘T / ⌘N | Nueva pestaña / ventana (heredan el directorio actual) |
+| ⇧⌘] / ⇧⌘[ · ⌘1…9 | Cambiar de pestaña (también se arrastran para reordenarlas) |
+| ⇧⌘W | Cerrar pestaña |
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |
 | ⌘] / ⌘[ | Panel siguiente / anterior |
-| ⇧⌘] / ⇧⌘[ · ⌘1…9 | Cambiar de pestaña |
-| ⌘W | Cerrar panel (pregunta si hay un programa en marcha) |
+| ⌘W | Cerrar panel (pregunta si hay un programa en marcha o cambios sin guardar) |
+| ⌘F · ⌘G / ⇧⌘G | Buscar en la salida · siguiente / anterior |
+| ⌃R o ⇧⌘H | Historial de comandos con búsqueda |
+| ⇥ | Completar comando o ruta en el editor de comandos |
+| ⌘O · ⌘S | Abrir archivo · guardar el archivo abierto |
 | ⌘B | Mostrar u ocultar la barra lateral |
+| ⌃⌘1…4 | Barra lateral: archivos, sistema, procesos, apps |
 | ⌘K | Limpiar pantalla |
-| ⌘+ / ⌘- / ⌘0 | Tamaño de letra |
+| ⌘+ / ⌘- / ⌘0 | Zoom de toda la app (texto, pestañas, barra lateral, visores) |
 | ⌘, | Abrir configuración |
 | ⇧⌘R | Recargar configuración y snippets |
 | ⌃⌘F | Pantalla completa |
-| Clic en la línea de comandos | Mueve el cursor ahí |
+| Clic en la línea de comandos | Mueve el cursor ahí (sin el editor de comandos) |
 | ⌘↑ / ⌘↓ | Bloque anterior / siguiente |
 | ⌥⌘C / ⇧⌘C | Copiar la salida / el comando del bloque |
 | Clic en el margen izquierdo | Selecciona el bloque |
-| ⌘clic en un enlace | Abre las páginas web y los correos; los `file://` se muestran en Finder. Con ⌘ pulsado, el destino sale al pasar el ratón |
+| ⌘clic en un enlace | Abre las páginas web y los correos |
+| ⌘clic en una ruta | Abre el archivo en una pestaña; `archivo:42` salta a la línea 42 |
+| Arrastrar la barra de desplazamiento | Recorre el historial; un clic en el carril salta a ese punto |
 | ⇧ + ratón | Selecciona texto aunque el programa use el ratón (vim, htop) |
 
 En la paleta: **↵** escribe el comando en la terminal sin ejecutarlo; **⌘↵** lo ejecuta. Los comandos marcados ⚠︎ nunca se ejecutan directo.
@@ -59,6 +72,6 @@ Guía completa en [docs/setup/desarrollo.md](docs/setup/desarrollo.md). Si eres 
 
 ## Hoja de ruta
 
-Hecho: motor propio, pestañas, paneles, paleta con snippets, bloques de comandos, los arreglos del motor (historial, PTY, salida sincronizada) y la base para paneles y barra lateral. Lo siguiente: identidad visual y búsqueda, visor de archivos (código, JSON, Markdown, CSV, XLSX), explorador y monitor del sistema, y el editor de la línea de comandos. Orden y motivos en [docs/plan-por-fases.md](docs/plan-por-fases.md). Estado detallado en [docs/README.md](docs/README.md#hoja-de-ruta).
+Hecho: motor propio, paleta con snippets, bloques de comandos, los arreglos del motor, identidad visual y búsqueda, visor de archivos, barra lateral con archivos y sistema, y el editor de comandos (fases A a F). Lo siguiente, sin fecha: perfiles para Claude y otros agentes, notificaciones y restaurar la sesión (fase G). Orden y motivos en [docs/plan-por-fases.md](docs/plan-por-fases.md). Estado detallado en [docs/README.md](docs/README.md#hoja-de-ruta).
 
 Licencias de terceros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

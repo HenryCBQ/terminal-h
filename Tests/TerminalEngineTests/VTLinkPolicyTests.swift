@@ -10,7 +10,7 @@ struct VTLinkPolicyTests {
     }
 
     @Test func fileLinksAreRevealedInsteadOfOpened() throws {
-        #expect(VTLinkPolicy.action(for: try #require(URL(string: "file:///Applications/Calculator.app"))) == .reveal)
+        #expect(VTLinkPolicy.action(for: try #require(URL(string: "file:///Applications/Calculator.app"))) == .file)
     }
 
     @Test func otherSchemesAreRejected() throws {

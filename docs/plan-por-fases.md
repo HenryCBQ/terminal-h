@@ -40,6 +40,26 @@ Diferencias con lo planeado:
 - `SystemProbe` empieza solo con procesos (lo necesita el aviso al cerrar); CPU, memoria, disco y red llegan en la fase E.
 - La barra lateral (⌘B) ya existe, plegada y creada solo al abrirla. Muestra la carpeta y el programa del panel activo, y anuncia lo que vendrá.
 
+## Resultado de las fases C a F (12 de diciembre de 2026)
+
+Cómo se usa todo lo nuevo: [uso.md](uso.md).
+
+- **C:** cinco temas (Medianoche, Grafito, Océano, Brasa y Papel, claro) con vista previa en la paleta; pestañas propias con icono del programa y punto de estado; barra de estado con carpeta, rama de git y resultado del último comando; ⌘F con la búsqueda de libghostty-vt; más margen alrededor del texto. La barra de desplazamiento se ensancha al acercar el ratón y se arrastra; un clic en el carril salta a ese punto.
+- **D:** visor nativo para código, JSON (valida y formatea), Markdown, CSV editable, XLSX, imágenes y PDF. Se abre con ⌘clic en una ruta (`archivo:42` salta a la línea), `th archivo`, ⌘O o el explorador. Cada archivo se abre en su propia pestaña.
+- **E:** barra lateral con explorador (sigue al `cd`), sistema (CPU por núcleo, memoria, discos, red, batería), procesos (filtro, «En tus terminales», terminar con confirmación) y apps con Homebrew. Solo mide con la sección a la vista.
+- **F:** editor de comandos nativo con colores, sugerencia del historial, ⇥ para completar, ⌃R para buscar en el historial y varias líneas.
+
+Medido con `make bench`, versión anterior y nueva seguidas en la misma máquina: arranque 138 → 155 ms, memoria en reposo 80 → 85 MB, pico 137 → 146 MB, `cat` de 25 MB 0,15 s en las dos. La app pasa de 3,2 a 4,5 MB.
+
+Lo que se quedó fuera o cambió respecto al plan:
+
+- **Sin ligaduras.** Piden dar forma al texto por tramos y cuestan en cada fotograma; quedan para cuando `make bench` diga que caben.
+- **El explorador no muestra el estado de git.** El panel de procesos muestra los puertos TCP en escucha, no los UDP.
+- **La búsqueda ignora mayúsculas solo en letras sin tilde** (es lo que ofrece libghostty-vt).
+- **El XLSX es solo lectura**; el CSV sí se edita y se guarda.
+- **El editor de comandos necesita la integración de shell.** Sin ella (`ssh` a otra máquina, otro shell) la terminal funciona como antes.
+- **Dentro de Markdown, una tabla seguida de un bloque de código** se dibujan en el mismo recuadro; queda pendiente.
+
 ## Hallazgos
 
 ### Bugs confirmados con pruebas
@@ -113,7 +133,7 @@ TerminalPanels  Barra lateral hoy; explorador, monitor, procesos, apps     AppKi
 
 Ni los visores ni los paneles importan `TerminalEngine`: hablan con la terminal a través de `TerminalUI`, como hoy la paleta.
 
-## Fase C — Identidad visual y búsqueda
+## Fase C — Identidad visual y búsqueda (hecha)
 
 Objetivo: que deje de parecer el Terminal de macOS.
 
@@ -124,7 +144,7 @@ Objetivo: que deje de parecer el Terminal de macOS.
 - **⌘F: buscar en la salida y el historial** con la API de búsqueda de libghostty-vt (`search.h`), resaltando coincidencias y saltando entre ellas.
 - Relleno y espaciado configurables y un poco más generosos.
 
-## Fase D — Visor de archivos
+## Fase D — Visor de archivos (hecha)
 
 Objetivo: ver con formato cualquier archivo sin salir de la app. La terminal no puede dar color a `cat`: `cat` escupe bytes y no sabe qué tipo de archivo es. Hay dos caminos y conviene hacer los dos:
 
@@ -145,7 +165,7 @@ Objetivo: ver con formato cualquier archivo sin salir de la app. La terminal no 
 
 Reglas: los archivos grandes se abren por partes (mapeo en memoria y resaltado solo de lo visible); nada se guarda sin ⌘S; no se reescribe un archivo que cambió en disco sin avisar.
 
-## Fase E — Barra lateral: archivos y sistema
+## Fase E — Barra lateral: archivos y sistema (hecha)
 
 | Panel | Qué hace | Coste en reposo |
 | --- | --- | --- |
@@ -156,7 +176,7 @@ Reglas: los archivos grandes se abren por partes (mapeo en memoria y resaltado s
 
 Todo nativo con `NSOutlineView` y `NSTableView`, sin SwiftUI ni web view, según [decisions.md](../.agents/decisions.md). Matar un proceso siempre pide confirmación.
 
-## Fase F — Editor de la línea de comandos
+## Fase F — Editor de la línea de comandos (hecha)
 
 Lo ya acordado: selección con ratón y ⇧, ⌥← →, ⌘Z, varias líneas y colores en la línea del prompt, más historial con búsqueda (lista de comandos anteriores con su resultado, tomada de los bloques). Va detrás de D y E por riesgo, no por importancia; se puede adelantar.
 

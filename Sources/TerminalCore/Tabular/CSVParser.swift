@@ -1,0 +1,240 @@
+import Foundation
+
+public enum CSVParser {
+    static let candidateDelimiters: [UInt8] = [
+        UInt8(ascii: ","), UInt8(ascii: ";"), UInt8(ascii: "\t"), UInt8(ascii: "|"),
+    ]
+    static let detectionLineLimit = 20
+    static let detectionByteLimit = 64 * 1024
+
+    private static let quote = UInt8(ascii: "\"")
+    private static let lineFeed = UInt8(ascii: "\n")
+    private static let carriageReturn = UInt8(ascii: "\r")
+    private static let comma = UInt8(ascii: ",")
+    private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
+
+    public static func detectDelimiter(in sample: String) -> Character {
+        var text = sample
+        let byte = text.withUTF8 { detectDelimiterByte(in: UnsafeBufferPointer(rebasing: $0[bodyStart(of: $0)...])) }
+        return Character(Unicode.Scalar(byte))
+    }
+
+    public static func parse(_ text: String, delimiter: Character? = nil) -> CSVDocument {
+        var text = text
+        return text.withUTF8 { buffer in
+            parse(bytes: UnsafeBufferPointer(rebasing: buffer[bodyStart(of: buffer)...]), delimiter: delimiter)
+        }
+    }
+
+    public static func parse(data: Data, delimiter: Character? = nil) -> CSVDocument {
+        parse(decodeText(data), delimiter: delimiter)
+    }
+
+    public static func serialize(_ document: CSVDocument) -> String {
+        let delimiter = String(document.delimiter)
+        let lineEnding = document.lineEnding.text
+        var output = ""
+        for row in document.rows {
+            output += row.map { quotedIfNeeded($0, delimiter: document.delimiter) }.joined(separator: delimiter)
+            output += lineEnding
+        }
+        return output
+    }
+
+    static func decodeText(_ data: Data) -> String {
+        if let text = String(data: data, encoding: .utf8) {
+            return text
+        }
+        if let text = String(data: data, encoding: .windowsCP1252) {
+            return text
+        }
+        return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
+    }
+
+    private static func quotedIfNeeded(_ field: String, delimiter: Character) -> String {
+        let needsQuotes = field.contains { $0 == delimiter || $0 == "\"" || $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
+        guard needsQuotes else { return field }
+        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    private static func bodyStart(of buffer: UnsafeBufferPointer<UInt8>) -> Int {
+        guard buffer.count >= byteOrderMark.count else { return 0 }
+        return zip(buffer, byteOrderMark).allSatisfy { $0 == $1 } ? byteOrderMark.count : 0
+    }
+
+    private static func delimiterByte(for delimiter: Character?, in bytes: UnsafeBufferPointer<UInt8>) -> UInt8 {
+        if let delimiter {
+            return delimiter.asciiValue ?? comma
+        }
+        return detectDelimiterByte(in: bytes)
+    }
+
+    static func detectDelimiterByte(in bytes: UnsafeBufferPointer<UInt8>) -> UInt8 {
+        let counts = delimiterCountsPerLine(in: bytes)
+        var best: (delimiter: UInt8, consistent: Int, perLine: Int)?
+        for (index, delimiter) in candidateDelimiters.enumerated() {
+            let lineCounts = counts.map { $0[index] }
+            guard let first = lineCounts.first, first > 0 else { continue }
+            let consistent = lineCounts.filter { $0 == first }.count
+            if let current = best, (current.consistent, current.perLine) >= (consistent, first) {
+                continue
+            }
+            best = (delimiter, consistent, first)
+        }
+        return best?.delimiter ?? comma
+    }
+
+    private static func delimiterCountsPerLine(in bytes: UnsafeBufferPointer<UInt8>) -> [[Int]] {
+        let limit = min(bytes.count, detectionByteLimit)
+        var lines: [[Int]] = []
+        var current = [Int](repeating: 0, count: candidateDelimiters.count)
+        var lineHasContent = false
+        var insideQuotes = false
+        var index = 0
+        while index < limit && lines.count < detectionLineLimit {
+            let byte = bytes[index]
+            index += 1
+            if byte == quote {
+                insideQuotes.toggle()
+                lineHasContent = true
+                continue
+            }
+            if insideQuotes { continue }
+            if byte == lineFeed || byte == carriageReturn {
+                if lineHasContent { lines.append(current) }
+                current = [Int](repeating: 0, count: candidateDelimiters.count)
+                lineHasContent = false
+                continue
+            }
+            lineHasContent = true
+            if let position = candidateDelimiters.firstIndex(of: byte) {
+                current[position] += 1
+            }
+        }
+        let reachedEnd = index >= bytes.count
+        if lineHasContent && (reachedEnd || lines.isEmpty) {
+            lines.append(current)
+        }
+        return lines
+    }
+
+    private static func detectLineEnding(in bytes: UnsafeBufferPointer<UInt8>) -> CSVLineEnding {
+        var insideQuotes = false
+        for index in bytes.indices {
+            let byte = bytes[index]
+            if byte == quote {
+                insideQuotes.toggle()
+            } else if !insideQuotes && byte == lineFeed {
+                return index > 0 && bytes[index - 1] == carriageReturn ? .crlf : .lf
+            }
+        }
+        return .lf
+    }
+
+    private static func parse(bytes: UnsafeBufferPointer<UInt8>, delimiter: Character?) -> CSVDocument {
+        let separator = delimiterByte(for: delimiter, in: bytes)
+        let lineEnding = detectLineEnding(in: bytes)
+        var reader = FieldReader(bytes: bytes, separator: separator)
+        let rows = reader.readRows()
+        return CSVDocument(rows: rows, delimiter: Character(Unicode.Scalar(separator)), lineEnding: lineEnding)
+    }
+
+    private struct FieldReader {
+        let bytes: UnsafeBufferPointer<UInt8>
+        let separator: UInt8
+        var position = 0
+        var scratch: [UInt8] = []
+
+        init(bytes: UnsafeBufferPointer<UInt8>, separator: UInt8) {
+            self.bytes = bytes
+            self.separator = separator
+        }
+
+        mutating func readRows() -> [[String]] {
+            var rows: [[String]] = []
+            var row: [String] = []
+            let count = bytes.count
+            while position < count {
+                let field = readField()
+                row.append(field)
+                guard position < count else { break }
+                let terminator = bytes[position]
+                position += 1
+                if terminator == separator {
+                    if position == count { row.append("") }
+                    continue
+                }
+                if terminator == CSVParser.carriageReturn && position < count && bytes[position] == CSVParser.lineFeed {
+                    position += 1
+                }
+                rows.append(row)
+                row = []
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private func isTerminator(_ byte: UInt8) -> Bool {
+            byte == separator || byte == CSVParser.lineFeed || byte == CSVParser.carriageReturn
+        }
+
+        private mutating func readField() -> String {
+            if bytes[position] == CSVParser.quote {
+                return readQuotedField()
+            }
+            let start = position
+            while position < bytes.count && !isTerminator(bytes[position]) {
+                position += 1
+            }
+            return string(from: start, to: position)
+        }
+
+        private func string(from start: Int, to end: Int) -> String {
+            guard end > start else { return "" }
+            return String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<end]), as: UTF8.self)
+        }
+
+        private mutating func readQuotedField() -> String {
+            position += 1
+            let start = position
+            let count = bytes.count
+            while position < count && bytes[position] != CSVParser.quote {
+                position += 1
+            }
+            let closesCleanly = position + 1 >= count || isTerminator(bytes[position + 1])
+            if position >= count || closesCleanly {
+                let field = string(from: start, to: position)
+                position = min(position + 1, count)
+                return field
+            }
+            scratch.removeAll(keepingCapacity: true)
+            scratch.append(contentsOf: UnsafeBufferPointer(rebasing: bytes[start..<position]))
+            var insideQuotes = true
+            while position < count {
+                let byte = bytes[position]
+                if insideQuotes {
+                    if byte == CSVParser.quote {
+                        if position + 1 < count && bytes[position + 1] == CSVParser.quote {
+                            scratch.append(CSVParser.quote)
+                            position += 2
+                            continue
+                        }
+                        insideQuotes = false
+                    } else {
+                        scratch.append(byte)
+                    }
+                    position += 1
+                    continue
+                }
+                if isTerminator(byte) { break }
+                if byte == CSVParser.quote {
+                    insideQuotes = true
+                } else {
+                    scratch.append(byte)
+                }
+                position += 1
+            }
+            return String(decoding: scratch, as: UTF8.self)
+        }
+    }
+}

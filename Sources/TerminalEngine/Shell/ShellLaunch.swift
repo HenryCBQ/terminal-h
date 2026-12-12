@@ -22,6 +22,7 @@ enum ShellLaunchBuilder {
         workingDirectory: String?,
         userShell: String?,
         homeDirectory: String,
+        promptFile: String? = nil,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> ShellLaunch {
         let shell = [config.shell, userShell].compactMap { $0 }.first { !$0.isEmpty } ?? fallbackShell
@@ -51,6 +52,12 @@ enum ShellLaunchBuilder {
             case "zsh":
                 if let original = baseEnvironment["ZDOTDIR"] { environment["GHOSTTY_ZSH_ZDOTDIR"] = original }
                 environment["ZDOTDIR"] = integration + "/zsh"
+                let promptHook = resourcesDirectory?.appendingPathComponent("shell/zsh").path
+                if let promptFile, let promptHook, fileExists(promptHook) {
+                    environment["TERMINAL_H_GHOSTTY_ZDOTDIR"] = integration + "/zsh"
+                    environment["TERMINAL_H_PROMPT_FILE"] = promptFile
+                    environment["ZDOTDIR"] = promptHook
+                }
             case "bash" where shell != systemBash:
                 arguments.append("--posix")
                 environment["GHOSTTY_BASH_INJECT"] = "1"

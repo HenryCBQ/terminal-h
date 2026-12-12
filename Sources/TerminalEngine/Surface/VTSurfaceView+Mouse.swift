@@ -49,8 +49,48 @@ extension VTSurfaceView {
         scheduleRefresh()
     }
 
+    var scrollbarGeometry: VTScrollbarGeometry { VTScrollbarGeometry(height: bounds.height, scrollbar: scrollbar) }
+
+    private func isOverScrollbar(_ point: NSPoint) -> Bool {
+        scrollbarGeometry.isScrollable && point.x >= bounds.maxX - VTScrollbarGeometry.hitWidth
+    }
+
+    private func beginScrollbarDrag(at point: NSPoint) {
+        let geometry = scrollbarGeometry
+        if geometry.thumbContains(y: point.y) {
+            scrollbarGrab = point.y - geometry.thumbTop
+        } else {
+            terminal.scrollViewport(toRow: geometry.offset(centeringThumbAt: point.y))
+            scrollbarGrab = geometry.thumbHeight / 2
+        }
+        setNeedsDisplay(scrollbarTrack)
+        scheduleRefresh()
+    }
+
+    private func dragScrollbar(to point: NSPoint) {
+        guard let grab = scrollbarGrab else { return }
+        terminal.scrollViewport(toRow: scrollbarGeometry.offset(forThumbTop: point.y - grab))
+        scheduleRefresh()
+    }
+
+    private func setScrollbarHovered(_ hovered: Bool) {
+        guard hovered != scrollbarHovered else { return }
+        scrollbarHovered = hovered
+        (hovered ? NSCursor.arrow : NSCursor.iBeam).set()
+        if !hovered {
+            pointerOverLink = false
+            revealScrollbar()
+        }
+        setNeedsDisplay(scrollbarTrack)
+    }
+
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        let point = convert(event.locationInWindow, from: nil)
+        if isOverScrollbar(point) {
+            beginScrollbarDrag(at: point)
+            return
+        }
         let position = location(of: event)
         pressedCell = VTCellPosition(column: position.column, row: position.row)
         if position.point.x < Self.padding.width, !terminal.tracksMouse {
@@ -68,6 +108,10 @@ extension VTSurfaceView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if scrollbarGrab != nil {
+            dragScrollbar(to: convert(event.locationInWindow, from: nil))
+            return
+        }
         let position = location(of: event)
         if pressedCell != VTCellPosition(column: position.column, row: position.row) { pressedCell = nil }
         if reportsMouse(event) {
@@ -78,6 +122,12 @@ extension VTSurfaceView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if scrollbarGrab != nil {
+            scrollbarGrab = nil
+            setScrollbarHovered(isOverScrollbar(convert(event.locationInWindow, from: nil)))
+            setNeedsDisplay(scrollbarTrack)
+            return
+        }
         let position = location(of: event)
         let clicked = pressedCell == VTCellPosition(column: position.column, row: position.row)
         pressedCell = nil
@@ -90,9 +140,12 @@ extension VTSurfaceView {
             return
         }
         select(.release, event: event)
-        if clicked, event.clickCount == 1,
+        guard clicked, event.clickCount == 1,
             event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
-        {
+        else { return }
+        if inputEditorActive {
+            onInputEditorRequest?()
+        } else {
             moveCursor(toColumn: position.column, row: position.row)
         }
     }
@@ -100,7 +153,9 @@ extension VTSurfaceView {
     private func follow(_ url: URL) {
         switch VTLinkPolicy.action(for: url) {
         case .open: NSWorkspace.shared.open(url)
-        case .reveal: NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .file:
+            let target = VTFileLink(url: url)
+            delegate?.terminalSurface(self, openFile: target.file, line: target.line)
         case .reject: NSSound.beep()
         }
     }
@@ -108,7 +163,9 @@ extension VTSurfaceView {
     func link(at column: Int, row: Int) -> URL? {
         guard row < frameState.rows.count else { return nil }
         if let uri = terminal.hyperlink(column: column, row: row), let url = URL(string: uri) { return url }
-        return VTLinkDetector.url(in: frameState.rows[row], column: column)
+        if let url = VTLinkDetector.url(in: frameState.rows[row], column: column) { return url }
+        guard let candidate = VTPathDetector.candidate(in: frameState.rows[row], column: column) else { return nil }
+        return VTPathDetector.resolve(candidate, workingDirectory: workingDirectory)
     }
 
     private func moveCursor(toColumn column: Int, row: Int) {
@@ -176,6 +233,9 @@ extension VTSurfaceView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        let overScrollbar = isOverScrollbar(convert(event.locationInWindow, from: nil))
+        setScrollbarHovered(overScrollbar)
+        if overScrollbar { return }
         updatePointer(for: event)
         setHoveredBlock(atViewportRow: terminal.tracksMouse ? nil : location(of: event).row)
         guard reportsMouse(event) else { return }
@@ -193,6 +253,7 @@ extension VTSurfaceView {
 
     override func mouseExited(with event: NSEvent) {
         setHoveredBlock(atViewportRow: nil)
+        setScrollbarHovered(false)
     }
 
     override func scrollWheel(with event: NSEvent) {

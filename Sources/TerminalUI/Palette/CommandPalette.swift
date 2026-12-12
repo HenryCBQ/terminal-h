@@ -32,6 +32,9 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
 
     private let catalog: SnippetCatalog
     private let onCommand: (AppCommand) -> Void
+    public var onPreviewTheme: ((ThemePalette?) -> Void)?
+    public var onChooseTheme: ((ThemePalette) -> Void)?
+    private var previewing = false
     private let panel = PalettePanel(
         contentRect: NSRect(x: 0, y: 0, width: Layout.width, height: 400),
         styleMask: [.borderless], backing: .buffered, defer: true)
@@ -77,7 +80,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.delegate = self
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.appearance = AppTheme.appearance
 
         let background = NSVisualEffectView()
         background.material = .hudWindow
@@ -168,6 +171,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
 
     private func dismiss(refocus: Bool) {
         guard panel.isVisible else { return }
+        endPreview()
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         guard refocus else { return }
@@ -225,6 +229,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
             query: field.stringValue,
             commands: AppCommand.allCases.filter(\.showsInPalette),
             snippets: catalog.all,
+            themes: ThemePalette.all,
             lastUsed: catalog.lastUsed)
         table.reloadData()
         if !results.isEmpty {
@@ -253,6 +258,10 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
             case .command(let command):
                 dismiss(refocus: true)
                 onCommand(command)
+            case .theme(let theme):
+                previewing = false
+                dismiss(refocus: true)
+                onChooseTheme?(theme)
             case .snippet(let snippet):
                 catalog.recordUse(snippet)
                 let placeholders = snippet.placeholders
@@ -314,6 +323,32 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     }
 
     public func numberOfRows(in tableView: NSTableView) -> Int { results.count }
+
+    public func tableViewSelectionDidChange(_ notification: Notification) {
+        guard case .search = mode, results.indices.contains(table.selectedRow) else { return }
+        if case .theme(let theme) = results[table.selectedRow] {
+            previewing = true
+            onPreviewTheme?(theme)
+        } else {
+            endPreview()
+        }
+    }
+
+    private func endPreview() {
+        guard previewing else { return }
+        previewing = false
+        onPreviewTheme?(nil)
+    }
+
+    public func applyTheme() {
+        panel.appearance = AppTheme.appearance
+        panel.contentView?.layer?.borderColor = AppTheme.divider.cgColor
+        field.textColor = AppTheme.foreground
+        header.textColor = AppTheme.accent
+        preview.textColor = AppTheme.foreground
+        footer.textColor = AppTheme.muted
+        table.reloadData()
+    }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let cell =

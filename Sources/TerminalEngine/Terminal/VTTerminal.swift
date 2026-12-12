@@ -155,6 +155,15 @@ final class VTTerminal {
         }
     }
 
+    func scrollViewport(toRow row: Int) {
+        withLock { terminal in
+            var behavior = GhosttyTerminalScrollViewport()
+            behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
+            behavior.value.row = max(row, 0)
+            _ = ghostty_terminal_scroll_viewport(terminal, behavior)
+        }
+    }
+
     func scrollToBottom() {
         withLock { terminal in
             var active = true
@@ -176,6 +185,10 @@ final class VTTerminal {
         var blink = cursorBlink
         _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
         _ = ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
+    }
+
+    func apply(palette: ThemePalette) {
+        withLock { _ in configurePalette(palette) }
     }
 
     private func configurePalette(_ palette: ThemePalette) {

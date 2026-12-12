@@ -28,14 +28,22 @@ enum MainMenu {
         shell.addItem(.separator())
         [AppCommand.splitRight, .splitDown, .nextPane, .previousPane].forEach { add($0, to: shell, target: target) }
         shell.addItem(.separator())
-        add(.closePane, to: shell, target: target)
+        [AppCommand.openFile, .saveFile].forEach { add($0, to: shell, target: target) }
+        shell.addItem(.separator())
+        [AppCommand.closePane, .closeTab].forEach { add($0, to: shell, target: target) }
 
         let edit = submenu(in: main, title: "Edición")
+        edit.addItem(withTitle: "Deshacer", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(item("Rehacer", Selector(("redo:")), "z", [.command, .shift]))
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Pegar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Seleccionar todo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
-        add(.clearScreen, to: edit, target: target)
+        [AppCommand.find, .findNext, .findPrevious].forEach { add($0, to: edit, target: target) }
+        edit.addItem(.separator())
+        [AppCommand.showHistory, .clearScreen].forEach { add($0, to: edit, target: target) }
 
         let blocks = submenu(in: main, title: "Bloques")
         [AppCommand.previousBlock, .nextBlock].forEach { add($0, to: blocks, target: target) }
@@ -46,6 +54,19 @@ enum MainMenu {
         add(.showPalette, to: view, target: target)
         add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])).isHidden = true
         add(.toggleSidebar, to: view, target: target)
+        [AppCommand.showFiles, .showSystem, .showProcesses, .showApps].forEach { add($0, to: view, target: target) }
+        view.addItem(.separator())
+        let themes = NSMenu(title: "Tema")
+        for theme in ThemePalette.all {
+            let themeItem = NSMenuItem(
+                title: theme.name, action: #selector(AppDelegate.chooseTheme(_:)), keyEquivalent: "")
+            themeItem.representedObject = theme.id
+            themeItem.target = target
+            themes.addItem(themeItem)
+        }
+        let themeHolder = NSMenuItem(title: "Tema", action: nil, keyEquivalent: "")
+        themeHolder.submenu = themes
+        view.addItem(themeHolder)
         view.addItem(.separator())
         add(.increaseFontSize, to: view, target: target)
         add(.increaseFontSize, to: view, target: target, override: KeyShortcut("=")).isHidden = true
@@ -58,8 +79,7 @@ enum MainMenu {
         let window = submenu(in: main, title: "Ventana")
         window.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(.separator())
-        window.addItem(item("Pestaña siguiente", #selector(NSWindow.selectNextTab(_:)), "]", [.command, .shift]))
-        window.addItem(item("Pestaña anterior", #selector(NSWindow.selectPreviousTab(_:)), "[", [.command, .shift]))
+        [AppCommand.nextTab, .previousTab].forEach { add($0, to: window, target: target) }
         for number in 1...lastTabTag {
             let title = number == lastTabTag ? "Última pestaña" : "Pestaña \(number)"
             let tabItem = item(title, #selector(AppDelegate.selectTabByNumber(_:)), "\(number)", [.command])

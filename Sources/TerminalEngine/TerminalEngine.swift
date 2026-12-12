@@ -3,7 +3,7 @@ import TerminalCore
 
 public final class TerminalEngine {
     private let resourcesDirectory: URL?
-    private let palette: ThemePalette
+    private var palette: ThemePalette
     private var config: AppConfig
     private let surfaces = NSHashTable<VTSurfaceView>.weakObjects()
 
@@ -20,6 +20,11 @@ public final class TerminalEngine {
                 workingDirectory: workingDirectory))
         surfaces.add(surface)
         return surface
+    }
+
+    public func apply(palette: ThemePalette) {
+        self.palette = palette
+        surfaces.allObjects.forEach { $0.apply(palette: palette) }
     }
 
     public func apply(_ config: AppConfig) {
