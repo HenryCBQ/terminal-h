@@ -17,6 +17,7 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 | workspace   | `WorkspaceWindowController`: one window, a tree of panes split with `PaneContainer`. Native macOS window tabs group workspaces    |
 | command     | `AppCommand`: an app-level action (new tab, split, font size…). Single source of truth for the menu, the palette and shortcuts   |
 | snippet     | A shell command template in the palette, with `{{name}}` or `{{name:default}}` placeholders. Bundled in `Resources/snippets/`, extended by the user in `~/.config/terminal-h/snippets.json` |
+| block       | One command and its output, delimited by OSC 133 marks. `VTBlockRecorder` keeps them as tracked grid refs; `VTSurfaceView+Blocks` draws, selects and copies them. Human doc: [docs/bloques.md](../docs/bloques.md) |
 | danger      | A snippet flag. A dangerous snippet is typed into the terminal but **never executed** from the palette                           |
 
 ## Invariants
@@ -30,9 +31,9 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 ## Module map
 
 ```
-TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values.
+TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text.
 TerminalPty     C. forkpty + window size. Swift cannot fork safely.
-TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty. Shell launch, parser state, our renderer, input, links.
+TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty. Shell launch, parser state, our renderer, input, links, command blocks.
 TerminalUI      AppKit. Windows, panes, splits, the palette. Talks to the engine through TerminalSurface.
 TerminalH       Executable. Composition root: wires modules, builds the menu from AppCommand.
 ```

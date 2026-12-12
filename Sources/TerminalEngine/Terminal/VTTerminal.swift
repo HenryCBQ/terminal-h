@@ -12,6 +12,7 @@ final class VTTerminal {
     var onBell: (() -> Void)?
     var onClipboardWrite: ((String) -> Void)?
     var onClipboardRead: (() -> String?)?
+    let blockRecorder = VTBlockRecorder()
 
     private(set) var columns: UInt16
     private(set) var rows: UInt16
@@ -115,6 +116,20 @@ final class VTTerminal {
             }
             return String(decoding: buffer.prefix(length), as: UTF8.self)
         }
+    }
+
+    var blockVersion: Int { withLock { _ in blockRecorder.version } }
+
+    func blocks() -> [VTBlock] {
+        withLock { blockRecorder.resolve(terminal: $0) }
+    }
+
+    func blockOutput(id: Int, untilRow endRow: Int) -> String? {
+        withLock { blockRecorder.output(of: id, until: endRow, terminal: $0) }
+    }
+
+    func blockCommand(id: Int) -> String? {
+        withLock { _ in blockRecorder.command(of: id) }
     }
 
     func scrollViewport(by rows: Int) {
@@ -238,6 +253,16 @@ final class VTTerminal {
             }
         }
         set(GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, unsafeBitCast(clipboardRead, to: UnsafeRawPointer.self))
+
+        let semanticPrompt: GhosttyTerminalSemanticPromptFn = { handle, userdata, event in
+            guard let handle, let event else { return }
+            VTTerminal.from(userdata)?.blockRecorder.handle(event.pointee, terminal: handle, now: Date())
+        }
+        let reset: GhosttyTerminalResetFn = { _, userdata in
+            VTTerminal.from(userdata)?.blockRecorder.reset()
+        }
+        set(GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(semanticPrompt, to: UnsafeRawPointer.self))
+        set(GHOSTTY_TERMINAL_OPT_RESET, unsafeBitCast(reset, to: UnsafeRawPointer.self))
     }
 
     private func set(_ option: GhosttyTerminalOption, _ value: UnsafeRawPointer) {
@@ -253,6 +278,27 @@ final class VTTerminal {
         var value = GhosttyString()
         guard ghostty_terminal_get(handle, data, &value) == GHOSTTY_SUCCESS else { return "" }
         return text(value)
+    }
+
+    static func format(_ selection: GhosttySelection, terminal: GhosttyTerminal) -> String? {
+        var selection = selection
+        var formatter: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
+            return nil
+        }
+        defer { ghostty_formatter_free(formatter) }
+        var emit = GHOSTTY_FORMATTER_FORMAT_PLAIN
+        var trim = true
+        _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
+        _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &trim)
+        _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
+        var pointer: UnsafeMutablePointer<UInt8>?
+        var length = 0
+        guard ghostty_formatter_format_alloc(formatter, nil, &pointer, &length) == GHOSTTY_SUCCESS, let pointer else {
+            return nil
+        }
+        defer { ghostty_free(nil, pointer, length) }
+        return String(decoding: UnsafeBufferPointer(start: pointer, count: length), as: UTF8.self)
     }
 
     static func text(_ value: GhosttyString) -> String {

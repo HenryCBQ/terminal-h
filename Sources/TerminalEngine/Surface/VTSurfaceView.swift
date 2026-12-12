@@ -10,7 +10,7 @@ struct VTSurfaceOptions {
 }
 
 final class VTSurfaceView: NSView, TerminalSurface {
-    static let padding = CGSize(width: 8, height: 4)
+    static let padding = CGSize(width: 12, height: 4)
     static let blinkInterval: TimeInterval = 0.6
     static let scrollbarLinger: TimeInterval = 1.2
     static let scrollbarWidth: CGFloat = 4
@@ -40,6 +40,11 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var pointerOverLink = false
     var scrollbar = VTScrollbar(total: 0, offset: 0, length: 0)
     var scrollbarVisibleUntil = Date.distantPast
+    var blockSpans: [VTBlockSpan] = []
+    var selectedBlockID: Int?
+    var hoveredBlockID: Int?
+    var flashedBlockID: Int?
+    var lastBlockVersion = -1
     var colorCache: [UInt32: CGColor] = [:]
     private var blinkTimer: Timer?
     private var closed = false
@@ -108,6 +113,10 @@ final class VTSurfaceView: NSView, TerminalSurface {
         case .copy: copy(nil)
         case .paste: paste(nil)
         case .selectAll: selectAll(nil)
+        case .previousBlock: moveBlockSelection(forward: false)
+        case .nextBlock: moveBlockSelection(forward: true)
+        case .copyBlockOutput: copyBlock(command: false, output: true)
+        case .copyBlockCommand: copyBlock(command: true, output: false)
         }
     }
 
@@ -196,15 +205,18 @@ final class VTSurfaceView: NSView, TerminalSurface {
             setNeedsDisplay(rowRect(previousCursor.row))
             setNeedsDisplay(rowRect(frameState.cursor.row))
         }
-        updateScrollbar()
+        let scrolled = updateScrollbar()
+        updateBlocks(force: scrolled || dirty != .none)
     }
 
-    private func updateScrollbar() {
+    @discardableResult
+    private func updateScrollbar() -> Bool {
         let current = terminal.scrollbar
-        guard current != scrollbar else { return }
+        guard current != scrollbar else { return false }
         let wasVisible = scrollbar.isScrolledBack
         scrollbar = current
         if wasVisible || current.isScrolledBack || Date() < scrollbarVisibleUntil { setNeedsDisplay(scrollbarTrack) }
+        return true
     }
 
     func revealScrollbar() {

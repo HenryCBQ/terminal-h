@@ -13,11 +13,13 @@ extension VTSurfaceView {
         guard first <= last else { return }
 
         for row in first...last { drawBackgrounds(row: row, in: context) }
+        drawBlockTints(in: context, rows: first...last)
         for row in first...last { drawText(row: row, in: context) }
         if (first...last).contains(frameState.cursor.row) {
             drawCursor(in: context)
             drawMarkedText(in: context)
         }
+        drawBlockChrome(in: context, rows: first...last)
         drawScrollbar(in: context, dirtyRect: dirtyRect)
     }
 

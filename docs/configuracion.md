@@ -13,7 +13,7 @@ Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica l
 | `optionAsMeta`     | `false`     | `true` hace que ⌥ actúe como Alt (útil en Emacs o para saltar palabras), pero impide escribir tildes y ñ con ⌥ |
 | `cursorStyle`      | `"bar"`     | `bar`, `block` o `underline`                                                              |
 | `cursorBlink`      | `true`      | Cursor parpadeante                                                                        |
-| `shellIntegration` | `true`      | Integración de shell (zsh, fish y bash de Homebrew): clic para mover el cursor, título y directorio actual |
+| `shellIntegration` | `true`      | Integración de shell (zsh, fish y bash de Homebrew): [bloques de comandos](bloques.md), clic para mover el cursor, título y directorio actual |
 
 Si el archivo tiene un error, la app arranca con los valores por defecto y lo anota en el registro del sistema (`log stream --predicate 'process == "TerminalH"'`).
 

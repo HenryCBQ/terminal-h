@@ -19,7 +19,7 @@
 ## Añadir una acción nueva
 
 1. Añade un caso a `AppCommand` (`Sources/TerminalCore/Commands/AppCommand.swift`) con su título en español y su atajo.
-2. Atiéndelo en `AppDelegate.perform(_:)`.
+2. Atiéndelo en `AppDelegate.perform(_:)`. Si actúa sobre la terminal activa, añade también un caso a `TerminalAction` (`Sources/TerminalEngine/TerminalSurface.swift`) y resuélvelo en `VTSurfaceView.perform(_:)`.
 3. Si debe salir en un menú concreto, añádelo en `MainMenu.swift` con `add(.tuComando, …)`.
 4. Ya aparece en la paleta. Actualiza la tabla de atajos del `README.md`.
 

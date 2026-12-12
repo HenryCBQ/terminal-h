@@ -15,6 +15,10 @@ public enum TerminalAction: Sendable {
     case copy
     case paste
     case selectAll
+    case previousBlock
+    case nextBlock
+    case copyBlockOutput
+    case copyBlockCommand
 }
 
 public protocol TerminalSurface: AnyObject {

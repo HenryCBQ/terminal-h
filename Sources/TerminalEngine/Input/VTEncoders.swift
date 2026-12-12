@@ -267,22 +267,7 @@ extension VTTerminal {
             guard ghostty_terminal_get(handle, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS else {
                 return nil
             }
-            var formatter: GhosttyFormatter?
-            guard ghostty_formatter_terminal_new(nil, &formatter, handle) == GHOSTTY_SUCCESS, let formatter else {
-                return nil
-            }
-            defer { ghostty_formatter_free(formatter) }
-            var emit = GHOSTTY_FORMATTER_FORMAT_PLAIN
-            var trim = true
-            _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
-            _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &trim)
-            _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
-            var pointer: UnsafeMutablePointer<UInt8>?
-            var length = 0
-            guard ghostty_formatter_format_alloc(formatter, nil, &pointer, &length) == GHOSTTY_SUCCESS, let pointer
-            else { return nil }
-            defer { ghostty_free(nil, pointer, length) }
-            return String(decoding: UnsafeBufferPointer(start: pointer, count: length), as: UTF8.self)
+            return VTTerminal.format(selection, terminal: handle)
         }
     }
 }

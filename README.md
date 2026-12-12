@@ -5,6 +5,7 @@ Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 - Motor: **libghostty-vt**, el intérprete de terminal de [Ghostty](https://ghostty.org), con dibujo propio en CoreText.
 - App de ~3 MB; ~0,2 % de CPU en reposo (solo el parpadeo del cursor).
 - Paleta de comandos con más de 120 snippets en español (git, gh, aws, docker, brew, node, python…).
+- Bloques de comandos: cada comando se separa del anterior, los que fallan se marcan en rojo con su código y se ve cuánto tardó. Se recorren con ⌘↑/⌘↓ y se copian con ⌥⌘C (salida) y ⇧⌘C (comando). Ver [docs/bloques.md](docs/bloques.md).
 - Integración de shell (zsh/bash/fish): clic para mover el cursor, título y directorio actual.
 
 ## Instalar (gratis, sin cuenta de Apple)
@@ -33,6 +34,9 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⇧⌘R | Recargar configuración y snippets |
 | ⌃⌘F | Pantalla completa |
 | Clic en la línea de comandos | Mueve el cursor ahí |
+| ⌘↑ / ⌘↓ | Bloque anterior / siguiente |
+| ⌥⌘C / ⇧⌘C | Copiar la salida / el comando del bloque |
+| Clic en el margen izquierdo | Selecciona el bloque |
 | ⌘clic en un enlace | Lo abre (enlaces OSC 8 y URLs en texto) |
 | ⇧ + ratón | Selecciona texto aunque el programa use el ratón (vim, htop) |
 
@@ -54,12 +58,6 @@ Guía completa en [docs/setup/desarrollo.md](docs/setup/desarrollo.md). Si eres 
 
 ## Hoja de ruta
 
-- [x] v0: terminal, pestañas, paneles divididos, paleta de comandos, clic-para-mover-cursor, instalador
-- [x] Arquitectura en módulos y documentación para agentes
-- [ ] UI estilo Warp: barra de pestañas propia, editor de entrada, bloques de comandos, barra de estado
-- [ ] v1: explorador de archivos + visor
-- [ ] v2: CSV / XLSX editable
-- [ ] v3: monitor del sistema (CPU, memoria, red, disco) y procesos
-- [ ] v4: inventario de apps (brew, .app, npm, pipx, cargo, mas)
+Hecho: motor propio, pestañas, paneles, paleta con snippets y bloques de comandos. Lo siguiente: editor de la línea de comandos, búsqueda en el historial, explorador de archivos, visor de CSV/XLSX y monitor del sistema. Estado detallado en [docs/README.md](docs/README.md#hoja-de-ruta).
 
 Licencias de terceros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

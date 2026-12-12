@@ -24,5 +24,6 @@
 - [ ] Typing `á é í ó ú ñ ü ¿ ¡` with ⌥ dead keys still works (needs the user)
 - [ ] Japanese/Chinese IME composition still shows preedit (needs the user, or say it was not tested)
 - [ ] Copy, paste, select-all, click-to-move on the prompt, drag a file in
-- [ ] `vim`/`htop` (alternate screen) render and receive keys
+- [ ] `vim`/`htop` (alternate screen) render and receive keys, with no block decorations over them
+- [ ] Command blocks still appear with a real zsh: divider, red tint on a failing command, duration on a slow one
 - [ ] Idle memory and startup measured if the change could affect them

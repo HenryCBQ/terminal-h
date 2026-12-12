@@ -21,7 +21,7 @@ terminal-h is a personal macOS terminal for one user on two Macs: fast, light, c
 
 ## Start here
 
-[`.agents/context.md`](.agents/context.md) — the vocabulary (surface, pane, workspace, snippet, command) and the invariants. **Read it before any change that touches behaviour.**
+[`.agents/context.md`](.agents/context.md) — the vocabulary (surface, pane, workspace, command, snippet, block) and the invariants. **Read it before any change that touches behaviour.**
 
 ## Routes
 

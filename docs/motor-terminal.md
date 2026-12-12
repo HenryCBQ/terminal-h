@@ -134,7 +134,7 @@ El paso 3 está hecho: libghostty-vt es el único motor. Se borraron GhosttyKit,
 - Buscar en el historial.
 - Ligaduras: las celdas se dibujan glifo a glifo.
 - Imágenes del protocolo de Kitty.
-- Bloques de comandos y editor de entrada, el siguiente paso grande.
+- Editor de la línea de comandos, el siguiente paso grande. Los bloques de comandos ya están hechos: [bloques.md](bloques.md).
 
 ## Cómo medir
 

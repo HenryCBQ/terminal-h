@@ -19,7 +19,7 @@ Both sets of documents weigh the same:
 | a `make` target or a script                        | `AGENTS.md` § Commands and `docs/setup/desarrollo.md`                           |
 | installation steps or requirements                 | `README.md` and `docs/setup/instalacion.md`                                      |
 | a module, a boundary, a new type in the vocabulary | `docs/arquitectura.md` and [context.md](../context.md)                           |
-| a dependency or the Ghostty pin                    | [conventions/stack.md](../conventions/stack.md) and `THIRD_PARTY_NOTICES.md`     |
+| a dependency or the libghostty-vt pin              | [conventions/stack.md](../conventions/stack.md) and `THIRD_PARTY_NOTICES.md`     |
 | a deliberate trade-off an agent could undo         | [decisions.md](../decisions.md)                                                  |
 | a number stated as current fact                    | **replace it.** Never leave the old one beside the new one                       |
 

@@ -29,6 +29,12 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Why:** font glyphs do not fill a cell whose height includes line spacing, so boxes from htop, vim and Claude Code render dashed. Ghostty does the same.
 - **Consequence:** new box-like ranges (Powerline, braille) belong there, with a test in `BoxDrawingTests`.
 
+## Command blocks are drawn over the grid
+
+- **Decision:** a block is decoration over the terminal grid: a divider, a tint, a bar in the left padding and a badge in free cells of the prompt row. Rows are never inserted or resized, and positions are libghostty-vt tracked grid refs taken when each OSC 133 event arrives.
+- **Why:** the grid stays uniform, so mouse mapping, selection, reflow and scrollback keep working unchanged and drawing costs nothing extra. Tracked refs follow scrolling, pruning and resize without bookkeeping. The command text is read from the cells marked as input, because zsh's integration does not send it and the prompt's right side must not leak in.
+- **Consequence:** blocks need shell integration and do nothing on the alternate screen. A repeated prompt start without a command keeps the earliest prompt row, so a two-line prompt redrawn at line-init stays one block. Do not render blocks as separate views or add padding rows; a Warp-style card layout would be its own decision.
+
 ## Ghostty is built in the user cache
 
 - **Decision:** `scripts/build-ghostty-vt.sh` clones and builds in `~/.cache/terminal-h/ghostty-vt-src` (override with `TERMINAL_H_BUILD_DIR`), then copies the library and the shell integration into `vendor/`.

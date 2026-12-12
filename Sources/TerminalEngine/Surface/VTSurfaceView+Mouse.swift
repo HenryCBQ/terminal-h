@@ -53,6 +53,12 @@ extension VTSurfaceView {
         window?.makeFirstResponder(self)
         let position = location(of: event)
         pressedCell = VTCellPosition(column: position.column, row: position.row)
+        if position.point.x < Self.padding.width, !terminal.tracksMouse {
+            pressedCell = nil
+            selectBlock(atViewportRow: position.row)
+            return
+        }
+        if !event.modifierFlags.contains(.command) { deselectBlock() }
         if event.modifierFlags.contains(.command), link(at: position.column, row: position.row) != nil { return }
         if reportsMouse(event) {
             sendMouse(.press, button: .left, event: event, pressed: true)
@@ -135,7 +141,7 @@ extension VTSurfaceView {
 
     override func rightMouseDown(with event: NSEvent) {
         guard reportsMouse(event) else {
-            super.rightMouseDown(with: event)
+            NSMenu.popUpContextMenu(blockMenu(atViewportRow: location(of: event).row), with: event, for: self)
             return
         }
         sendMouse(.press, button: .right, event: event, pressed: true)
@@ -158,6 +164,7 @@ extension VTSurfaceView {
 
     override func mouseMoved(with event: NSEvent) {
         updatePointer(for: event)
+        setHoveredBlock(atViewportRow: terminal.tracksMouse ? nil : location(of: event).row)
         guard reportsMouse(event) else { return }
         sendMouse(.motion, button: nil, event: event, pressed: false)
     }
@@ -166,8 +173,13 @@ extension VTSurfaceView {
         trackingAreas.forEach { removeTrackingArea($0) }
         addTrackingArea(
             NSTrackingArea(
-                rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+                rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self, userInfo: nil))
         super.updateTrackingAreas()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        setHoveredBlock(atViewportRow: nil)
     }
 
     override func scrollWheel(with event: NSEvent) {

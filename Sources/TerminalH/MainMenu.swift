@@ -37,6 +37,11 @@ enum MainMenu {
         edit.addItem(.separator())
         add(.clearScreen, to: edit, target: target)
 
+        let blocks = submenu(in: main, title: "Bloques")
+        [AppCommand.previousBlock, .nextBlock].forEach { add($0, to: blocks, target: target) }
+        blocks.addItem(.separator())
+        [AppCommand.copyBlockOutput, .copyBlockCommand].forEach { add($0, to: blocks, target: target) }
+
         let view = submenu(in: main, title: "Ver")
         add(.showPalette, to: view, target: target)
         add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])).isHidden = true

@@ -45,4 +45,5 @@ git pull && ./install.sh
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Zig falla con `hash mismatch`                    | El motor se está compilando en un disco HFS+/exFAT. Usa el valor por defecto (`~/.cache/terminal-h`) o apunta `TERMINAL_H_BUILD_DIR` a un disco APFS |
 | No puedo escribir tildes ni ñ                   | `optionAsMeta` está en `true` en `config.json`. Ponlo en `false` y pulsa ⇧⌘R                        |
+| No veo bloques de comandos                      | Hace falta `shellIntegration: true` y zsh, fish o bash de Homebrew; el `/bin/bash` de macOS no tiene integración. Ver [bloques.md](../bloques.md) |
 | Sale «Last login…» al abrir                     | Es del sistema, no de la app. Para quitarlo: `touch ~/.hushlogin`                                    |

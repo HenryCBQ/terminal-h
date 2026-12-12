@@ -11,7 +11,7 @@ TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine  ──▶  Terminal
 
 | Módulo           | Qué contiene                                                                                         | Depende de                     |
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `TerminalCore`   | Configuración (`AppConfig`, `ConfigStore`), snippets, búsqueda difusa, ranking de la paleta, comandos de la app (`AppCommand`), colores del tema | Solo Foundation |
+| `TerminalCore`   | Configuración (`AppConfig`, `ConfigStore`), snippets, búsqueda difusa, ranking de la paleta, comandos de la app (`AppCommand`), colores del tema, resultado y duración de los comandos | Solo Foundation |
 | `TerminalPty`    | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
 | `TerminalEngine` | El motor: arranca el shell con su integración, libghostty-vt interpreta la salida y `VTSurfaceView` la dibuja con CoreText y traduce teclado, ratón, selección, enlaces e IME | AppKit, CoreText, GhosttyVt, Pty, Core |
 | `TerminalUI`     | Ventanas, pestañas, paneles divididos y la paleta de comandos                                        | AppKit, Core, Engine           |
@@ -27,7 +27,7 @@ Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal im
 
 La paleta (⌘P) usa los mismos `AppCommand`, así que cualquier acción nueva aparece en el menú y en la paleta a la vez.
 
-Las teclas con ⌘ no llegan al shell: la terminal las devuelve a AppKit, que las resuelve con el menú.
+Las teclas con ⌘ no llegan al shell: la terminal las devuelve a AppKit, que las resuelve con el menú. Las acciones que actúan sobre una terminal (tamaño de letra, limpiar, bloques) viajan como `TerminalAction` hasta el panel activo, que las aplica en su `VTSurfaceView`.
 
 ## Archivos del usuario
 
@@ -42,12 +42,12 @@ En `~/.config/terminal-h/`:
 
 ```
 Sources/
-  TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/
+  TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
-                  Terminal/ (VTTerminal, VTFrame)  Shell/ (ShellLaunch, PseudoTerminal)
+                  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder)  Shell/ (ShellLaunch, PseudoTerminal)
                   Input/ (VTEncoders, VTKeymap)  Rendering/ (VTFont, dibujo, VTBoxDrawing)
-                  Surface/ (VTSurfaceView, teclado, ratón, VTLinkDetector)
+                  Surface/ (VTSurfaceView, teclado, ratón, bloques, VTLinkDetector)
   TerminalUI/     Theme/ Workspace/ Palette/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
 Tests/            TerminalCoreTests/  TerminalEngineTests/

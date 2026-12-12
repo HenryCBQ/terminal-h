@@ -14,13 +14,20 @@ public struct KeyShortcut: Hashable, Sendable {
         self.modifiers = modifiers
     }
 
+    public static let upArrow = "\u{F700}"
+    public static let downArrow = "\u{F701}"
+
     public var symbol: String {
         var text = ""
         if modifiers.contains(.control) { text += "⌃" }
         if modifiers.contains(.option) { text += "⌥" }
         if modifiers.contains(.shift) { text += "⇧" }
         if modifiers.contains(.command) { text += "⌘" }
-        return text + key.uppercased()
+        switch key {
+        case Self.upArrow: return text + "↑"
+        case Self.downArrow: return text + "↓"
+        default: return text + key.uppercased()
+        }
     }
 }
 
@@ -33,6 +40,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
     case nextPane
     case previousPane
     case clearScreen
+    case previousBlock
+    case nextBlock
+    case copyBlockOutput
+    case copyBlockCommand
     case increaseFontSize
     case decreaseFontSize
     case resetFontSize
@@ -51,6 +62,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .nextPane: return "Panel siguiente"
         case .previousPane: return "Panel anterior"
         case .clearScreen: return "Limpiar pantalla"
+        case .previousBlock: return "Bloque anterior"
+        case .nextBlock: return "Bloque siguiente"
+        case .copyBlockOutput: return "Copiar salida del bloque"
+        case .copyBlockCommand: return "Copiar comando del bloque"
         case .increaseFontSize: return "Aumentar letra"
         case .decreaseFontSize: return "Reducir letra"
         case .resetFontSize: return "Tamaño de letra normal"
@@ -71,6 +86,10 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .nextPane: return KeyShortcut("]")
         case .previousPane: return KeyShortcut("[")
         case .clearScreen: return KeyShortcut("k")
+        case .previousBlock: return KeyShortcut(KeyShortcut.upArrow)
+        case .nextBlock: return KeyShortcut(KeyShortcut.downArrow)
+        case .copyBlockOutput: return KeyShortcut("c", [.command, .option])
+        case .copyBlockCommand: return KeyShortcut("c", [.command, .shift])
         case .increaseFontSize: return KeyShortcut("+")
         case .decreaseFontSize: return KeyShortcut("-")
         case .resetFontSize: return KeyShortcut("0")
