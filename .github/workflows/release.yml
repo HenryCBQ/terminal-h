@@ -15,8 +15,6 @@ jobs:
   dmg:
     runs-on: macos-26
     timeout-minutes: 60
-    env:
-      KEYCHAIN: ${{ runner.temp }}/release.keychain-db
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +24,7 @@ jobs:
           [[ "$GITHUB_REF_NAME" == "v$VERSION" ]] || {
             echo "::error::Tag $GITHUB_REF_NAME does not match VERSION ($VERSION)"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$RUNNER_TEMP/release.keychain-db" >> "$GITHUB_ENV"
 
       - name: Select the newest Xcode
         run: |
@@ -74,4 +73,4 @@ jobs:
 
       - name: Remove the keychain
         if: always()
-        run: security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+        run: '[[ -z "${KEYCHAIN:-}" ]] || security delete-keychain "$KEYCHAIN" 2>/dev/null || true'
