@@ -7,6 +7,7 @@ final class FileNode: NSObject {
     var children: [FileNode]?
     var isUnreadable = false
     var isLoading = false
+    var searchHint: String?
 
     init(_ entry: FileEntry, resolvedPath: String) {
         self.entry = entry

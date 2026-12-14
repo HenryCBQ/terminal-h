@@ -176,6 +176,11 @@ public final class SidebarViewController: NSViewController {
         refreshActivity()
     }
 
+    public func focusFileSearch() {
+        guard isViewLoaded, let files = panels[.files] as? FilesPanelController else { return }
+        files.focusSearch()
+    }
+
     private func install(_ section: SidebarSection) {
         tabBar.select(section)
         titleLabel.stringValue = section.title

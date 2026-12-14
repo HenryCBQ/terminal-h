@@ -28,7 +28,7 @@ enum MainMenu {
         shell.addItem(.separator())
         [AppCommand.splitRight, .splitDown, .nextPane, .previousPane].forEach { add($0, to: shell, target: target) }
         shell.addItem(.separator())
-        [AppCommand.openFile, .saveFile].forEach { add($0, to: shell, target: target) }
+        [AppCommand.openFile, .searchFiles, .saveFile].forEach { add($0, to: shell, target: target) }
         shell.addItem(.separator())
         [AppCommand.closePane, .closeTab].forEach { add($0, to: shell, target: target) }
 

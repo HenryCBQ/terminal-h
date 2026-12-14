@@ -110,4 +110,13 @@ struct ShellLaunchTests {
         #expect(plain.environment["XDG_DATA_DIRS"] == "/App/Resources/shell-integration:/usr/share")
         #expect(plain.environment["TERMINAL_H_PROMPT_FILE"] == nil)
     }
+
+    @Test func listingsAreColouredUnlessTheUserChoseOtherwise() {
+        let launch = make(existing: [])
+        #expect(launch.environment["CLICOLOR"] == "1")
+        #expect(launch.environment["LSCOLORS"] == ShellLaunchBuilder.listColors)
+        let own = make(environment: ["CLICOLOR": "", "LSCOLORS": "exfxcxdxbxegedabagacad"], existing: [])
+        #expect(own.environment["CLICOLOR"] == "")
+        #expect(own.environment["LSCOLORS"] == "exfxcxdxbxegedabagacad")
+    }
 }

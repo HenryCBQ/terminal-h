@@ -92,6 +92,10 @@ extension VTSurfaceView {
             return
         }
         let position = location(of: event)
+        if event.modifierFlags.intersection([.command, .option, .shift, .control]) == .control, !reportsMouse(event) {
+            showContextMenu(for: event)
+            return
+        }
         pressedCell = VTCellPosition(column: position.column, row: position.row)
         if position.point.x < Self.padding.width, !terminal.tracksMouse {
             pressedCell = nil
@@ -150,7 +154,13 @@ extension VTSurfaceView {
         }
     }
 
-    private func follow(_ url: URL) {
+    private func showContextMenu(for event: NSEvent) {
+        let position = location(of: event)
+        let menu = blockMenu(atViewportRow: position.row, link: link(at: position.column, row: position.row))
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    func follow(_ url: URL) {
         switch VTLinkPolicy.action(for: url) {
         case .open: NSWorkspace.shared.open(url)
         case .file:
@@ -214,7 +224,7 @@ extension VTSurfaceView {
 
     override func rightMouseDown(with event: NSEvent) {
         guard reportsMouse(event) else {
-            NSMenu.popUpContextMenu(blockMenu(atViewportRow: location(of: event).row), with: event, for: self)
+            showContextMenu(for: event)
             return
         }
         sendMouse(.press, button: .right, event: event, pressed: true)
@@ -297,11 +307,17 @@ extension VTSurfaceView {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
             as? [URL], !urls.isEmpty
         {
-            writePaste(Self.shellEscaped(urls))
+            if !insertIntoInputEditor(Self.shellEscaped(urls)) { writePaste(Self.shellEscaped(urls)) }
             return true
         }
         guard let text = pasteboard.string(forType: .string) else { return false }
-        pasteFromUser(text)
+        if !insertIntoInputEditor(text) { pasteFromUser(text) }
+        return true
+    }
+
+    private func insertIntoInputEditor(_ text: String) -> Bool {
+        guard inputEditorActive, let onInputEditorInsert else { return false }
+        onInputEditorInsert(text)
         return true
     }
 
@@ -340,9 +356,9 @@ extension VTSurfaceView {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
             as? [URL], !urls.isEmpty
         {
-            writePaste(Self.shellEscaped(urls))
+            if !insertIntoInputEditor(Self.shellEscaped(urls)) { writePaste(Self.shellEscaped(urls)) }
         } else if let text = pasteboard.string(forType: .string) {
-            pasteFromUser(text)
+            if !insertIntoInputEditor(text) { pasteFromUser(text) }
         }
     }
 

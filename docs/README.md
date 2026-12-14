@@ -28,4 +28,5 @@ El detalle y el porqué de cada fase están en [plan-por-fases.md](plan-por-fase
 | E | Barra lateral: explorador, salud del sistema, procesos e inventario de apps | Hecho |
 | F | Editor de la línea de comandos e historial de comandos | Hecho |
 | — | Auditoría completa (seguridad, datos, rapidez), certificado de firma propio, enlaces Markdown, prompt en bash y fish, puertos UDP, git en el explorador, edición de XLSX | Hecho |
+| — | Comodidad tras el primer uso diario: varios cursores y ajuste de línea en el editor, buscador de archivos, pesos de carpetas más rápidos, `ls` con colores y nombres que se abren con ⌘clic, editor de comandos con desplazamiento, ⌘F en visores, pestañas que se desplazan cuando no caben y arreglos de pegado y deshacer | Hecho |
 | G | Perfiles para Claude, Antigravity y opencode; notificaciones; restaurar sesión | Pendiente |

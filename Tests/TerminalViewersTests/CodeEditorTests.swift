@@ -52,4 +52,66 @@ struct CodeEditorTests {
         }
         #expect(editor.text.hasPrefix("var s = \"texto\"\nlet  1\n"))
     }
+
+    private func isolatedDefaults() -> UserDefaults {
+        UserDefaults(suiteName: UUID().uuidString) ?? .standard
+    }
+
+    @Test func multipleCursorsTypeDeleteAndUndoAsOneEdit() throws {
+        let editor = CodeEditor(language: .plain, theme: theme, isEditable: true, defaults: isolatedDefaults())
+        editor.setText("uno\ndos\ntres", preservingScroll: false)
+        let view = editor.textView
+        let undo = try #require(view.undoManager)
+        undo.groupsByEvent = false
+        view.setCursors([TextCursor(at: 0), TextCursor(at: 4), TextCursor(at: 8)])
+        #expect(view.hasMultipleCursors)
+        undo.beginUndoGrouping()
+        view.insertText("- ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        undo.endUndoGrouping()
+        #expect(editor.text == "- uno\n- dos\n- tres")
+        undo.beginUndoGrouping()
+        view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        undo.endUndoGrouping()
+        #expect(editor.text == "-uno\n-dos\n-tres")
+        #expect(editor.lineStarts == LineStarts(editor.text as NSString))
+        undo.undo()
+        #expect(editor.text == "- uno\n- dos\n- tres")
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(!view.hasMultipleCursors)
+    }
+
+    @Test func selectingNextOccurrenceAddsCursors() {
+        let editor = CodeEditor(language: .plain, theme: theme, isEditable: true, defaults: isolatedDefaults())
+        editor.setText("foo bar foo baz foo", preservingScroll: false)
+        let view = editor.textView
+        view.setSelectedRange(NSRange(location: 1, length: 0))
+        view.selectNextOccurrence()
+        #expect(view.selectedRange() == NSRange(location: 0, length: 3))
+        view.selectNextOccurrence()
+        view.selectNextOccurrence()
+        #expect(view.cursors.map(\.range).map(\.location) == [0, 8, 16])
+        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(editor.text == "x bar x baz x")
+    }
+
+    @Test func deletingLinesWorksWithOneCursor() {
+        let editor = CodeEditor(language: .plain, theme: theme, isEditable: true, defaults: isolatedDefaults())
+        editor.setText("uno\ndos\ntres", preservingScroll: false)
+        editor.textView.setSelectedRange(NSRange(location: 5, length: 0))
+        editor.textView.deleteLines()
+        #expect(editor.text == "uno\ntres")
+    }
+
+    @Test func wrappingIsOnByDefaultAndToggles() {
+        let defaults = isolatedDefaults()
+        let editor = CodeEditor(language: .plain, theme: theme, isEditable: true, defaults: defaults)
+        #expect(editor.wrapsLines)
+        #expect(editor.textView.textContainer?.widthTracksTextView == true)
+        #expect(!editor.scrollView.hasHorizontalScroller)
+        editor.toggleWrapping()
+        #expect(!editor.wrapsLines)
+        #expect(defaults.bool(forKey: CodeEditor.wrapsLinesKey) == false)
+        #expect(editor.textView.textContainer?.widthTracksTextView == false)
+        #expect(editor.scrollView.hasHorizontalScroller)
+    }
 }

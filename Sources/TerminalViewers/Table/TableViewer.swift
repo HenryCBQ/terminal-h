@@ -263,6 +263,10 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         tableView.style = .plain
         tableView.selectionHighlightStyle = .regular
         tableView.target = self
+        tableView.onCopy = { [weak self] in
+            guard let self else { return false }
+            return self.copy(rows: Array(self.tableView.selectedRowIndexes))
+        }
         tableView.doubleAction = #selector(editClickedCell)
         headerView.frame.size.height = Layout.headerHeight
         let menu = NSMenu()
@@ -533,15 +537,28 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     }
 
     @objc private func copyRow() {
+        let clicked = tableView.clickedRow
         let rows =
-            tableView.selectedRowIndexes.contains(tableView.clickedRow)
-            ? Array(tableView.selectedRowIndexes) : [tableView.clickedRow]
+            clicked < 0 || tableView.selectedRowIndexes.contains(clicked)
+            ? Array(tableView.selectedRowIndexes) : [clicked]
+        copy(rows: rows)
+    }
+
+    @discardableResult
+    private func copy(rows: [Int]) -> Bool {
         let lines = rows.filter { model.isValid(displayRow: $0) }.map { row in
             (0..<model.columnCount).map { model.displayValue(row, column: $0) }.joined(separator: "\t")
         }
-        guard !lines.isEmpty else { return }
+        guard !lines.isEmpty else { return false }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+        return true
+    }
+
+    func performFind(_ action: NSTextFinder.Action) -> Bool {
+        guard action == .showFindInterface || action == .showReplaceInterface else { return false }
+        view.window?.makeFirstResponder(filterField)
+        return true
     }
 
     @objc private func insertColumnFromMenu() {

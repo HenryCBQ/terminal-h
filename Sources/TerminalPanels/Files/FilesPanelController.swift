@@ -36,6 +36,9 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let rootDisk = "Disco del sistema ( / )"
         static let folder = "Carpeta"
         static let folderChanges = "•"
+        static let search = "Buscar archivos"
+        static let searching = "Buscando…"
+        static let noResults = "Sin resultados"
 
         static func gitLetter(_ change: GitChange) -> String {
             switch change {
@@ -77,8 +80,18 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var placesButton = NSButton()
     private let placesMenu = NSMenu()
     private let icons = FileIconCache(size: PanelStyle.iconSize)
-    private let folderSizes = FolderSizeCache()
+    private let folderSizes = FolderSizeCache(
+        workQueue: DispatchQueue(label: "terminal-h.folder-size", qos: .utility, attributes: .concurrent),
+        concurrency: 3)
     private let listingQueue = DispatchQueue(label: "terminal-h.sidebar.files", qos: .userInitiated)
+    private let indexQueue = DispatchQueue(label: "terminal-h.sidebar.file-index", qos: .userInitiated)
+    private let searchQueue = DispatchQueue(label: "terminal-h.sidebar.file-search", qos: .userInitiated)
+    private var searchField = NSSearchField()
+    private var searchModel: FileSearchModel?
+    private var indexGeneration = 0
+    private var isIndexing = false
+    private var searchGeneration = 0
+    private var searchResults: [FileNode]?
 
     private var root: FileNode?
     private var rootPath: String?
@@ -128,10 +141,12 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         }
         header.translatesAutoresizingMaskIntoConstraints = false
         configureOutline()
+        searchField = PanelStyle.searchField(placeholder: Copy.search, target: self, action: #selector(searchChanged))
+        searchField.delegate = self
         let scroll = PanelStyle.scrollView(for: outline)
         placeholder.alignment = .center
         placeholder.translatesAutoresizingMaskIntoConstraints = false
-        [header, scroll, placeholder].forEach(root.addSubview)
+        [header, searchField, scroll, placeholder].forEach(root.addSubview)
         let inset = PanelStyle.inset
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
@@ -142,12 +157,15 @@ final class FilesPanelController: NSViewController, SidebarPanel {
             goHereButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
             hiddenButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
             placesButton.widthAnchor.constraint(equalToConstant: Layout.buttonSize),
-            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            searchField.topAnchor.constraint(equalTo: header.bottomAnchor),
+            searchField.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
+            searchField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset),
+            scroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: Layout.spacing),
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             placeholder.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            placeholder.topAnchor.constraint(equalTo: header.bottomAnchor, constant: Layout.headerHeight),
+            placeholder.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: Layout.headerHeight),
             placeholder.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -2 * inset),
         ])
         view = root
@@ -224,6 +242,9 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
         root = nil
         needsRootLoad = true
+        invalidateSearchIndex()
+        searchResults = nil
+        if isViewLoaded { searchField.stringValue = "" }
         if isViewLoaded {
             outline.reloadData()
             renderHeader()
@@ -257,6 +278,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private func refresh(_ change: FileSystemWatcher.Change) {
         guard let root, root.children != nil else { return }
+        invalidateSearchIndex()
         scheduleGitRefresh(after: Layout.gitDelay)
         switch change {
         case .everything:
@@ -410,7 +432,8 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         guard isViewLoaded, paths?.isEmpty != true else { return }
         let visible = outline.rows(in: outline.visibleRect)
         for row in visible.lowerBound..<visible.upperBound {
-            guard let node = outline.item(atRow: row) as? FileNode, node.isExpandable || node.entry.isPackage,
+            guard let node = outline.item(atRow: row) as? FileNode, node.searchHint == nil,
+                node.isExpandable || node.entry.isPackage,
                 paths?.contains(node.resolvedPath) ?? true,
                 let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? IconTextCellView
             else { continue }
@@ -428,7 +451,11 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private func renderPlaceholder() {
         let message: String? =
-            if rootPath == nil {
+            if let searchResults {
+                searchResults.isEmpty ? (isIndexing ? Copy.searching : Copy.noResults) : nil
+            } else if isSearching {
+                Copy.searching
+            } else if rootPath == nil {
                 Copy.noFolder
             } else if let root, root.isUnreadable {
                 Copy.unreadable
@@ -514,6 +541,8 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         UserDefaults.standard.set(showsHidden, forKey: Self.showsHiddenKey)
         renderHiddenButton()
         relist(root?.loadedDirectories() ?? [])
+        invalidateSearchIndex()
+        if isSearching { searchChanged() }
     }
 
     private func renderHiddenButton() {
@@ -586,12 +615,14 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
 extension FilesPanelController: NSOutlineViewDataSource {
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        if let searchResults { return item == nil ? searchResults.count : 0 }
         guard let node = (item as? FileNode) ?? root else { return 0 }
         if node.needsListing { list(node) }
         return node.children?.count ?? 0
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        if let searchResults, item == nil, searchResults.indices.contains(index) { return searchResults[index] }
         guard let node = (item as? FileNode) ?? root, let children = node.children, children.indices.contains(index)
         else {
             return FileNode(
@@ -602,7 +633,7 @@ extension FilesPanelController: NSOutlineViewDataSource {
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        (item as? FileNode)?.isExpandable ?? false
+        searchResults == nil && (item as? FileNode)?.isExpandable ?? false
     }
 
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
@@ -620,7 +651,7 @@ extension FilesPanelController: NSOutlineViewDelegate {
         cell.title.lineBreakMode = .byTruncatingMiddle
         cell.icon.image = icons.icon(for: node.entry)
         cell.isDimmed = node.name.hasPrefix(".")
-        cell.trailing.stringValue = sizeText(for: node)
+        cell.trailing.stringValue = node.searchHint ?? sizeText(for: node)
         renderGit(node, in: cell)
         cell.apply(palette: palette)
         return cell
@@ -663,5 +694,116 @@ extension FilesPanelController: NSMenuDelegate {
         hidden.target = self
         hidden.state = showsHidden ? .on : .off
         menu.addItem(hidden)
+    }
+}
+
+extension FilesPanelController: NSSearchFieldDelegate {
+    private var searchQuery: String {
+        searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearching: Bool { isViewLoaded && !searchQuery.isEmpty }
+
+    var outlineForTesting: NSOutlineView? { isViewLoaded ? outline : nil }
+
+    func searchForTesting(_ query: String) {
+        searchField.stringValue = query
+        searchChanged()
+    }
+
+    func focusSearch() {
+        _ = view
+        view.window?.makeFirstResponder(searchField)
+        searchField.currentEditor()?.selectAll(nil)
+    }
+
+    @objc private func searchChanged() {
+        searchGeneration += 1
+        let query = searchQuery
+        guard !query.isEmpty else {
+            searchResults = nil
+            outline.reloadData()
+            renderPlaceholder()
+            return
+        }
+        if let searchModel {
+            runSearch(query, in: searchModel)
+        } else {
+            buildSearchIndex()
+        }
+        renderPlaceholder()
+    }
+
+    private func invalidateSearchIndex() {
+        indexGeneration += 1
+        searchModel = nil
+        isIndexing = false
+    }
+
+    private func buildSearchIndex() {
+        guard !isIndexing, let rootPath else { return }
+        isIndexing = true
+        let url = URL(fileURLWithPath: rootPath, isDirectory: true)
+        let showsHidden = showsHidden
+        let token = indexGeneration
+        indexQueue.async { [weak self] in
+            let model = FileSearchModel(FileSearchIndex.scan(url, showsHidden: showsHidden))
+            DispatchQueue.main.async {
+                guard let self, token == self.indexGeneration else { return }
+                self.isIndexing = false
+                self.searchModel = model
+                if self.isSearching { self.runSearch(self.searchQuery, in: model) }
+            }
+        }
+    }
+
+    private func runSearch(_ query: String, in model: FileSearchModel) {
+        guard let rootPath else { return }
+        let token = searchGeneration
+        let base = URL(fileURLWithPath: rootPath, isDirectory: true)
+        searchQueue.async { [weak self] in
+            let files = model.results(for: query)
+            DispatchQueue.main.async {
+                guard let self, token == self.searchGeneration else { return }
+                self.show(searchResults: files, under: base)
+            }
+        }
+    }
+
+    private func show(searchResults files: [IndexedFile], under base: URL) {
+        searchResults = files.map { file in
+            let url = base.appendingPathComponent(file.relativePath, isDirectory: file.isDirectory)
+            let isPackage = file.isDirectory && NSWorkspace.shared.isFilePackage(atPath: url.path)
+            let node = FileNode(
+                FileEntry(name: file.name, url: url, isDirectory: file.isDirectory, isPackage: isPackage),
+                resolvedPath: url.path)
+            node.searchHint = FileSearchModel.folderHint(for: file)
+            return node
+        }
+        outline.reloadData()
+        if !files.isEmpty { outline.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+        renderPlaceholder()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard control === searchField, let searchResults, !searchResults.isEmpty else { return false }
+        let selected = max(outline.selectedRow, 0)
+        switch commandSelector {
+        case #selector(NSResponder.insertNewline(_:)):
+            guard let node = outline.item(atRow: selected) as? FileNode else { return false }
+            open(node)
+            return true
+        case #selector(NSResponder.moveDown(_:)):
+            outline.selectRowIndexes(
+                IndexSet(integer: min(selected + 1, searchResults.count - 1)), byExtendingSelection: false)
+            outline.scrollRowToVisible(outline.selectedRow)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            outline.selectRowIndexes(IndexSet(integer: max(selected - 1, 0)), byExtendingSelection: false)
+            outline.scrollRowToVisible(outline.selectedRow)
+            return true
+        default:
+            return false
+        }
     }
 }

@@ -44,14 +44,15 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
 
     private var editorTakesInput: Bool { editorShown && !hidePending }
 
+    var isEditingMultilineCommand: Bool { input.isEditing && input.text.contains("\n") }
+
     func focus() {
         if editorTakesInput { input.focus() } else { surface.focus() }
     }
 
     func type(_ text: String) {
         if editorTakesInput {
-            input.text += text
-            input.focus()
+            input.insertAtCaret(text)
         } else {
             surface.insert(text)
         }
@@ -66,7 +67,6 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
             NSSound.beep()
             return
         }
-        if editorTakesInput { input.text = "" }
         surface.execute(text)
     }
 
@@ -165,6 +165,10 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         surface.onInputEditorRequest = { [weak self] in
             guard let self, self.editorTakesInput else { return }
             self.input.focus()
+        }
+        surface.onInputEditorInsert = { [weak self] text in
+            guard let self, self.editorTakesInput else { return }
+            self.input.insertAtCaret(text)
         }
     }
 

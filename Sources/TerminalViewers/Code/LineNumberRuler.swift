@@ -15,6 +15,7 @@ final class LineNumberRuler: NSRulerView {
     private var currentNumberColor = NSColor.labelColor
     private var fillColor = NSColor.textBackgroundColor
     private var digits = 0
+    private var dragAnchorLine: Int?
 
     init(textView: CodeTextView, scrollView: NSScrollView) {
         self.textView = textView
@@ -93,16 +94,48 @@ final class LineNumberRuler: NSRulerView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard let textView, let line = line(at: event) else { return }
+        textView.window?.makeFirstResponder(textView)
+        let starts = lineStarts()
+        if event.modifierFlags.contains(.shift) {
+            let selection = textView.selectedRange()
+            let first = starts.line(containing: selection.location)
+            let last = starts.line(containing: max(selection.location, NSMaxRange(selection) - 1))
+            dragAnchorLine = line < first ? last : first
+        } else {
+            dragAnchorLine = line
+        }
+        selectLines(from: dragAnchorLine ?? line, to: line)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let textView, let anchor = dragAnchorLine, let line = line(at: event) else { return }
+        selectLines(from: anchor, to: line)
+        textView.autoscroll(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragAnchorLine = nil
+    }
+
+    func selectLines(from anchor: Int, to line: Int) {
+        guard let textView else { return }
+        let starts = lineStarts()
+        let first = max(0, min(anchor, line))
+        let last = min(max(anchor, line), starts.count - 1)
+        guard first < starts.count else { return }
+        let start = starts.starts[first]
+        let end = last + 1 < starts.count ? starts.starts[last + 1] : starts.length
+        textView.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
+    }
+
+    private func line(at event: NSEvent) -> Int? {
         guard let textView, let layoutManager = textView.layoutManager, let container = textView.textContainer
-        else { return }
+        else { return nil }
         let point = textView.convert(event.locationInWindow, from: nil)
         let containerPoint = NSPoint(x: 0, y: point.y - textView.textContainerOrigin.y)
         let glyph = layoutManager.glyphIndex(for: containerPoint, in: container)
         let character = layoutManager.characterIndexForGlyph(at: glyph)
-        let starts = lineStarts()
-        guard let range = starts.range(ofLine: starts.line(containing: character)) else { return }
-        textView.window?.makeFirstResponder(textView)
-        textView.setSelectedRange(
-            NSRange(location: range.location, length: min(range.length + 1, starts.length - range.location)))
+        return lineStarts().line(containing: character)
     }
 }

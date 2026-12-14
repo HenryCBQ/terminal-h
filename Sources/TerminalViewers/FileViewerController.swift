@@ -157,6 +157,12 @@ public final class FileViewerController: NSViewController, ViewerHost {
         content.reveal(anchor: anchor)
     }
 
+    @discardableResult
+    public func performFind(_ action: NSTextFinder.Action) -> Bool {
+        guard let content, !(content is LoadingViewer) else { return false }
+        return content.performFind(action)
+    }
+
     public func focus() {
         _ = view
         guard let window = view.window else {

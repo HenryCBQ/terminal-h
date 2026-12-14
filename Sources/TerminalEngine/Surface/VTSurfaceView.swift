@@ -41,6 +41,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var shellActivity = ShellActivity()
     var keyInterceptor: ((NSEvent) -> Bool)?
     var onInputEditorRequest: (() -> Void)?
+    var onInputEditorInsert: ((String) -> Void)?
     var inputEditorActive = false {
         didSet { if inputEditorActive != oldValue { needsDisplay = true } }
     }
@@ -366,7 +367,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
         super.viewDidChangeBackingProperties()
         guard let scale = window?.backingScaleFactor else { return }
         layer?.contentsScale = scale
-        font = VTFont(family: config.fontFamily, size: font.size, scale: scale)
+        if font.scale != scale || font.family != config.fontFamily {
+            font = VTFont(family: config.fontFamily, size: font.size, scale: scale)
+        }
         updateGrid()
         needsDisplay = true
     }

@@ -43,6 +43,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
     case nextPane
     case previousPane
     case openFile
+    case searchFiles
     case saveFile
     case find
     case findNext
@@ -79,6 +80,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .nextPane: return "Panel siguiente"
         case .previousPane: return "Panel anterior"
         case .openFile: return "Abrir archivo…"
+        case .searchFiles: return "Buscar archivos en la carpeta…"
         case .saveFile: return "Guardar"
         case .find: return "Buscar…"
         case .findNext: return "Buscar siguiente"
@@ -117,6 +119,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         case .nextPane: return KeyShortcut("]")
         case .previousPane: return KeyShortcut("[")
         case .openFile: return KeyShortcut("o")
+        case .searchFiles: return KeyShortcut("o", [.command, .shift])
         case .saveFile: return KeyShortcut("s")
         case .find: return KeyShortcut("f")
         case .findNext: return KeyShortcut("g")

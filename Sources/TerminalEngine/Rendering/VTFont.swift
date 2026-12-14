@@ -7,6 +7,8 @@ final class VTFont {
     static let maximumSize: CGFloat = 72
 
     let size: CGFloat
+    let family: String?
+    let scale: CGFloat
     let regular: CTFont
     let bold: CTFont
     let italic: CTFont
@@ -19,6 +21,8 @@ final class VTFont {
 
     init(family: String?, size: CGFloat, scale: CGFloat) {
         self.size = size
+        self.family = family
+        self.scale = scale
         let base: NSFont =
             family.flatMap { $0.isEmpty ? nil : NSFont(name: $0, size: size) }
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)

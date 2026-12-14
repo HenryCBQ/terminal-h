@@ -78,6 +78,21 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     private var activeTerminal: TerminalPane? { activePane as? TerminalPane }
 
+    private var targetTerminal: TerminalPane? {
+        activeTerminal ?? currentTab?.panes.lazy.compactMap { $0 as? TerminalPane }.first
+    }
+
+    public func canPerform(_ command: AppCommand) -> Bool {
+        switch command {
+        case .clearScreen, .copyBlockOutput, .copyBlockCommand, .showHistory:
+            return activeTerminal != nil
+        case .previousBlock, .nextBlock:
+            return activeTerminal.map { !$0.isEditingMultilineCommand } ?? false
+        default:
+            return true
+        }
+    }
+
     public func focusActivePane() { activePane?.focus() }
 
     public func newTab() { addTab(workingDirectory: activeWorkingDirectory) }
@@ -137,24 +152,41 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         if !opening { focusActivePane() }
     }
 
+    public func searchFiles() {
+        showSidebar(.files)
+        sidebar.focusFileSearch()
+    }
+
     public func showSidebar(_ section: SidebarSection) {
         if split?.splitViewItems.first?.isCollapsed ?? true { toggleSidebar() }
         sidebar.show(section)
     }
 
-    public func showFind() {
-        guard activePane is FileViewerPane else { return activeTerminal?.showFind() ?? () }
-        let request = NSMenuItem()
-        request.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
-        NSApp.sendAction(#selector(NSTextView.performFindPanelAction(_:)), to: nil, from: request)
+    public func showFind() { find(.showFindInterface) { $0.showFind() } }
+    public func findNext() { find(.nextMatch) { $0.findNext() } }
+    public func findPrevious() { find(.previousMatch) { $0.findPrevious() } }
+
+    private func find(_ action: NSTextFinder.Action, inTerminal: (TerminalPane) -> Void) {
+        if let viewer = activePane as? FileViewerPane {
+            if !viewer.performFind(action) { NSSound.beep() }
+        } else if let activeTerminal {
+            inTerminal(activeTerminal)
+        }
     }
-    public func findNext() { activeTerminal?.findNext() }
-    public func findPrevious() { activeTerminal?.findPrevious() }
     public func showHistory() { activeTerminal?.showHistory() }
 
     public func perform(_ action: TerminalAction) { activeTerminal?.perform(action) }
-    public func type(_ text: String) { activeTerminal?.type(text) }
-    public func run(_ text: String) { activeTerminal?.run(text) }
+    public func type(_ text: String) {
+        guard let terminal = targetTerminal else { return NSSound.beep() }
+        terminal.focus()
+        terminal.type(text)
+    }
+
+    public func run(_ text: String) {
+        guard let terminal = targetTerminal else { return NSSound.beep() }
+        terminal.focus()
+        terminal.run(text)
+    }
 
     public func saveActiveDocument() { (activePane as? FileViewerPane)?.save() }
 

@@ -40,6 +40,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
 
     private var markdownMode = MarkdownMode.preview
     private var markdownScroll: NSScrollView?
+    private var markdownFrameObserver: NSObjectProtocol?
     private var markdownView: MarkdownTextView?
     private var markdownNeedsRender = true {
         didSet {
@@ -88,6 +89,10 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
             formatButton.isEnabled = false
             validateJSON(after: 0)
         }
+    }
+
+    deinit {
+        markdownFrameObserver.map(NotificationCenter.default.removeObserver)
     }
 
     var accessoryViews: [NSView] {
@@ -363,7 +368,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
         textView.delegate = self
         scroll.documentView = textView
         scroll.contentView.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(
+        markdownFrameObserver = NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main
         ) { [weak textView, weak scroll] _ in
             MainActor.assumeIsolated {

@@ -35,4 +35,18 @@ struct FolderSizingTests {
     @Test func formatsZeroAsKilobytes() {
         #expect(FolderSizing.format(0) == "0 KB")
     }
+
+    @Test func reportsTheSizeOfEachImmediateSubfolder() throws {
+        let root = try makeFolder(files: 4, bytes: 10_000)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let size = try #require(FolderSizing.measure(root))
+        let nested = try #require(size.subfolders[root.appendingPathComponent("a").path])
+        #expect(nested >= 20_000)
+        #expect(nested < size.bytes)
+        #expect(size.subfolders.count == 1)
+    }
+
+    @Test func anUnreadableFolderHasNoSize() {
+        #expect(FolderSizing.measure(URL(fileURLWithPath: "/no/existe/\(UUID().uuidString)")) == nil)
+    }
 }

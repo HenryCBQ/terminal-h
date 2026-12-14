@@ -11,6 +11,9 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         static let visibleHighlightDelay: TimeInterval = 0.05
     }
 
+    static let wrapsLinesKey = "ViewerWrapsLines"
+    static let wrapsLinesDidChange = Notification.Name("terminal-h.viewer.wrapsLinesDidChange")
+
     let scrollView = NSScrollView()
     let textView: CodeTextView
     private let ruler: LineNumberRuler
@@ -24,8 +27,12 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     private var visibleHighlight: DispatchWorkItem?
     var onTextChange: (() -> Void)?
     var onSelectionChange: (() -> Void)?
+    private let defaults: UserDefaults
+    private(set) var wrapsLines: Bool
 
-    init(language: SyntaxLanguage, theme: ViewerTheme, isEditable: Bool) {
+    init(language: SyntaxLanguage, theme: ViewerTheme, isEditable: Bool, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        wrapsLines = defaults.object(forKey: Self.wrapsLinesKey) as? Bool ?? true
         self.theme = theme
         let storage = NSTextStorage()
         let layoutManager = NSLayoutManager()
@@ -33,7 +40,6 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         storage.addLayoutManager(layoutManager)
         let container = NSTextContainer(
             size: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = false
         container.lineFragmentPadding = 0
         layoutManager.addTextContainer(container)
         textView = CodeTextView(frame: .zero, textContainer: container)
@@ -42,6 +48,10 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         super.init()
         configureTextView(isEditable: isEditable)
         configureScrollView()
+        applyWrapping()
+        textView.onToggleWrap = { [weak self] in self?.toggleWrapping() }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(wrappingPreferenceDidChange(_:)), name: Self.wrapsLinesDidChange, object: nil)
         storage.delegate = self
         ruler.lineStarts = { [weak self] in self?.lineStarts ?? LineStarts() }
         apply(theme: theme)
@@ -152,6 +162,46 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         highlightVisibleSoon()
     }
 
+    func toggleWrapping() {
+        wrapsLines.toggle()
+        defaults.set(wrapsLines, forKey: Self.wrapsLinesKey)
+        applyWrapping()
+        NotificationCenter.default.post(name: Self.wrapsLinesDidChange, object: self)
+    }
+
+    @objc private func wrappingPreferenceDidChange(_ notification: Notification) {
+        guard notification.object as AnyObject? !== self else { return }
+        let stored = defaults.object(forKey: Self.wrapsLinesKey) as? Bool ?? true
+        guard stored != wrapsLines else { return }
+        wrapsLines = stored
+        applyWrapping()
+    }
+
+    private func applyWrapping() {
+        guard let container = textView.textContainer else { return }
+        let unlimited = CGFloat.greatestFiniteMagnitude
+        if wrapsLines {
+            scrollView.hasHorizontalScroller = false
+            textView.isHorizontallyResizable = false
+            textView.autoresizingMask = [.width]
+            container.widthTracksTextView = true
+            let width = scrollView.contentSize.width
+            textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
+            container.containerSize = NSSize(
+                width: max(width - 2 * textView.textContainerInset.width, 0), height: unlimited)
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: scrollView.contentView.bounds.origin.y))
+        } else {
+            container.widthTracksTextView = false
+            container.containerSize = NSSize(width: unlimited, height: unlimited)
+            textView.isHorizontallyResizable = true
+            textView.autoresizingMask = [.width, .height]
+            scrollView.hasHorizontalScroller = true
+        }
+        textView.needsDisplay = true
+        ruler.needsDisplay = true
+        highlightVisibleSoon()
+    }
+
     func undoManager(for view: NSTextView) -> UndoManager? {
         undo
     }
@@ -189,8 +239,6 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = true
-        textView.autoresizingMask = [.width, .height]
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
@@ -212,7 +260,6 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
 
     private func configureScrollView() {
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true

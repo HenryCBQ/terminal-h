@@ -63,6 +63,16 @@ final class DataRowView: NSTableRowView {
 
 final class DataTableView: NSTableView {
     var ownUndoManager: UndoManager?
+    var onCopy: (() -> Bool)?
+
+    @objc func copy(_ sender: Any?) {
+        if onCopy?() != true { NSSound.beep() }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) { return !selectedRowIndexes.isEmpty }
+        return super.validateUserInterfaceItem(item)
+    }
 
     override var undoManager: UndoManager? {
         ownUndoManager ?? super.undoManager

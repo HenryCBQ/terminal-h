@@ -40,6 +40,7 @@ final class FileViewerPane: NSView, WorkspacePane {
     var unsavedDocumentName: String? { controller.hasUnsavedChanges ? controller.displayName : nil }
 
     func focus() { controller.focus() }
+    func performFind(_ action: NSTextFinder.Action) -> Bool { controller.performFind(action) }
     func terminate() {}
     func save() { controller.save() }
     func reveal(line: Int?) { controller.reveal(line: line) }

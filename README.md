@@ -52,7 +52,8 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |
 | ⌘] / ⌘[ | Panel siguiente / anterior |
 | ⌘W | Cerrar panel (pregunta si hay un programa en marcha o cambios sin guardar) |
-| ⌘F · ⌘G / ⇧⌘G | Buscar en la salida · siguiente / anterior |
+| ⌘F · ⌘G / ⇧⌘G | Buscar en la salida o en el archivo abierto · siguiente / anterior |
+| ⇧⌘O | Buscar archivos por nombre en la carpeta (barra lateral) |
 | ⌃R o ⇧⌘H | Historial de comandos con búsqueda |
 | ⇥ | Completar comando o ruta en el editor de comandos |
 | ⌘O · ⌘S | Abrir archivo · guardar el archivo abierto |
@@ -68,7 +69,9 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌥⌘C / ⇧⌘C | Copiar la salida / el comando del bloque |
 | Clic en el margen izquierdo | Selecciona el bloque |
 | ⌘clic en un enlace | Abre las páginas web y los correos |
-| ⌘clic en una ruta | Abre el archivo en una pestaña; `archivo:42` salta a la línea 42 |
+| ⌘clic en una ruta o un nombre de `ls` | Abre el archivo en una pestaña; `archivo:42` salta a la línea 42. ⌃clic muestra «Abrir» y «Copiar ruta» |
+| ⌥clic · ⌘D · ⇧⌘L · ⌥⌘↑/↓ | Editor de archivos: varios cursores, como en VS Code (ver [uso](docs/uso.md#editar-archivos)) |
+| ⌥Z | Editor de archivos: ajustar líneas largas o no |
 | Arrastrar la barra de desplazamiento | Recorre el historial; un clic en el carril salta a ese punto |
 | ⇧ + ratón | Selecciona texto aunque el programa use el ratón (vim, htop) |
 

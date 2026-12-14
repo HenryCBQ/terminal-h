@@ -147,8 +147,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Folder sizes in the explorer
 
-- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` on a utility-QoS serial queue, one folder at a time, only for rows that are displayed. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per folder (with its ancestors) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
-- **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant (a dozen project folders, several GB, took about 12 s at near-zero foreground cost).
+- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` with `fts` (`FileTreeWalk`, `st_blocks`) on a utility-QoS concurrent queue, three folders at a time, only for rows that are displayed. Measuring a folder also records the size of each of its immediate subfolders, so expanding it shows their sizes without another walk. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per folder (with its ancestors) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
+- **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant. One folder at a time with `FileManager` felt slow (a dozen project folders, several GB, took about 12 s, and every expanded subfolder was walked again); `fts` is about twice as fast on a warm cache, and concurrency plus the subfolder sizes remove most of the waiting.
 
 ## Per-process network usage comes from nettop
 
@@ -226,3 +226,24 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Decision:** `make release` (`scripts/release.sh`) runs on the Mac that holds the "terminal-h firma local" identity. It refuses without `gh`, without that identity, on a dirty or unpushed `main`, or when the tag exists; then it runs `make verify` and `make dmg`, checks the app's `Authority`, tags `v<VERSION>`, pushes the tag, publishes `terminal-h-<version>.dmg` with `gh release create` and deletes `build/`. `get.sh` (`curl … | sh`) resolves the latest tag through the `releases/latest` redirect, downloads the DMG with `curl`, mounts it read-only, checks `codesign --verify --deep --strict`, installs like `install.sh` and writes `th`.
 - **Why:** the user wants to install on any Mac without Xcode and still pays nothing. Files fetched by `curl` carry no quarantine attribute, so Gatekeeper never prompts; a browser-downloaded DMG needs "Open Anyway" once, because only notarization (paid) avoids that. Signing every release with one certificate lets macOS keep permissions across versions. A GitHub Actions build was tried and dropped: it rebuilt the engine on every run (over ten minutes with the queue), and the runner's older Xcode (26.6) diverged from the local toolchain. Keeping the private key only in the local keychain also means no signing secret lives on GitHub.
 - **Consequence:** releases come from one Mac. Losing that identity means a new one, and every installed copy asks for permissions once more; a `.p12` backup from Keychain Access avoids it. Do not add a CI release workflow back without revisiting this.
+
+## The code editor wraps lines and has its own multi-cursor model
+
+- **Decision:** `CodeEditor` wraps long lines by default (`ViewerWrapsLines` in `UserDefaults`, toggled with ⌥Z and pushed to every open editor). Multiple cursors live in `CodeTextView.cursors` and their edits are computed by `MultiCursor` in `TerminalCore` (pure, tested): the view applies them with one `shouldChangeText(inRanges:replacementStrings:)`, so one keystroke is one undo step and incremental highlighting sees one edited range. The native selection holds only the primary cursor; the others are drawn by the view. Marked text (dead keys) is not shown while several cursors are active; the composed character is inserted at every cursor.
+- **Why:** the user found sideways scrolling uncomfortable and asked for VS Code style multi-cursor. `NSTextView` drops zero-length ranges when it has several selections, so it cannot hold several carets by itself.
+- **Consequence:** ⌘D and ⇧⌘K, ⌘L and ⇧⌘L belong to the editor while it has focus and is editable; elsewhere ⌘D still splits the pane.
+
+## Bare names in the output are links when they exist
+
+- **Decision:** `VTPathDetector` returns any word-like token as a candidate, and `resolve` keeps it only if it exists under the terminal's directory, so `Makefile` or a folder name printed by `ls` opens with ⌘click; ⌃click and right-click offer «Abrir» and «Copiar ruta». `ShellLaunchBuilder` sets `CLICOLOR=1` and a dark-friendly `LSCOLORS` unless the user's environment already defines them.
+- **Why:** the user found `ls` output hard to read (no way to tell folders from files) and wanted to open what it lists.
+
+## The explorer searches by name with an index built on demand
+
+- **Decision:** typing in the explorer's search field (⇧⌘O) builds `FileSearchIndex` once for the current root (`fts` without `stat`, at most 100 000 entries, skipping `.git`, `node_modules`, `.build` and similar, and hidden entries unless they are shown) and ranks it with `FileSearchModel` (fuzzy, accent-folded, name matches weighted double, 200 results). The index is dropped when the root, the hidden-files choice or anything under the root changes, and rebuilt on the next keystroke.
+- **Why:** the user could not search the file tree; walking on demand costs nothing while the field is empty.
+
+## Tabs shrink, then scroll
+
+- **Decision:** `TabBarView` lays tabs out with `TabStripLayout` (`TerminalCore`, tested): tabs share the bar between 64 and 220 points; past that they stay at 64 inside a clipped strip that scrolls with the wheel or trackpad, the selected tab is always scrolled into view, and a ⌄ button lists every tab in a menu.
+- **Why:** with about ten tabs the old minimum of 96 points pushed tabs under the sidebar button and out of the window, where they could not be clicked.

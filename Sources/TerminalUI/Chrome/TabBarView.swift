@@ -18,11 +18,12 @@ final class TabBarView: NSView {
 
     private enum Layout {
         static var tabHeight: CGFloat { AppTheme.size(26) }
-        static var minimumTabWidth: CGFloat { AppTheme.size(96) }
+        static var minimumTabWidth: CGFloat { AppTheme.size(64) }
         static var maximumTabWidth: CGFloat { AppTheme.size(220) }
         static let spacing: CGFloat = 4
         static var buttonSize: CGFloat { AppTheme.size(24) }
         static let trailingInset: CGFloat = 10
+        static let animation: TimeInterval = 0.12
     }
 
     var onSelect: ((Int) -> Void)?
@@ -38,7 +39,10 @@ final class TabBarView: NSView {
     private var items: [TabItem] = []
     private var selected = 0
     private var buttons: [TabButton] = []
+    private let strip = TabStripView()
+    private var offset: CGFloat = 0
     private let addButton = SymbolButton(symbol: "plus", help: "Nueva pestaña (⌘T)")
+    private let overflowButton = SymbolButton(symbol: "chevron.down", help: "Todas las pestañas")
     private let sidebarButton = SymbolButton(symbol: "sidebar.left", help: "Barra lateral (⌘B)")
     private var dragging: (button: TabButton, offset: CGFloat)?
 
@@ -47,7 +51,11 @@ final class TabBarView: NSView {
         wantsLayer = true
         addButton.onClick = { [weak self] in self?.onNewTab?() }
         sidebarButton.onClick = { [weak self] in self?.onToggleSidebar?() }
+        overflowButton.onClick = { [weak self] in self?.showAllTabs() }
+        overflowButton.isHidden = true
+        addSubview(strip)
         addSubview(addButton)
+        addSubview(overflowButton)
         addSubview(sidebarButton)
         applyTheme()
     }
@@ -64,11 +72,20 @@ final class TabBarView: NSView {
         super.mouseDown(with: event)
     }
 
+    override func scrollWheel(with event: NSEvent) {
+        let strip = stripLayout()
+        guard strip.overflows else { return super.scrollWheel(with: event) }
+        let delta =
+            abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+        offset = CGFloat(strip.clamped(Double(offset - delta * scale)))
+        placeTabs(animated: false)
+    }
+
     func applyTheme() {
         layer?.backgroundColor = AppTheme.chrome.cgColor
         buttons.forEach { $0.needsDisplay = true }
-        addButton.needsDisplay = true
-        sidebarButton.needsDisplay = true
+        [addButton, overflowButton, sidebarButton].forEach { $0.needsDisplay = true }
         needsLayout = true
         needsDisplay = true
     }
@@ -82,6 +99,7 @@ final class TabBarView: NSView {
 
     func update(items newItems: [TabItem], selected newSelected: Int) {
         guard newItems != items || newSelected != selected else { return }
+        let selectionChanged = newSelected != selected || newItems.count != items.count
         items = newItems
         selected = newSelected
         while buttons.count < items.count {
@@ -98,39 +116,85 @@ final class TabBarView: NSView {
                 guard let self, let button else { return }
                 self.drag(button, phase: phase, x: x)
             }
-            addSubview(button)
+            strip.addSubview(button)
             buttons.append(button)
         }
         while buttons.count > items.count { buttons.removeLast().removeFromSuperview() }
         for (index, item) in items.enumerated() {
             buttons[index].configure(item: item, selected: index == selected, number: index + 1)
         }
+        if selectionChanged { revealSelected = true }
         needsLayout = true
     }
 
-    private var tabWidth: CGFloat {
-        let available = bounds.width - leadingInset - Layout.trailingInset - 2 * (Layout.buttonSize + Layout.spacing)
-        let count = CGFloat(max(items.count, 1))
-        return min(
-            max((available - Layout.spacing * (count - 1)) / count, Layout.minimumTabWidth), Layout.maximumTabWidth)
+    private var revealSelected = true
+
+    private func stripLayout(reservingOverflow: Bool? = nil) -> TabStripLayout {
+        let fixed = 2 * (Layout.buttonSize + Layout.spacing)
+        let base = bounds.width - leadingInset - Layout.trailingInset - fixed
+        let plain = TabStripLayout(
+            count: items.count, visibleWidth: Double(base), minimum: Double(Layout.minimumTabWidth),
+            maximum: Double(Layout.maximumTabWidth), spacing: Double(Layout.spacing))
+        guard reservingOverflow ?? plain.overflows else { return plain }
+        return TabStripLayout(
+            count: items.count, visibleWidth: Double(base - Layout.buttonSize - Layout.spacing),
+            minimum: Double(Layout.minimumTabWidth), maximum: Double(Layout.maximumTabWidth),
+            spacing: Double(Layout.spacing))
     }
 
     override func layout() {
         super.layout()
-        let y = (bounds.height - Layout.tabHeight) / 2
-        let width = tabWidth
-        var x = leadingInset
-        for button in buttons {
-            if dragging?.button !== button {
-                button.frame = NSRect(x: x, y: y, width: width, height: Layout.tabHeight)
-            }
-            x += width + Layout.spacing
+        let layout = stripLayout()
+        let visible = CGFloat(layout.visibleWidth)
+        strip.frame = NSRect(x: leadingInset, y: 0, width: max(visible, 0), height: bounds.height)
+        if revealSelected {
+            offset = CGFloat(layout.offset(revealing: selected, from: Double(offset)))
+            revealSelected = false
+        } else {
+            offset = CGFloat(layout.clamped(Double(offset)))
         }
+        placeTabs(animated: false)
         let buttonY = (bounds.height - Layout.buttonSize) / 2
+        let tabsEnd = leadingInset + min(CGFloat(layout.contentWidth), visible)
+        var x = tabsEnd + (items.isEmpty ? 0 : Layout.spacing)
+        overflowButton.isHidden = !layout.overflows
+        if layout.overflows {
+            overflowButton.frame = NSRect(x: x, y: buttonY, width: Layout.buttonSize, height: Layout.buttonSize)
+            x += Layout.buttonSize + Layout.spacing
+        }
         addButton.frame = NSRect(x: x, y: buttonY, width: Layout.buttonSize, height: Layout.buttonSize)
         sidebarButton.frame = NSRect(
             x: bounds.width - Layout.trailingInset - Layout.buttonSize, y: buttonY, width: Layout.buttonSize,
             height: Layout.buttonSize)
+    }
+
+    private func placeTabs(animated: Bool) {
+        let layout = stripLayout()
+        let y = (bounds.height - Layout.tabHeight) / 2
+        let width = CGFloat(layout.tabWidth)
+        for (index, button) in buttons.enumerated() where dragging?.button !== button {
+            let frame = NSRect(
+                x: CGFloat(index) * CGFloat(layout.stride) - offset, y: y, width: width, height: Layout.tabHeight)
+            if animated { button.animator().frame = frame } else { button.frame = frame }
+        }
+    }
+
+    private func showAllTabs() {
+        let menu = NSMenu()
+        for (index, item) in items.enumerated() {
+            let entry = NSMenuItem(title: item.label.title, action: #selector(chooseTab(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = index
+            entry.state = index == selected ? .on : .off
+            entry.image = NSImage(systemSymbolName: item.label.symbol, accessibilityDescription: nil)
+            entry.toolTip = item.label.detail.isEmpty ? nil : item.label.detail
+            menu.addItem(entry)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: overflowButton.bounds.height + 2), in: overflowButton)
+    }
+
+    @objc private func chooseTab(_ sender: NSMenuItem) {
+        onSelect?(sender.tag)
     }
 
     private func drag(_ button: TabButton, phase: TabButton.DragPhase, x: CGFloat) {
@@ -140,44 +204,41 @@ final class TabBarView: NSView {
             button.layer?.zPosition = 1
         case .moved:
             guard let dragging else { return }
-            let width = tabWidth
-            let minX = leadingInset
-            let maxX = leadingInset + (width + Layout.spacing) * CGFloat(buttons.count - 1)
-            button.frame.origin.x = min(max(x - dragging.offset, minX), maxX)
+            let layout = stripLayout()
+            let maxX = CGFloat(layout.stride) * CGFloat(buttons.count - 1) - offset
+            button.frame.origin.x = min(max(x - dragging.offset, -offset), maxX)
             guard let from = buttons.firstIndex(of: button) else { return }
-            let target = Int(((button.frame.midX - leadingInset) / (width + Layout.spacing)).rounded(.down))
-            let to = min(max(target, 0), buttons.count - 1)
+            let to = layout.index(atContentX: Double(button.frame.midX + offset))
             guard to != from else { return }
             buttons.remove(at: from)
             buttons.insert(button, at: to)
             let moved = items.remove(at: from)
             items.insert(moved, at: to)
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                layoutAnimated()
+                context.duration = Layout.animation
+                placeTabs(animated: true)
             }
             onMove?(from, to)
         case .ended:
             dragging = nil
             button.layer?.zPosition = 0
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                layoutAnimated()
+                context.duration = Layout.animation
+                placeTabs(animated: true)
             }
         }
+    }
+}
+
+final class TabStripView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        clipsToBounds = true
     }
 
-    private func layoutAnimated() {
-        let y = (bounds.height - Layout.tabHeight) / 2
-        let width = tabWidth
-        var x = leadingInset
-        for button in buttons {
-            if dragging?.button !== button {
-                button.animator().frame = NSRect(x: x, y: y, width: width, height: Layout.tabHeight)
-            }
-            x += width + Layout.spacing
-        }
-    }
+    required init?(coder: NSCoder) { nil }
+
+    override var mouseDownCanMoveWindow: Bool { true }
 }
 
 final class TabButton: NSView {

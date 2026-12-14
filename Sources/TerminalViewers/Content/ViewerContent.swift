@@ -25,6 +25,7 @@ protocol ViewerContent: AnyObject {
     func reveal(line: Int?)
     func reveal(anchor: String)
     func apply(theme: ViewerTheme)
+    func performFind(_ action: NSTextFinder.Action) -> Bool
 }
 
 extension ViewerContent {
@@ -36,6 +37,16 @@ extension ViewerContent {
     func useUTF8Encoding() {}
     func reveal(line: Int?) {}
     func reveal(anchor: String) {}
+
+    func performFind(_ action: NSTextFinder.Action) -> Bool {
+        guard let textView = focusView as? NSTextView else { return false }
+        if action == .showReplaceInterface && !textView.isEditable { return false }
+        textView.window?.makeFirstResponder(textView)
+        let item = NSMenuItem()
+        item.tag = action.rawValue
+        textView.performTextFinderAction(item)
+        return true
+    }
 }
 
 struct ViewerError: LocalizedError {

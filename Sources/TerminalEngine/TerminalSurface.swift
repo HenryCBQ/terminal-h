@@ -54,6 +54,7 @@ public protocol TerminalSurface: AnyObject {
     var keyInterceptor: ((NSEvent) -> Bool)? { get set }
     var inputEditorActive: Bool { get set }
     var onInputEditorRequest: (() -> Void)? { get set }
+    var onInputEditorInsert: ((String) -> Void)? { get set }
     func focus()
     func execute(_ command: String)
     func insert(_ text: String)

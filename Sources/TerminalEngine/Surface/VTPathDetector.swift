@@ -50,7 +50,6 @@ enum VTPathDetector {
                 raw = String(raw[..<(raw.firstIndex(of: ":") ?? raw.endIndex)])
             }
             while let character = raw.last, trailingPunctuation.contains(character), raw.count > 1 { raw.removeLast() }
-            guard raw.contains("/") || raw.contains(".") else { return nil }
             return VTPathCandidate(path: raw, line: line)
         }
         return nil

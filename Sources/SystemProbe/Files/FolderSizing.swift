@@ -3,19 +3,18 @@ import Foundation
 public struct FolderSize: Equatable, Sendable {
     public let bytes: Int64
     public let isPartial: Bool
+    public let subfolders: [String: Int64]
 
-    public init(bytes: Int64, isPartial: Bool) {
+    public init(bytes: Int64, isPartial: Bool, subfolders: [String: Int64] = [:]) {
         self.bytes = bytes
         self.isPartial = isPartial
+        self.subfolders = subfolders
     }
 }
 
 public enum FolderSizing {
     public static let itemLimit = 150_000
     private static let cancellationStride = 2048
-    private static let keys: Set<URLResourceKey> = [
-        .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey,
-    ]
     private static let formatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
@@ -28,21 +27,28 @@ public enum FolderSizing {
     public static func measure(_ url: URL, itemLimit: Int = itemLimit, isCancelled: () -> Bool = { false })
         -> FolderSize?
     {
-        guard
-            let enumerator = FileManager.default.enumerator(
-                at: url, includingPropertiesForKeys: Array(keys), options: [], errorHandler: { _, _ in true })
-        else { return nil }
+        guard FileManager.default.isReadableFile(atPath: url.path) else { return nil }
         var total: Int64 = 0
         var count = 0
-        for case let item as URL in enumerator {
+        var isPartial = false
+        var subfolders: [String: Int64] = [:]
+        var currentSubfolder: String?
+        FileTreeWalk.walk(url.path, readsSizes: true) { entry in
             count += 1
             if count > itemLimit || (count % cancellationStride == 0 && isCancelled()) {
-                return FolderSize(bytes: total, isPartial: true)
+                isPartial = true
+                return .stop
             }
-            guard let values = try? item.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
-            total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            if entry.level == 1 {
+                currentSubfolder = entry.kind == .directory ? entry.path : nil
+                if let currentSubfolder { subfolders[currentSubfolder] = 0 }
+            } else if let currentSubfolder {
+                subfolders[currentSubfolder, default: 0] += entry.allocatedBytes
+            }
+            total += entry.allocatedBytes
+            return .proceed
         }
-        return FolderSize(bytes: total, isPartial: false)
+        return FolderSize(bytes: total, isPartial: isPartial, subfolders: isPartial ? [:] : subfolders)
     }
 
     public static func format(_ bytes: Int64, isPartial: Bool = false) -> String {

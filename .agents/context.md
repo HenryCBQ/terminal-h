@@ -42,12 +42,12 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 ## Module map
 
 ```
-TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text,
+TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text, multi-cursor edits,
                 syntax highlighting, formats (JSON, Markdown links, text codec, line starts, file stamps), CSV and table model,
                 shell history, completion and quoting, prompt text, the app bundle of a process.
 TerminalPty     C. forkpty + window size. Swift cannot fork safely.
 SystemProbe     Darwin + IOKit. Processes, ports (TCP/UDP), traffic (nettop), CPU, GPU, memory, disks, network, battery, Mac info,
-                apps, Homebrew, file listing and folder sizes, git status, bounded commands.
+                apps, Homebrew, file listing, folder sizes and the file search index (fts), git status, bounded commands.
 DataFormats     Foundation + Compression. ZIP and XLSX: read with budgets, patch-on-save.
 TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty + SystemProbe. TerminalSession (no AppKit), shell launch, parser state, our renderer, input, links, paste safety, command blocks.
 TerminalPanels  AppKit. Sidebar views, fed plain values; never sees the engine.

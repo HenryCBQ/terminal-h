@@ -18,7 +18,12 @@ struct VTPathDetectorTests {
     }
 
     @Test func ignoresPlainWords() {
-        #expect(candidate("hola mundo", at: 2) == nil)
+        #expect(candidate("hola mundo", at: 2) == VTPathCandidate(path: "hola", line: nil))
+        let bare = VTPathCandidate(path: "Makefile", line: nil)
+        #expect(VTPathDetector.resolve(bare, workingDirectory: "/tmp/y", fileExists: { _ in false }) == nil)
+        #expect(
+            VTPathDetector.resolve(bare, workingDirectory: "/tmp/y", fileExists: { $0 == "/tmp/y/Makefile" })
+                == URL(fileURLWithPath: "/tmp/y/Makefile"))
     }
 
     @Test func trimsTrailingPunctuation() {

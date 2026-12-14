@@ -14,6 +14,7 @@ enum ShellLaunchBuilder {
     static let terminfoName = "xterm-ghostty"
     static let portableTerm = "xterm-256color"
     static let systemBash = "/bin/bash"
+    static let listColors = "ExGxcxdxCxegedabagacad"
 
     static func make(
         config: AppConfig,
@@ -31,6 +32,8 @@ enum ShellLaunchBuilder {
         environment["TERM_PROGRAM"] = "terminal-h"
         environment["COLORTERM"] = "truecolor"
         if environment["LANG"]?.isEmpty ?? true { environment["LANG"] = fallbackLanguage }
+        if environment["CLICOLOR"] == nil { environment["CLICOLOR"] = "1" }
+        if environment["LSCOLORS"] == nil { environment["LSCOLORS"] = listColors }
 
         let terminfo = resourcesDirectory?.appendingPathComponent("terminfo").path
         if let terminfo, fileExists(terminfo) {

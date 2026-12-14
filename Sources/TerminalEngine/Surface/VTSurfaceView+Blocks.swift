@@ -26,6 +26,13 @@ extension VTSurfaceView {
         static let copyCommand = "Copiar comando"
         static let copyOutput = "Copiar salida"
         static let copyAll = "Copiar comando y salida"
+        static let copyPath = "Copiar ruta"
+
+        static func open(_ url: URL) -> String {
+            let name = url.isFileURL ? url.lastPathComponent : url.absoluteString
+            let shown = name.count > 40 ? String(name.prefix(39)) + "…" : name
+            return "Abrir «\(shown)»"
+        }
     }
 
     func updateBlocks(force: Bool) {
@@ -338,8 +345,19 @@ extension VTSurfaceView {
         }
     }
 
-    func blockMenu(atViewportRow row: Int) -> NSMenu {
+    func blockMenu(atViewportRow row: Int, link: URL? = nil) -> NSMenu {
         let menu = NSMenu()
+        if let link {
+            menu.addItem(BlockMenuItem(title: BlockCopy.open(link)) { [weak self] in self?.follow(link) })
+            if link.isFileURL {
+                menu.addItem(
+                    BlockMenuItem(title: BlockCopy.copyPath) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(VTFileLink(url: link).file.path, forType: .string)
+                    })
+            }
+            menu.addItem(.separator())
+        }
         if terminal.selectedText() != nil {
             menu.addItem(BlockMenuItem(title: BlockCopy.copy) { [weak self] in self?.copy(nil) })
         }

@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .nextPane: active?.cyclePane(forward: true)
         case .previousPane: active?.cyclePane(forward: false)
         case .openFile: chooseFiles(for: active)
+        case .searchFiles: active?.searchFiles()
         case .saveFile: active?.saveActiveDocument()
         case .find: active?.showFind()
         case .findNext: active?.findNext()
@@ -249,5 +250,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func logDiagnostics(_ messages: [String]) {
         messages.forEach { NSLog("terminal-h: %@", $0) }
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(performMenuCommand(_:)), let raw = menuItem.representedObject as? String,
+            let command = AppCommand(rawValue: raw)
+        else { return true }
+        return activeController?.canPerform(command) ?? true
     }
 }

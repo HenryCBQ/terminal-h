@@ -40,6 +40,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     let list = SuggestionListView()
     private let history: CommandHistory
     private let textView = CommandTextView()
+    private let textScroll = NSScrollView()
     private let promptGlyph = NSTextField(labelWithString: "❯")
     private let contextLabel = NSTextField(labelWithString: "")
     private var contextRuns: [PromptRun] = []
@@ -71,7 +72,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         contextLabel.isHidden = true
         addSubview(contextLabel)
         addSubview(promptGlyph)
-        addSubview(textView)
+        addSubview(textScroll)
         textView.addSubview(ghost)
         textView.addSubview(placeholder)
         list.isHidden = true
@@ -85,10 +86,27 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     var text: String {
         get { textView.string }
         set {
-            textView.string = newValue
+            let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+            if textView.shouldChangeText(in: whole, replacementString: newValue) {
+                textView.replaceCharacters(in: whole, with: newValue)
+                textView.didChangeText()
+            } else {
+                textView.string = newValue
+                textView.undoManager?.removeAllActions(withTarget: textView)
+                textDidChange(Notification(name: NSText.didChangeNotification))
+            }
             textView.setSelectedRange(NSRange(location: (newValue as NSString).length, length: 0))
-            textDidChange(Notification(name: NSText.didChangeNotification))
         }
+    }
+
+    func insertAtCaret(_ value: String) {
+        focus()
+        let selection = textView.selectedRange()
+        guard textView.shouldChangeText(in: selection, replacementString: value) else { return }
+        textView.replaceCharacters(in: selection, with: value)
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: selection.location + (value as NSString).length, length: 0))
+        textView.scrollRangeToVisible(textView.selectedRange())
     }
 
     var isEditing: Bool { window?.firstResponder === textView }
@@ -211,9 +229,15 @@ final class CommandInputView: NSView, NSTextViewDelegate {
             y: bounds.height - Layout.verticalInset - contextOffset - lineHeight / 2 - glyphSize.height / 2 - 1,
             width: glyphSize.width, height: glyphSize.height)
         let x = promptGlyph.frame.maxX + 8
-        textView.frame = NSRect(
+        let textFrame = NSRect(
             x: x, y: Layout.verticalInset, width: max(bounds.width - x - Layout.horizontalInset, 10),
             height: max(bounds.height - 2 * Layout.verticalInset - 1 - contextOffset, lineHeight))
+        textScroll.frame = textFrame
+        textView.minSize = NSSize(width: 0, height: textFrame.height)
+        textView.setFrameSize(
+            NSSize(width: textScroll.contentSize.width, height: max(textView.frame.height, textFrame.height)))
+        textView.sizeToFit()
+        textView.scrollRangeToVisible(textView.selectedRange())
         updateGhost()
     }
 
@@ -232,7 +256,17 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
-        textView.isVerticallyResizable = false
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.autoresizingMask = [.width]
+        textScroll.documentView = textView
+        textScroll.drawsBackground = false
+        textScroll.borderType = .noBorder
+        textScroll.hasVerticalScroller = true
+        textScroll.hasHorizontalScroller = false
+        textScroll.autohidesScrollers = true
+        textScroll.scrollerStyle = .overlay
         textView.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
     }
 

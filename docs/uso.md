@@ -10,7 +10,7 @@ Las pestañas están en la barra superior, junto a los botones de la ventana. Ca
 - **el nombre** de la carpeta, o el del programa mientras corre;
 - **un punto** de color de acento mientras algo corre, y rojo si el último comando falló.
 
-Arrástralas para reordenarlas. Al pasar el ratón por encima aparece la ✕ para cerrarlas, y el clic central también las cierra. ⌘T abre una pestaña en la misma carpeta, ⌘1…8 salta a esa pestaña y ⌘9 a la última. ⌘N abre otra ventana.
+Con muchas pestañas se van estrechando; si aun así no caben, la barra se desplaza con la rueda o el trackpad, la pestaña activa siempre queda a la vista y aparece un botón ⌄ con la lista de todas para saltar a cualquiera. Arrástralas para reordenarlas. Al pasar el ratón por encima aparece la ✕ para cerrarlas, y el clic central también las cierra. ⌘T abre una pestaña en la misma carpeta, ⌘1…8 salta a esa pestaña y ⌘9 a la última. ⌘N abre otra ventana.
 
 Dentro de una pestaña, ⌘D y ⇧⌘D la dividen en paneles de terminal. Cada archivo que abres va en su propia pestaña, al lado de la actual; cerrarla (✕ o ⌘W) no toca la terminal.
 
@@ -41,6 +41,8 @@ Encima del editor se ve tu prompt de siempre, con sus colores: carpeta, rama de 
 | ⌃L | Limpia la pantalla |
 | esc | Cierra la lista, borra la sugerencia o, si no hay ninguna, borra lo escrito (⌘Z lo recupera) |
 
+Un comando de más de ocho líneas se desplaza dentro del editor, así que puedes seleccionar con el ratón o con ⇧ + flechas cualquier tramo y borrarlo. Con varias líneas escritas, ⌘↑ y ⌘↓ van al principio y al final del comando en vez de saltar entre bloques. ⌘V y arrastrar un archivo a la terminal escriben en el editor, en el cursor; un snippet de la paleta se ejecuta sin borrar lo que tenías a medias.
+
 El comando se colorea mientras escribes: en verde y negrita si el programa existe, las opciones, las cadenas y las variables cada una de su color.
 
 El historial junta el de tu shell (zsh, bash y fish) con lo que ejecutas en terminal-h. Se lee la primera vez que lo usas, en segundo plano.
@@ -53,15 +55,17 @@ Si pegas varias líneas en un programa que no protege el pegado (el `/bin/bash` 
 
 ## Buscar en la salida
 
-⌘F abre la búsqueda en la esquina del panel. Resalta todas las coincidencias, también en el historial, y dice «3 de 12». ↵ o ⌘G va a la siguiente (de la más reciente hacia atrás); ⇧↵ o ⇧⌘G, a la anterior. esc la cierra.
+⌘F abre la búsqueda en la esquina del panel de terminal (en un archivo abierto busca dentro del archivo, y en una tabla CSV o XLSX lleva al filtro). Resalta todas las coincidencias, también en el historial, y dice «3 de 12». ↵ o ⌘G va a la siguiente (de la más reciente hacia atrás); ⇧↵ o ⇧⌘G, a la anterior. esc la cierra.
 
 La búsqueda ignora mayúsculas y minúsculas en las letras sin tilde; «Ñ» y «ñ» se tratan como distintas.
 
 ## Abrir archivos
 
-Hay cuatro formas de abrir un archivo en una pestaña nueva:
+Hay varias formas de abrir un archivo en una pestaña nueva:
 
-- **⌘clic sobre una ruta** en la salida: `src/app.swift`, `./datos.csv` o `Sources/App.swift:42`, que salta a la línea 42. La ruta se busca desde la carpeta de la terminal. Con ⌘ pulsado, el destino aparece al pasar el ratón.
+- **⌘clic sobre una ruta o un nombre** en la salida: `src/app.swift`, `./datos.csv`, `Sources/App.swift:42` (salta a la línea 42) o un nombre suelto de la salida de `ls` como `Makefile` o `docs`. La ruta se busca desde la carpeta de la terminal y solo se subraya si existe. Una carpeta se abre en una pestaña de terminal nueva. Con ⌘ pulsado, el destino aparece al pasar el ratón.
+- **⌃clic o clic derecho** sobre esa ruta: el menú ofrece «Abrir «nombre»» y «Copiar ruta».
+- **⇧⌘O** (Buscar archivos en la carpeta): abre la barra lateral con el cursor en su buscador; escribe parte del nombre y ↵ lo abre.
 - **`th archivo`** desde cualquier terminal; `th carpeta` abre una pestaña en esa carpeta.
 - **⌘O**.
 - **Doble clic** en el explorador de la barra lateral.
@@ -84,13 +88,32 @@ Nada se guarda sin ⌘S, y al guardar el archivo se reemplaza de una vez (si el 
 
 Los archivos de texto de más de 50 MB se abren solo para leer, con sus primeros 2 MB. Cada archivo se guarda en su codificación: uno en Windows-1252 (como los CSV que exporta Excel en español) sigue en Windows-1252, y si escribes algo que no cabe en ella (un emoji, por ejemplo), pregunta antes de pasarlo a UTF-8 («Guardar en UTF-8»).
 
+`ls` sale con colores: carpetas en azul, enlaces en cian y ejecutables en verde (terminal-h pone `CLICOLOR=1` y un `LSCOLORS` legible en fondo oscuro, salvo que tú ya los tengas definidos). `ls -F` añade además `/` a las carpetas y `*` a los ejecutables.
+
 Para dar color a `cat` dentro de la propia terminal, instala [`bat`](https://github.com/sharkdp/bat) (`brew install bat`): la terminal no sabe qué tipo de archivo escupe `cat`.
+
+## Editar archivos
+
+El editor de código ajusta las líneas largas al ancho de la ventana, sin barra de desplazamiento lateral; los números de línea siguen contando líneas reales. ⌥Z lo activa o desactiva (se recuerda).
+
+| Tecla | Qué hace |
+| --- | --- |
+| ⌥clic | Añade un cursor (otro ⌥clic sobre él lo quita) |
+| ⌥⌘↑ / ⌥⌘↓ | Añade un cursor en la línea de arriba / abajo |
+| ⌘D | Selecciona la palabra; repetido, añade la siguiente aparición |
+| ⇧⌘L | Selecciona todas las apariciones |
+| esc | Vuelve a un solo cursor |
+| ⌘L | Selecciona la línea; repetido, añade la siguiente |
+| ⇧⌘K | Borra las líneas tocadas por cada cursor |
+| Clic o arrastre en los números de línea | Selecciona una línea o varias (⇧clic amplía) |
+
+Con varios cursores, escribir, borrar (⌫, ⌥⌫, ⌘⌫), las flechas (también con ⌥, ⌘ y ⇧) y ⇥ actúan en todos a la vez. ⌘C copia cada selección en una línea y ⌘V, si el texto tiene tantas líneas como cursores, pone una en cada uno. ⌘Z deshace cada pulsación de una vez en todos los cursores.
 
 ## La barra lateral
 
 ⌘B la muestra u oculta, o el botón de la derecha de la barra de pestañas. Tiene cuatro secciones (⌃⌘1…4):
 
-- **Archivos**: el árbol de la carpeta de la terminal activa, que sigue tus `cd`. Doble clic en una carpeta lleva la terminal a ella; en un archivo, lo abre en una pestaña. El botón de terminal de arriba hace `cd` a la carpeta seleccionada (o a la del archivo seleccionado). El menú contextual copia la ruta o la inserta en el comando. Arrastrar un archivo a la terminal pega su ruta. Si la carpeta está en un repositorio de git, cada archivo cambiado lleva una letra de color: M modificado, A añadido, R renombrado, D borrado, U sin seguir y ! en conflicto; una carpeta con cambios dentro lleva un punto. Se actualiza al guardar y al hacer `git add` o `commit`. Cada archivo muestra su peso y cada carpeta el de todo su contenido; las carpetas se calculan en segundo plano, solo las visibles, y si una tiene más de 150 000 elementos se muestra como mínimo («> 2 GB»). El botón del ojo muestra u oculta los archivos ocultos (se recuerda), y el del disco abre Inicio, Escritorio, Documentos, Descargas y los discos conectados.
+- **Archivos**: el árbol de la carpeta de la terminal activa, que sigue tus `cd`. Doble clic en una carpeta lleva la terminal a ella; en un archivo, lo abre en una pestaña. El botón de terminal de arriba hace `cd` a la carpeta seleccionada (o a la del archivo seleccionado). El menú contextual copia la ruta o la inserta en el comando. Arrastrar un archivo a la terminal pega su ruta. Si la carpeta está en un repositorio de git, cada archivo cambiado lleva una letra de color: M modificado, A añadido, R renombrado, D borrado, U sin seguir y ! en conflicto; una carpeta con cambios dentro lleva un punto. Se actualiza al guardar y al hacer `git add` o `commit`. Cada archivo muestra su peso y cada carpeta el de todo su contenido; las carpetas se calculan en segundo plano, solo las visibles, tres a la vez, y al medir una ya quedan medidas sus subcarpetas, así que al desplegarla los pesos salen al momento. Si una tiene más de 150 000 elementos se muestra como mínimo («> 2 GB»). El buscador de arriba (⇧⌘O) encuentra archivos y carpetas por nombre en toda la carpeta, con búsqueda difusa que ignora tildes (`cfg uso` encuentra `docs/configuracion-uso.md`); ↑ ↓ eligen, ↵ abre y esc lo vacía. No entra en `.git`, `node_modules`, `.build` ni carpetas parecidas, ni en las ocultas si están ocultas. El botón del ojo muestra u oculta los archivos ocultos (se recuerda), y el del disco abre Inicio, Escritorio, Documentos, Descargas y los discos conectados.
 - **Sistema**: uso de la CPU con su gráfica del último minuto y una barra por núcleo (agrupados en eficientes y rápidos), uso de la GPU y la memoria que ocupa, memoria y presión, discos, red (↓ recibido, ↑ enviado, por segundo) y batería. Al final, **Este Mac**: modelo, chip, memoria instalada, versión de macOS y cuánto lleva encendido. Se mide cada segundo, solo mientras la sección está a la vista.
 - **Procesos**: en orden fijo, para que nada salte al refrescar: primero las apps y después los procesos sueltos, cada bloque por orden alfabético. Los procesos que viven dentro de un `.app` (Claude y sus «Claude Helper», por ejemplo) van bajo una fila con el icono de la app, la suma de CPU, memoria y red y cuántos procesos tiene; despliégala para verlos, también en orden alfabético. Junto al nombre, una etiqueta de color muestra el puerto en el que escucha (`:3000` si es TCP, `:5353/udp` si es UDP; `+2` si hay más, todos en la ayuda emergente). La columna «Red» da el tráfico recibido más enviado (se mide cada 5 s; vacía si no hay); CPU y memoria se ponen amarillas desde el 25 % o 1 GB y rojas desde el 70 % o 4 GB. Pulsa «Red», «CPU», «Memoria» o «PID» para ordenar por ellos y «Nombre» para volver al orden alfabético; la elección se recuerda. Con la barra estrecha se ocultan primero el PID y después la red. El filtro busca por nombre, PID o puerto (escribe `3000` para encontrar quién escucha en él). «En tus terminales» deja solo los procesos lanzados desde esta ventana y «Con puertos», solo los que escuchan en algún puerto. Terminar o forzar el cierre de un proceso, o «Terminar la app» sobre una fila de app, siempre pide confirmación.
 - **Apps**: las aplicaciones instaladas con su versión y tamaño, y los paquetes de Homebrew. La lista se actualiza sola, en un segundo o dos, cuando instalas o desinstalas una app o un paquete (`brew install`, `brew uninstall`), y al volver a la sección.
