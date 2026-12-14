@@ -11,7 +11,7 @@ OUT="$ROOT/vendor"
 command -v zig >/dev/null || { echo "✗ Falta Zig: brew install zig"; exit 1; }
 
 if [[ ! -d "$SRC/.git" ]] || [[ "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" != "$VT_COMMIT" ]]; then
-  echo "▸ Descargando libghostty-vt $VT_TAG…"
+  echo "▸ Descargando libghostty-vt ${VT_TAG}…"
   rm -rf "${SRC:?}"
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$VT_TAG" \
     https://github.com/ghostty-org/ghostty "$SRC"

@@ -16,7 +16,7 @@ has_identity() {
 }
 
 if [[ "$MODE" == local ]] && has_identity; then
-  echo "✓ Ya existe el certificado «$NAME»; no se cambia nada."
+  echo "✓ Ya existe el certificado «${NAME}»; no se cambia nada."
   exit 0
 fi
 
@@ -43,7 +43,7 @@ extendedKeyUsage = critical,codeSigning
 subjectKeyIdentifier = hash
 CNF
 
-echo "▸ Creando un certificado de firma de código autofirmado: «$NAME» (10 años)"
+echo "▸ Creando un certificado de firma de código autofirmado: «${NAME}» (10 años)"
 "$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 \
   -keyout "$WORK/key.pem" -out "$WORK/cert.pem" -config "$WORK/cert.cnf" 2>/dev/null
 PASSWORD="$("$OPENSSL" rand -hex 16)"
@@ -66,6 +66,6 @@ if [[ "$MODE" == --for-releases ]]; then
   echo "✓ Listo. Las versiones publicadas en GitHub y lo que compiles en este Mac se firman con el mismo certificado."
   echo "  macOS te pedirá los permisos de la app una vez más; después los recuerda entre versiones."
 else
-  echo "✓ Listo. Las próximas compilaciones (make app, ./install.sh) se firman con «$NAME»."
+  echo "✓ Listo. Las próximas compilaciones (make app, ./install.sh) se firman con «${NAME}»."
   echo "  macOS recordará los permisos de la app entre compilaciones."
 fi

@@ -36,7 +36,7 @@ fi
 IDENTITY="${TERMINAL_H_SIGN_IDENTITY:-terminal-h firma local}"
 if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$IDENTITY\""; then
   codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null
-  SIGNED_WITH="«$IDENTITY»"
+  SIGNED_WITH="«${IDENTITY}»"
 else
   codesign --force --deep --sign - "$APP" >/dev/null
   SIGNED_WITH="firma ad hoc (ejecuta make cert para que macOS recuerde los permisos)"

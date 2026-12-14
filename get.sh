@@ -29,7 +29,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "▸ Descargando terminal-h $VERSION…"
+echo "▸ Descargando terminal-h ${VERSION}…"
 curl -fL --progress-bar -o "$WORK/terminal-h.dmg" \
   "https://github.com/$REPO/releases/download/$TAG/terminal-h-$VERSION.dmg" ||
   fail "No se pudo descargar terminal-h $VERSION."

@@ -52,3 +52,7 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 - No force unwraps outside C interop where the C contract guarantees non-null (`strdup`), and no `try!` outside constant regexes.
 - libghostty-vt callbacks fire on the io queue while the terminal is locked: never call back into `VTTerminal` from one, and hop with `DispatchQueue.main.async` before touching AppKit.
 - Prefer platform APIs to a new dependency ([conventions/supply-chain.md](../conventions/supply-chain.md)).
+
+## Shell scripts
+
+Scripts run under macOS's `/bin/bash` 3.2 (and `get.sh` under `/bin/sh`), often with `LC_ALL=C` on GitHub runners. Write `${NAME}` whenever a variable is followed by a non-ASCII character (`${VERSION}…`, `«${NAME}»`): bash 3.2 in the C locale reads those bytes as part of the name and `set -u` aborts.
