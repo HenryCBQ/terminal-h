@@ -9,7 +9,8 @@ DMG="build/terminal-h-${VERSION}.dmg"
 IDENTITY="${TERMINAL_H_SIGN_IDENTITY:-terminal-h firma local}"
 
 command -v gh >/dev/null || { echo "✗ Falta gh (brew install gh) con la sesión iniciada: gh auth login"; exit 1; }
-security find-identity -p codesigning 2>/dev/null | grep -qF "\"${IDENTITY}\"" || {
+IDENTITIES="$(security find-identity -p codesigning 2>/dev/null)"
+[[ "$IDENTITIES" == *"\"${IDENTITY}\""* ]] || {
   echo "✗ Falta el certificado «${IDENTITY}» en el llavero. Las versiones se publican desde el Mac que lo tiene."
   exit 1
 }
@@ -26,7 +27,8 @@ fi
 echo "▸ Verificando…"
 make verify >/dev/null
 make dmg
-codesign -dvv build/terminal-h.app 2>&1 | grep -qF "Authority=${IDENTITY}" || {
+SIGNATURE="$(codesign -dvv build/terminal-h.app 2>&1)"
+[[ "$SIGNATURE" == *"Authority=${IDENTITY}"* ]] || {
   echo "✗ La app no quedó firmada con «${IDENTITY}»; no se publica."; exit 1; }
 
 echo "▸ Publicando ${TAG}…"
