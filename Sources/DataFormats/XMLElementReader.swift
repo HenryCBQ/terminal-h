@@ -5,11 +5,31 @@ class XMLElementReader: NSObject, XMLParserDelegate {
     func end(_ name: String) {}
     func text(_ string: String) {}
 
+    private weak var parser: XMLParser?
+    private var failure: XLSXError?
+
+    func fail(_ error: XLSXError) {
+        guard failure == nil else { return }
+        failure = error
+        parser?.abortParsing()
+    }
+
     func read(_ data: Data, part: String) throws {
         let parser = XMLParser(data: data)
         parser.delegate = self
         parser.shouldResolveExternalEntities = false
-        guard parser.parse() else { throw XLSXError.malformedPart(part) }
+        self.parser = parser
+        let parsed = parser.parse()
+        if let failure { throw failure }
+        guard parsed else { throw XLSXError.malformedPart(part) }
+    }
+
+    func parser(_ parser: XMLParser, foundElementDeclarationWithName elementName: String, model: String) {
+        fail(XLSXError.malformedPart("DTD"))
+    }
+
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        fail(XLSXError.malformedPart("DTD"))
     }
 
     static func localName(_ name: String) -> String {

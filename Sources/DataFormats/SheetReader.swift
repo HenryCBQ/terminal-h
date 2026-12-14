@@ -10,6 +10,7 @@ final class SheetReader: XMLElementReader {
     enum Limits {
         static let maximumColumn = 16384
         static let maximumRow = 1_048_576
+        static let maximumCells = 4_000_000
     }
 
     private let context: Context
@@ -27,6 +28,7 @@ final class SheetReader: XMLElementReader {
     private var insideInlineText = false
     private var insideInlineString = false
     private var phoneticDepth = 0
+    private var cellBudget = Limits.maximumCells
 
     init(context: Context) {
         self.context = context
@@ -97,6 +99,11 @@ final class SheetReader: XMLElementReader {
     private func storeCell() {
         let text = displayText()
         if cellColumn >= currentRow.count {
+            cellBudget -= cellColumn - currentRow.count + 1
+            guard cellBudget >= 0 else {
+                fail(XLSXError.tooLarge)
+                return
+            }
             currentRow.append(contentsOf: repeatElement("", count: cellColumn - currentRow.count + 1))
         }
         currentRow[cellColumn] = text

@@ -4,6 +4,7 @@ import TerminalCore
 final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     enum Layout {
         static let validationDelay: TimeInterval = 0.4
+        static let anchorMargin: CGFloat = 12
     }
 
     private enum MarkdownMode: Int {
@@ -16,7 +17,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     private let kind: ViewerKind
     private let documentURL: URL?
     private let language: SyntaxLanguage
-    private let isTruncated: Bool
+    private var isTruncated: Bool
     private var theme: ViewerTheme
     private var encoding: TextEncoding
     private var lineEnding: LineEnding
@@ -124,7 +125,15 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
 
     func reload(from url: URL) throws {
         let size = FileStamp.read(url)?.size ?? 0
-        let data = try FileLoadPlan.read(url, plan: FileLoadPlan.plan(fileSize: size, kind: kind))
+        let plan = FileLoadPlan.plan(fileSize: size, kind: kind)
+        let data = try FileLoadPlan.read(url, plan: plan)
+        isTruncated = plan.isTruncated
+        editor.isEditable = !plan.isTruncated
+        if plan.isTruncated {
+            host?.setBanner(
+                BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: size), actions: []),
+                slot: .notice)
+        }
         let decoded = TextFileCodec.decode(data)
         encoding = decoded.encoding
         lineEnding = decoded.lineEnding
@@ -163,13 +172,47 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     }
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
-        if let url, ViewerControls.opensExternally(url) {
+        guard let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:)) else {
+            NSSound.beep()
+            return true
+        }
+        switch MarkdownLink.target(of: url, document: documentURL) {
+        case .web(let url):
             NSWorkspace.shared.open(url)
-        } else {
+        case .anchor(let anchor):
+            reveal(anchor: anchor)
+        case .file(let file, let anchor)
+        where file.resolvingSymlinksInPath() == documentURL?.resolvingSymlinksInPath():
+            if let anchor { reveal(anchor: anchor) }
+        case .file(let file, let anchor):
+            host?.openLinkedFile(file, anchor: anchor)
+        case .unsupported:
             NSSound.beep()
         }
         return true
+    }
+
+    func reveal(anchor: String) {
+        guard kind == .markdown else { return }
+        if markdownMode != .preview {
+            modeControl.selectedSegment = MarkdownMode.preview.rawValue
+            showMarkdown(.preview)
+        }
+        if markdownNeedsRender { renderMarkdown() }
+        guard let markdownView, let storage = markdownView.textStorage,
+            let location = MarkdownRenderer.anchorLocation(anchor, in: storage),
+            let layout = markdownView.layoutManager, let container = markdownView.textContainer
+        else {
+            NSSound.beep()
+            return
+        }
+        let glyphs = layout.glyphRange(
+            forCharacterRange: NSRange(location: location, length: 1), actualCharacterRange: nil)
+        layout.ensureLayout(forGlyphRange: NSRange(location: 0, length: NSMaxRange(glyphs)))
+        let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        let top = max(0, rect.minY + markdownView.textContainerOrigin.y - Layout.anchorMargin)
+        markdownView.scroll(NSPoint(x: 0, y: top))
+        markdownView.setSelectedRange(NSRange(location: location, length: 0))
     }
 
     private func textDidChange() {

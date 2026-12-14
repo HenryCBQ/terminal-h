@@ -9,6 +9,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
 
     public let url: URL
     public var onStateChange: (() -> Void)?
+    public var onOpenLinkedFile: ((URL, String?) -> Void)?
     private var theme: ViewerTheme
     private let header: ViewerHeaderBar
     private let bannerStack = NSStackView()
@@ -21,6 +22,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
     private var diskCheck: DispatchWorkItem?
     private var loadGeneration = 0
     private var pendingReveal: Int?
+    private var pendingAnchor: String?
     private var wantsFocus = false
     private var isMissing = false
 
@@ -117,6 +119,15 @@ public final class FileViewerController: NSViewController, ViewerHost {
         content.reveal(line: line)
     }
 
+    public func reveal(anchor: String) {
+        _ = view
+        guard let content, !(content is LoadingViewer) else {
+            pendingAnchor = anchor
+            return
+        }
+        content.reveal(anchor: anchor)
+    }
+
     public func focus() {
         _ = view
         guard let window = view.window else {
@@ -180,6 +191,10 @@ public final class FileViewerController: NSViewController, ViewerHost {
 
     func saveRequested() {
         save()
+    }
+
+    func openLinkedFile(_ url: URL, anchor: String?) {
+        onOpenLinkedFile?(url, anchor)
     }
 
     private func load() {
@@ -277,6 +292,10 @@ public final class FileViewerController: NSViewController, ViewerHost {
         if let line = pendingReveal {
             pendingReveal = nil
             DispatchQueue.main.async { [weak newContent] in newContent?.reveal(line: line) }
+        }
+        if let anchor = pendingAnchor {
+            pendingAnchor = nil
+            DispatchQueue.main.async { [weak newContent] in newContent?.reveal(anchor: anchor) }
         }
         if hadFocus || wantsFocus {
             DispatchQueue.main.async { [weak self] in self?.focus() }

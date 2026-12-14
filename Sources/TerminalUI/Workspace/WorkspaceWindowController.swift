@@ -165,8 +165,11 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
             addTab(workingDirectory: url.path)
             return
         }
+        let resolved = url.resolvingSymlinksInPath()
         for (index, tab) in tabs.enumerated() {
-            guard let existing = tab.panes.compactMap({ $0 as? FileViewerPane }).first(where: { $0.url == url })
+            guard
+                let existing = tab.panes.compactMap({ $0 as? FileViewerPane })
+                    .first(where: { $0.url == url || $0.url.resolvingSymlinksInPath() == resolved })
             else { continue }
             showTab(index)
             tab.activePane = existing
@@ -449,6 +452,14 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     func pane(_ pane: any WorkspacePane, openFile url: URL, line: Int?) { openFile(url, line: line) }
+
+    func pane(_ pane: any WorkspacePane, openFile url: URL, anchor: String?) {
+        openFile(url)
+        guard let anchor, let viewer = activePane as? FileViewerPane,
+            viewer.url.resolvingSymlinksInPath() == url.resolvingSymlinksInPath()
+        else { return }
+        viewer.reveal(anchor: anchor)
+    }
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard !closeConfirmed else { return true }

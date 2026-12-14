@@ -97,6 +97,15 @@ public struct ZipArchive: Sendable {
         return Data(contents)
     }
 
+    func storedEntry(_ name: String) throws -> ZipWriter.StoredEntry {
+        guard let entry = entries[name] else { throw ZipError.missing(name) }
+        let start = try payloadStart(of: entry)
+        guard start + entry.compressedSize <= bytes.count else { throw ZipError.corrupt(name) }
+        return ZipWriter.StoredEntry(
+            name: name, method: entry.method, flags: entry.flags, crc: entry.crc,
+            uncompressedSize: entry.uncompressedSize, payload: bytes[start..<(start + entry.compressedSize)])
+    }
+
     private func payloadStart(of entry: Entry) throws -> Int {
         let offset = entry.localHeaderOffset
         guard offset + Layout.localHeaderSize <= bytes.count,

@@ -32,7 +32,7 @@ struct ProcessListModelTests {
         ]
     }
 
-    private let appPorts: [Int32: [UInt16]] = [11: [8123], 30: [3000, 9229], 31: [5432]]
+    private let appPorts: [Int32: [NetworkPort]] = [11: [8123], 30: [3000, 9229], 31: [5432]]
 
     private let appTraffic: [Int32: Double] = [11: 2000, 12: 500, 30: 10]
 
@@ -215,6 +215,8 @@ struct ProcessListModelTests {
         #expect(ProcessListModel.portList([80, 443, 3000, 5432, 8080]) == ":80, :443, :3000 +2")
         #expect(ProcessListModel.portList([80, 443], limit: 1) == ":80 +1")
         #expect(ProcessListModel.portList([80], limit: 0) == ":80")
+        #expect(ProcessListModel.portList([NetworkPort(53, .udp), 8080]) == ":8080, :53/udp")
+        #expect(NetworkPort(5353, .udp).description == ":5353/udp")
     }
 
     @Test func formatsTrafficAndHidesIdleProcesses() {

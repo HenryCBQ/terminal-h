@@ -19,7 +19,7 @@ TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  Termina
 | `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), JSON (`Formats/`), CSV (`Tabular/`), historial del shell (`History/`), completado e historial del editor (`Input/`) | Solo Foundation |
 | `TerminalPty`     | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
 | `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, sus puertos en escucha (libproc) y su tráfico (`nettop`), apps instaladas y Homebrew | Darwin, IOKit |
-| `DataFormats`     | Lector de ZIP (con `Compression` de Apple) y de XLSX                                                 | Foundation, Compression        |
+| `DataFormats`     | ZIP y XLSX (con `Compression` de Apple): lectura, y al guardar reescribe solo las hojas editadas                                                 | Foundation, Compression        |
 | `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
 | `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core, SystemProbe |
 | `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, Core, DataFormats |
@@ -44,7 +44,7 @@ La barra lateral (⌘B) se crea la primera vez que la abres, para no gastar nada
 
 ### El prompt encima del editor
 
-Con `inputEditor` y `shellIntegration` activos, cada sesión de zsh arranca con `ZDOTDIR` en `Resources/shell/zsh`, que carga la integración de Ghostty y después `terminal-h.zsh`. Ese script, en cada `precmd`, expande el prompt del usuario con `print -P`, lo escribe en un archivo temporal de la sesión (`$TMPDIR/terminal-h-prompts/`) y deja como `PS1` solo `❯ `. Cuando la terminal vuelve al prompt (OSC 133), `TerminalPane` lee ese archivo, `PromptText` (en `TerminalCore`) convierte sus colores ANSI en tramos y el editor los muestra en una línea encima.
+Con `inputEditor` y `shellIntegration` activos, cada sesión de zsh arranca con `ZDOTDIR` en `Resources/shell/zsh`, que carga la integración de Ghostty y después `terminal-h.zsh`. Ese script, en cada `precmd`, expande el prompt del usuario con `print -P`, lo escribe en un archivo temporal de la sesión (`$TMPDIR/terminal-h-prompts/`) y deja como `PS1` solo `❯ `. En bash (de Homebrew, 4.4 o más nuevo) lo hace `shell/bash/terminal-h.bash`, cargado por `ENV` después de la integración de Ghostty, envolviendo su `__ghostty_precmd`; en fish, `shell/fish/vendor_conf.d/00-terminal-h.fish`, que entra por `XDG_DATA_DIRS` antes que el de Ghostty. Cuando la terminal vuelve al prompt (OSC 133), `TerminalPane` lee ese archivo, `PromptText` (en `TerminalCore`) convierte sus colores ANSI en tramos y el editor los muestra en una línea encima.
 
 ## Temas
 
@@ -87,7 +87,7 @@ En `~/.config/terminal-h/`:
 Sources/
   TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/
                   Highlight/ Formats/ Tabular/ History/ Input/
-  DataFormats/    ZipArchive, XLSXWorkbook
+  DataFormats/    ZipArchive, ZipWriter, XLSXWorkbook, XLSXEditor
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
   SystemProbe/    procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
@@ -103,7 +103,7 @@ Sources/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
 Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  TerminalEngineTests/
                   TerminalPanelsTests/  TerminalViewersTests/
-Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/zsh/ (prompt encima del editor)  AppIcon.icns
+Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/{zsh,bash,fish}/ (prompt encima del editor)  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
 vendor/           GhosttyVt.xcframework y shell-integration/ (no están en git; los crea `make engine`)
 ```

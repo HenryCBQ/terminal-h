@@ -72,4 +72,42 @@ struct ShellLaunchTests {
         #expect(system.arguments == ["-bash"])
         #expect(system.environment["ENV"] == nil)
     }
+
+    @Test func promptFileRoutesBashThroughThePromptHook() {
+        var config = AppConfig.defaults
+        config.shell = "/opt/homebrew/bin/bash"
+        let launch = make(
+            config, promptFile: "/tmp/prompt",
+            existing: ["/App/Resources/shell-integration", "/App/Resources/shell/bash/terminal-h.bash"])
+        #expect(launch.environment["ENV"] == "/App/Resources/shell/bash/terminal-h.bash")
+        #expect(launch.environment["TERMINAL_H_GHOSTTY_BASH"] == "/App/Resources/shell-integration/bash/ghostty.bash")
+        #expect(launch.environment["TERMINAL_H_PROMPT_FILE"] == "/tmp/prompt")
+        #expect(launch.environment["GHOSTTY_BASH_INJECT"] == "1")
+
+        config.shell = "/bin/bash"
+        let system = make(
+            config, promptFile: "/tmp/prompt",
+            existing: ["/App/Resources/shell-integration", "/App/Resources/shell/bash/terminal-h.bash"])
+        #expect(system.environment["TERMINAL_H_PROMPT_FILE"] == nil)
+    }
+
+    @Test func promptFileAddsTheFishHookToTheDataDirectories() {
+        var config = AppConfig.defaults
+        config.shell = "/opt/homebrew/bin/fish"
+        let launch = make(
+            config, environment: ["XDG_DATA_DIRS": "/usr/share"], promptFile: "/tmp/prompt",
+            existing: [
+                "/App/Resources/shell-integration", "/App/Resources/shell/fish/vendor_conf.d/00-terminal-h.fish",
+            ])
+        #expect(
+            launch.environment["XDG_DATA_DIRS"] == "/App/Resources/shell:/App/Resources/shell-integration:/usr/share")
+        #expect(launch.environment["TERMINAL_H_FISH_XDG_DIR"] == "/App/Resources/shell")
+        #expect(launch.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] == "/App/Resources/shell-integration")
+        #expect(launch.environment["TERMINAL_H_PROMPT_FILE"] == "/tmp/prompt")
+
+        let plain = make(
+            config, environment: ["XDG_DATA_DIRS": "/usr/share"], existing: ["/App/Resources/shell-integration"])
+        #expect(plain.environment["XDG_DATA_DIRS"] == "/App/Resources/shell-integration:/usr/share")
+        #expect(plain.environment["TERMINAL_H_PROMPT_FILE"] == nil)
+    }
 }

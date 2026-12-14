@@ -6,6 +6,16 @@
 #include <unistd.h>
 #include <util.h>
 
+static void close_inherited_descriptors(void) {
+    int limit = getdtablesize();
+    if (limit > 65536) {
+        limit = 65536;
+    }
+    for (int fd = STDERR_FILENO + 1; fd < limit; fd++) {
+        close(fd);
+    }
+}
+
 static void reset_child_signals(void) {
     sigset_t set;
     sigemptyset(&set);
@@ -26,6 +36,7 @@ pid_t terminal_pty_spawn(const char *path, char *const argv[], char *const envp[
     }
     if (pid == 0) {
         reset_child_signals();
+        close_inherited_descriptors();
         struct termios attributes;
         if (tcgetattr(STDIN_FILENO, &attributes) == 0) {
             attributes.c_iflag |= IUTF8;

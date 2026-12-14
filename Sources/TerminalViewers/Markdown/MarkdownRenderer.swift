@@ -90,7 +90,29 @@ struct MarkdownRenderer {
         if output.string.hasSuffix("\n") {
             output.deleteCharacters(in: NSRange(location: output.length - 1, length: 1))
         }
+        assignAnchors(in: output)
         return output
+    }
+
+    private func assignAnchors(in output: NSMutableAttributedString) {
+        var headings: [(range: NSRange, text: String)] = []
+        output.enumerateAttribute(.markdownAnchor, in: NSRange(location: 0, length: output.length)) { value, range, _ in
+            if let mark = value as? MarkdownHeadingMark { headings.append((range, mark.text)) }
+        }
+        for (heading, slug) in zip(headings, MarkdownLink.uniqueSlugs(headings.map(\.text))) {
+            output.addAttribute(.markdownAnchor, value: slug, range: heading.range)
+        }
+    }
+
+    static func anchorLocation(_ anchor: String, in text: NSAttributedString) -> Int? {
+        let wanted = anchor.lowercased()
+        var found: Int?
+        text.enumerateAttribute(.markdownAnchor, in: NSRange(location: 0, length: text.length)) { value, range, stop in
+            guard let slug = value as? String, slug == wanted || slug == MarkdownLink.slug(anchor) else { return }
+            found = range.location
+            stop.pointee = true
+        }
+        return found
     }
 
     private static func isList(_ component: PresentationIntent.IntentType) -> Bool {
@@ -189,8 +211,9 @@ struct MarkdownRenderer {
         let start = output.length
         output.append(inline(content, font: font, color: style.text))
         output.append(NSAttributedString(string: "\n", attributes: [.font: font]))
-        output.addAttribute(
-            .paragraphStyle, value: paragraph, range: NSRange(location: start, length: output.length - start))
+        let range = NSRange(location: start, length: output.length - start)
+        output.addAttribute(.paragraphStyle, value: paragraph, range: range)
+        output.addAttribute(.markdownAnchor, value: MarkdownHeadingMark(String(content.characters)), range: range)
     }
 
     private func appendCode(
@@ -403,8 +426,9 @@ struct MarkdownRenderer {
 
 extension MarkdownRenderer {
     func localImage(_ reference: URL) -> NSAttributedString? {
-        guard let file = Self.localFile(reference, relativeTo: documentURL),
-            let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+        guard let file = Self.localFile(reference, relativeTo: documentURL), Self.isSafeImagePath(file),
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .volumeIsLocalKey]),
+            values.isRegularFile == true, values.volumeIsLocal != false, let size = values.fileSize,
             size <= MarkdownStyle.maximumImageBytes, let image = NSImage(contentsOf: file), image.size.width > 0,
             image.size.height > 0
         else { return nil }
@@ -416,6 +440,11 @@ extension MarkdownRenderer {
         return NSAttributedString(attachment: attachment)
     }
 
+    static func isSafeImagePath(_ file: URL) -> Bool {
+        let path = file.standardizedFileURL.path
+        return !["/dev/", "/net/", "/Network/", "/automount/"].contains { path.hasPrefix($0) }
+    }
+
     static func localFile(_ reference: URL, relativeTo document: URL?) -> URL? {
         if reference.isFileURL { return reference }
         guard reference.scheme == nil, let document else { return nil }
@@ -423,6 +452,14 @@ extension MarkdownRenderer {
         guard !path.isEmpty else { return nil }
         if path.hasPrefix("/") { return URL(fileURLWithPath: path) }
         return URL(fileURLWithPath: path, relativeTo: document.deletingLastPathComponent()).standardizedFileURL
+    }
+}
+
+final class MarkdownHeadingMark: NSObject {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import TerminalCore
 import PDFKit
 
 final class CenteringClipView: NSClipView {
@@ -148,7 +149,7 @@ final class ImageViewer: NSObject, ViewerContent {
     }
 }
 
-final class PDFViewer: NSObject, ViewerContent {
+final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
     let view: NSView
     private let pdfView = PDFView()
 
@@ -160,7 +161,16 @@ final class PDFViewer: NSObject, ViewerContent {
         pdfView.displayMode = .singlePageContinuous
         pdfView.displaysPageBreaks = true
         pdfView.document = document
+        pdfView.delegate = self
         apply(theme: theme)
+    }
+
+    func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
+        if case .web(let target) = MarkdownLink.target(of: url, document: nil) {
+            NSWorkspace.shared.open(target)
+        } else {
+            NSSound.beep()
+        }
     }
 
     var kindDescription: String {

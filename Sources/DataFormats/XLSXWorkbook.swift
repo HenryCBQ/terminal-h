@@ -23,6 +23,7 @@ public struct XLSXWorkbook: Sendable {
     static let compoundFileSignature: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0]
 
     public let sheets: [XLSXSheet]
+    let sheetParts: [String]
 
     public init(url: URL) throws {
         let data: Data
@@ -46,11 +47,16 @@ public struct XLSXWorkbook: Sendable {
             dateStyles: try package.dateStyles(relationships),
             usesDate1904: workbook.usesDate1904)
         var sheets: [XLSXSheet] = []
+        var parts: [String] = []
+        var seen = Set<String>()
         for (index, reference) in workbook.sheets.enumerated() {
             let path = package.sheetPath(reference, index: index, relationships: relationships)
-            sheets.append(XLSXSheet(name: reference.name, rows: try package.sheetRows(path, context: context)))
+            let rows = seen.insert(path).inserted ? try package.sheetRows(path, context: context) : []
+            sheets.append(XLSXSheet(name: reference.name, rows: rows))
+            parts.append(path)
         }
         self.sheets = sheets
+        self.sheetParts = parts
     }
 
     private static func openArchive(_ data: Data) throws -> ZipArchive {

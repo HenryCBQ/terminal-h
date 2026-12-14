@@ -8,12 +8,25 @@ struct TableSheet {
 }
 
 struct TableSource {
+    enum Format: Equatable {
+        case delimited
+        case workbook(Data)
+    }
+
+    static let maximumEditableWorkbookBytes = 64 << 20
+
     let kindName: String
-    let sheets: [TableSheet]
+    var sheets: [TableSheet]
     let isEditable: Bool
     let delimiter: Character
     let lineEnding: LineEnding
     let encoding: TextEncoding
+    var format: Format = .delimited
+
+    var isWorkbook: Bool {
+        if case .workbook = format { return true }
+        return false
+    }
 
     static func csv(url: URL, delimiter: Character?, plan: FileLoadPlan) throws -> TableSource {
         let data = try FileLoadPlan.read(url, plan: plan)
@@ -28,11 +41,27 @@ struct TableSource {
     }
 
     static func spreadsheet(url: URL) throws -> TableSource {
-        let workbook = try XLSXWorkbook(url: url)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw XLSXError(error.localizedDescription)
+        }
+        return try spreadsheet(data: data)
+    }
+
+    static func spreadsheet(data: Data) throws -> TableSource {
+        let workbook = try XLSXWorkbook(data: data)
         let sheets = workbook.sheets.map { TableSheet(name: $0.name, rows: $0.rows) }
         return TableSource(
-            kindName: "XLSX", sheets: sheets.isEmpty ? [TableSheet(name: "—", rows: [])] : sheets, isEditable: false,
-            delimiter: ",", lineEnding: .lf, encoding: .utf8(byteOrderMark: false))
+            kindName: "XLSX", sheets: sheets.isEmpty ? [TableSheet(name: "—", rows: [])] : sheets,
+            isEditable: !sheets.isEmpty && data.count <= maximumEditableWorkbookBytes, delimiter: ",", lineEnding: .lf,
+            encoding: .utf8(byteOrderMark: false), format: .workbook(data))
+    }
+
+    func serializedWorkbook(sheets edited: [Int: [[String]]]) throws -> Data {
+        guard case .workbook(let original) = format else { throw XLSXError(ViewerCopy.readOnly) }
+        return try XLSXEditor.save(edited, into: original)
     }
 
     func serialized(rows: [[String]]) -> Data {

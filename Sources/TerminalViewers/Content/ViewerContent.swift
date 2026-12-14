@@ -5,6 +5,7 @@ protocol ViewerHost: AnyObject {
     func setBanner(_ model: BannerModel?, slot: BannerSlot)
     func reloadFromDisk()
     func saveRequested()
+    func openLinkedFile(_ url: URL, anchor: String?)
 }
 
 protocol ViewerContent: AnyObject {
@@ -18,6 +19,7 @@ protocol ViewerContent: AnyObject {
     func didSave()
     func reload(from url: URL) throws
     func reveal(line: Int?)
+    func reveal(anchor: String)
     func apply(theme: ViewerTheme)
 }
 
@@ -28,6 +30,7 @@ extension ViewerContent {
     func serializedData() throws -> Data { Data() }
     func didSave() {}
     func reveal(line: Int?) {}
+    func reveal(anchor: String) {}
 }
 
 struct ViewerError: LocalizedError {

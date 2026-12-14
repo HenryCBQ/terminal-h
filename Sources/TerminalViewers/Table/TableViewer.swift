@@ -33,6 +33,8 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     private var styleGeneration = 0
     private var editBalance = 0
     private var editing: (row: Int, column: Int, original: String)?
+    private var sheetRows: [Int: [[String]]] = [:]
+    private var pendingWorkbook: Data?
     private let filterField = NSSearchField()
     private let countLabel = ViewerControls.label()
     private let readOnlyLabel = ViewerControls.label(ViewerCopy.readOnly)
@@ -64,13 +66,13 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
 
     var kindDescription: String {
         let name =
-            source.sheets.count > 1 || source.kindName == "XLSX"
+            source.sheets.count > 1 || source.isWorkbook
             ? "\(source.kindName) · \(source.sheets[sheetIndex].name)" : source.kindName
         return ViewerCopy.tableDescription(
             kindName: name, visibleRows: model.order.count, totalRows: model.dataRowCount, columns: model.columnCount)
     }
 
-    var hasUnsavedChanges: Bool { editBalance != 0 }
+    var hasUnsavedChanges: Bool { editBalance != 0 || editing != nil }
 
     var isEditable: Bool { source.isEditable }
 
@@ -81,24 +83,37 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         if editing != nil {
             tableView.window?.makeFirstResponder(tableView)
         }
-        return source.serialized(rows: model.rows)
+        guard source.isWorkbook else { return source.serialized(rows: model.rows) }
+        sheetRows[sheetIndex] = model.rows
+        let data = try source.serializedWorkbook(sheets: sheetRows)
+        pendingWorkbook = data
+        return data
     }
 
     func didSave() {
         editBalance = 0
         undo.removeAllActions()
+        guard let saved = pendingWorkbook else { return }
+        for (index, rows) in sheetRows where source.sheets.indices.contains(index) {
+            source.sheets[index] = TableSheet(name: source.sheets[index].name, rows: rows)
+        }
+        source.format = .workbook(saved)
+        sheetRows = [:]
+        pendingWorkbook = nil
     }
 
     func reload(from url: URL) throws {
         let current = source
         let plan = FileLoadPlan.plan(fileSize: FileStamp.read(url)?.size ?? 0, kind: .table(delimiter: nil))
         let fresh: TableSource
-        if current.kindName == "XLSX" {
+        if current.isWorkbook {
             fresh = try TableSource.spreadsheet(url: url)
         } else {
             fresh = try TableSource.csv(url: url, delimiter: current.delimiter, plan: plan)
         }
         source = fresh
+        sheetRows = [:]
+        pendingWorkbook = nil
         sheetIndex = min(sheetIndex, fresh.sheets.count - 1)
         replaceModel(rows: fresh.sheets[sheetIndex].rows)
         editBalance = 0
@@ -551,9 +566,14 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     @objc private func selectSheet(_ sender: NSPopUpButton) {
         let index = sender.indexOfSelectedItem
         guard source.sheets.indices.contains(index), index != sheetIndex else { return }
+        if editing != nil { tableView.window?.makeFirstResponder(tableView) }
+        if source.isWorkbook, model.rows != source.sheets[sheetIndex].rows || sheetRows[sheetIndex] != nil {
+            sheetRows[sheetIndex] = model.rows
+        }
+        undo.removeAllActions()
         sheetIndex = index
         model.sort = nil
-        replaceModel(rows: source.sheets[index].rows)
+        replaceModel(rows: sheetRows[index] ?? source.sheets[index].rows)
         host?.contentStateDidChange()
     }
 }

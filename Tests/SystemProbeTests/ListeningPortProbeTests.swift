@@ -9,8 +9,8 @@ struct ListeningPortProbeTests {
         let port: UInt16
     }
 
-    private func openListeningSocket() throws -> ListeningSocket {
-        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+    private func openListeningSocket(type: Int32 = SOCK_STREAM) throws -> ListeningSocket {
+        let descriptor = socket(AF_INET, type, 0)
         try #require(descriptor >= 0)
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -22,7 +22,7 @@ struct ListeningPortProbeTests {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, length) }
         }
         try #require(bound == 0)
-        try #require(listen(descriptor, 1) == 0)
+        if type == SOCK_STREAM { try #require(listen(descriptor, 1) == 0) }
         var actual = sockaddr_in()
         var actualLength = length
         let named = withUnsafeMutablePointer(to: &actual) {
@@ -36,16 +36,24 @@ struct ListeningPortProbeTests {
         let listening = try openListeningSocket()
         defer { close(listening.descriptor) }
         let ports = ListeningPortProbe.listeningPorts(of: getpid())
-        #expect(ports.contains(listening.port))
+        #expect(ports.contains(NetworkPort(listening.port, .tcp)))
         #expect(ports == ports.sorted())
         let byPID = ListeningPortProbe.listeningPorts(of: [getpid()])
-        #expect(byPID[getpid()]?.contains(listening.port) == true)
+        #expect(byPID[getpid()]?.contains(NetworkPort(listening.port)) == true)
+    }
+
+    @Test func reportsABoundUDPPort() throws {
+        let bound = try openListeningSocket(type: SOCK_DGRAM)
+        defer { close(bound.descriptor) }
+        let ports = ListeningPortProbe.listeningPorts(of: getpid())
+        #expect(ports.contains(NetworkPort(bound.port, .udp)))
+        #expect(!ports.contains(NetworkPort(bound.port, .tcp)))
     }
 
     @Test func forgetsAPortOnceTheSocketCloses() throws {
         let listening = try openListeningSocket()
         close(listening.descriptor)
-        #expect(!ListeningPortProbe.listeningPorts(of: getpid()).contains(listening.port))
+        #expect(!ListeningPortProbe.listeningPorts(of: getpid()).contains(NetworkPort(listening.port)))
     }
 
     @Test func ignoresInvalidProcesses() {

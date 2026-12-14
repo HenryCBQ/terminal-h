@@ -1,3 +1,5 @@
+typeset -g _th_prompt_file=$TERMINAL_H_PROMPT_FILE
+builtin unset TERMINAL_H_PROMPT_FILE
 typeset -g _th_marker='%(?.%F{2}.%F{1})❯%f '
 typeset -g _th_user_ps1=''
 
@@ -11,7 +13,7 @@ _th_precmd() {
     if [[ -n $_th_user_ps1 ]]; then
         builtin local rendered
         rendered=$( (exit $th_status); builtin print -rP -- "$_th_user_ps1" 2>/dev/null )
-        builtin print -rn -- "$rendered" >| "$TERMINAL_H_PROMPT_FILE" 2>/dev/null
+        builtin print -rn -- "$rendered" >| "$_th_prompt_file" 2>/dev/null
     fi
     PS1=$_th_marker
     return $th_status

@@ -21,11 +21,16 @@ public struct ConfigStore: Sendable {
     }
 
     public func load() -> ConfigLoadResult {
-        if let data = try? Data(contentsOf: location.configFile) {
+        do {
+            let data = try Data(contentsOf: location.configFile)
             do {
                 return .loaded(try JSONDecoder().decode(AppConfig.self, from: data))
             } catch {
                 return .invalid(.defaults, reason: String(describing: error))
+            }
+        } catch {
+            guard !Self.exists(location.configFile) else {
+                return .invalid(.defaults, reason: error.localizedDescription)
             }
         }
         try? write(.defaults)
@@ -33,11 +38,25 @@ public struct ConfigStore: Sendable {
     }
 
     public func setTheme(_ id: String) throws {
-        let current = (try? String(contentsOf: location.configFile, encoding: .utf8)) ?? "{\n}\n"
+        let file = location.configFile
+        let current: String
+        if Self.exists(file) {
+            current = try String(contentsOf: file, encoding: .utf8)
+        } else {
+            current = "{\n}\n"
+        }
+        let updated = ConfigText.setting("theme", to: id, in: current)
+        guard let data = updated.data(using: .utf8),
+            (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) != nil
+        else { throw CocoaError(.coderInvalidValue) }
         try FileManager.default.createDirectory(
-            at: location.configFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try ConfigText.setting("theme", to: id, in: current).write(
-            to: location.configFile, atomically: true, encoding: .utf8)
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file.resolvingSymlinksInPath(), options: .atomic)
+    }
+
+    static func exists(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0
     }
 
     public func write(_ config: AppConfig) throws {

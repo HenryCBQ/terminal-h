@@ -1,4 +1,5 @@
 import AppKit
+import SystemProbe
 import TerminalCore
 
 final class FilesPanelController: NSViewController, SidebarPanel {
@@ -9,6 +10,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static var buttonSize: CGFloat { PanelStyle.scaled(26) }
         static let folderSymbolSize: CGFloat = 14
         static let spacing: CGFloat = 6
+        static let gitDelay: TimeInterval = 1
     }
 
     private enum Copy {
@@ -33,6 +35,30 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let volumes = "Discos"
         static let rootDisk = "Disco del sistema ( / )"
         static let folder = "Carpeta"
+        static let folderChanges = "•"
+
+        static func gitLetter(_ change: GitChange) -> String {
+            switch change {
+            case .untracked: "U"
+            case .added: "A"
+            case .renamed: "R"
+            case .modified: "M"
+            case .deleted: "D"
+            case .conflicted: "!"
+            }
+        }
+
+        static func gitDescription(_ change: GitChange, isDirectory: Bool) -> String {
+            if isDirectory { return "Git: contiene cambios" }
+            switch change {
+            case .untracked: return "Git: nuevo, sin seguimiento"
+            case .added: return "Git: añadido"
+            case .renamed: return "Git: renombrado"
+            case .modified: return "Git: modificado"
+            case .deleted: return "Git: eliminado"
+            case .conflicted: return "Git: en conflicto"
+            }
+        }
     }
 
     private static let cellIdentifier = NSUserInterfaceItemIdentifier("file")
@@ -62,6 +88,10 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var isActive = false
     private var generation = 0
     private var watcher: FileSystemWatcher?
+    private let gitQueue = DispatchQueue(label: "terminal-h.sidebar.git", qos: .utility)
+    private var gitStatus: GitStatusSnapshot?
+    private var gitWatcher: FileSystemWatcher?
+    private var gitRefresh: DispatchWorkItem?
 
     init(palette: ThemePalette, actions: SidebarActions) {
         self.palette = palette
@@ -174,6 +204,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
             } else {
                 startWatching()
                 refresh(.everything)
+                scheduleGitRefresh(after: 0)
             }
         } else {
             stopWatching()
@@ -184,6 +215,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         stopWatching()
         generation += 1
         folderSizes.reset()
+        gitStatus = nil
         rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
         root = nil
         needsRootLoad = true
@@ -210,13 +242,17 @@ final class FilesPanelController: NSViewController, SidebarPanel {
                 self.root = node
                 self.outline.reloadData()
                 self.renderPlaceholder()
-                if self.isActive { self.startWatching() }
+                if self.isActive {
+                    self.startWatching()
+                    self.scheduleGitRefresh(after: 0)
+                }
             }
         }
     }
 
     private func refresh(_ change: FileSystemWatcher.Change) {
         guard let root, root.children != nil else { return }
+        scheduleGitRefresh(after: Layout.gitDelay)
         switch change {
         case .everything: folderSizes.reset()
         case .directories(let paths): paths.forEach(folderSizes.invalidate(under:))
@@ -265,6 +301,75 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private func stopWatching() {
         watcher?.stop()
         watcher = nil
+        gitWatcher?.stop()
+        gitWatcher = nil
+        gitRefresh?.cancel()
+        gitRefresh = nil
+    }
+
+    private func scheduleGitRefresh(after delay: TimeInterval) {
+        gitRefresh?.cancel()
+        guard isActive, let rootPath else { return }
+        let token = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.gitQueue.async { [weak self] in
+                let snapshot = GitStatusProbe.status(of: rootPath)
+                DispatchQueue.main.async {
+                    guard let self, token == self.generation, self.isActive else { return }
+                    self.apply(gitStatus: snapshot)
+                }
+            }
+        }
+        gitRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func apply(gitStatus snapshot: GitStatusSnapshot?) {
+        watchGitDirectory(of: snapshot?.repository)
+        guard snapshot != gitStatus else { return }
+        gitStatus = snapshot
+        guard isViewLoaded else { return }
+        let visible = outline.rows(in: outline.visibleRect)
+        for row in visible.lowerBound..<visible.upperBound {
+            guard let node = outline.item(atRow: row) as? FileNode,
+                let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? IconTextCellView
+            else { continue }
+            renderGit(node, in: cell)
+            cell.apply(palette: palette)
+        }
+    }
+
+    private func watchGitDirectory(of repository: GitRepository?) {
+        guard let repository, let rootPath, !repository.gitDirectory.hasPrefix(rootPath + "/") else {
+            gitWatcher?.stop()
+            gitWatcher = nil
+            return
+        }
+        guard gitWatcher == nil else { return }
+        gitWatcher = FileSystemWatcher(path: repository.gitDirectory) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleGitRefresh(after: Layout.gitDelay) }
+        }
+    }
+
+    private func gitChange(of node: FileNode) -> GitChange? {
+        gitStatus?.change(at: node.url.path, isDirectory: node.isExpandable)
+    }
+
+    private func renderGit(_ node: FileNode, in cell: IconTextCellView) {
+        let change = gitChange(of: node)
+        cell.emphasis = change.map(gitColor)
+        cell.badge.stringValue = change.map { node.isExpandable ? Copy.folderChanges : Copy.gitLetter($0) } ?? ""
+        cell.toolTip = [node.url.path, change.map { Copy.gitDescription($0, isDirectory: node.isExpandable) }]
+            .compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private func gitColor(_ change: GitChange) -> HexColor {
+        switch change {
+        case .untracked, .added, .renamed: palette.success
+        case .modified: palette.warning
+        case .deleted, .conflicted: palette.danger
+        }
     }
 
     private func sizeText(for node: FileNode) -> String {
@@ -491,7 +596,7 @@ extension FilesPanelController: NSOutlineViewDelegate {
         cell.icon.image = icons.icon(for: node.entry)
         cell.isDimmed = node.name.hasPrefix(".")
         cell.trailing.stringValue = sizeText(for: node)
-        cell.toolTip = node.url.path
+        renderGit(node, in: cell)
         cell.apply(palette: palette)
         return cell
     }

@@ -6,6 +6,7 @@ protocol WorkspacePaneDelegate: AnyObject {
     func paneDidTerminate(_ pane: any WorkspacePane)
     func paneDidBecomeFocused(_ pane: any WorkspacePane)
     func pane(_ pane: any WorkspacePane, openFile url: URL, line: Int?)
+    func pane(_ pane: any WorkspacePane, openFile url: URL, anchor: String?)
 }
 
 protocol WorkspacePane: NSView {

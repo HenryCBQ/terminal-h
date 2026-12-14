@@ -65,6 +65,9 @@ public enum CommandCompletion {
     }
 
     public static func escaped(_ path: String) -> String {
+        if path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) {
+            return ShellQuoting.escape(path)
+        }
         var result = ""
         for character in path {
             if escapable.contains(character), !(character == "~" && result.isEmpty) { result.append("\\") }

@@ -54,9 +54,7 @@ Medido con `make bench`, versión anterior y nueva seguidas en la misma máquina
 Lo que se quedó fuera o cambió respecto al plan:
 
 - **Sin ligaduras.** Piden dar forma al texto por tramos y cuestan en cada fotograma; quedan para cuando `make bench` diga que caben.
-- **El explorador no muestra el estado de git.** El panel de procesos muestra los puertos TCP en escucha, no los UDP.
 - **La búsqueda ignora mayúsculas solo en letras sin tilde** (es lo que ofrece libghostty-vt).
-- **El XLSX es solo lectura**; el CSV sí se edita y se guarda.
 - **El editor de comandos necesita la integración de shell.** Sin ella (`ssh` a otra máquina, otro shell) la terminal funciona como antes.
 
 ## Hallazgos

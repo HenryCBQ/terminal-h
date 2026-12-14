@@ -66,7 +66,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static func groupToolTip(_ group: ProcessGroup) -> String {
             "\(group.bundle.path)\n\(count(group.members.count))"
         }
-        static func portsToolTip(_ ports: [UInt16]) -> String {
+        static func portsToolTip(_ ports: [NetworkPort]) -> String {
             "En escucha: " + ProcessListModel.portList(ports, limit: ports.count)
         }
         static func trafficToolTip(received: Double, sent: Double) -> String {
@@ -95,7 +95,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
     private var lastTrafficSample: TimeInterval?
     private var traffic: [Int32: ProcessTraffic] = [:]
     private var entries: [ProcessEntry] = []
-    private var ports: [Int32: [UInt16]] = [:]
+    private var ports: [Int32: [NetworkPort]] = [:]
     private var terminalPIDs = Set<Int32>()
     private var terminalRoots: [Int32] = []
     private var items: [ProcessItem] = []
@@ -387,8 +387,9 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         alert.messageText = Copy.confirmTerminateApp(group.value.bundle.name)
         alert.informativeText = Copy.appDetail(targets, total: group.value.members.count)
         alert.icon = icons.icon(for: group.value.bundle)
+        let identities = targets.compactMap { ProcessControl.identity(of: $0.pid) }
         present(alert, confirmTitle: Copy.terminateApp) { [weak self] in
-            self?.terminate(targets.map(\.pid), force: false)
+            self?.terminate(identities, force: false)
         }
     }
 
@@ -398,8 +399,9 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         alert.messageText =
             force ? Copy.confirmForce(entry.name, entry.pid) : Copy.confirmTerminate(entry.name, entry.pid)
         alert.informativeText = force ? Copy.forceDetail : Copy.terminateDetail
+        let identities = ProcessControl.identity(of: entry.pid).map { [$0] } ?? []
         present(alert, confirmTitle: force ? Copy.forceQuit : Copy.terminate) { [weak self] in
-            self?.terminate([entry.pid], force: force)
+            self?.terminate(identities, force: force)
         }
     }
 
@@ -418,8 +420,8 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         }
     }
 
-    private func terminate(_ pids: [Int32], force: Bool) {
-        let succeeded = pids.map { ProcessControl.terminate($0, force: force) }.contains(true)
+    private func terminate(_ identities: [ProcessIdentity], force: Bool) {
+        let succeeded = identities.map { ProcessControl.terminate($0, force: force) }.contains(true)
         if succeeded {
             DispatchQueue.main.asyncAfter(deadline: .now() + Layout.refreshAfterTerminate) { [weak self] in
                 self?.requestSample(forcingPorts: true)
@@ -499,7 +501,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         }
     }
 
-    private func portsLine(_ ports: [UInt16]) -> String? {
+    private func portsLine(_ ports: [NetworkPort]) -> String? {
         ports.isEmpty ? nil : Copy.portsToolTip(ports)
     }
 

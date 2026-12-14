@@ -129,4 +129,9 @@ struct XLSXWorkbookTests {
         let url = URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString).xlsx")
         #expect(throws: XLSXError.unreadable) { try XLSXWorkbook(url: url) }
     }
+
+    @Test func refusesSheetsWithTooManyCells() throws {
+        let rows = (1...260).map { "<row r=\"\($0)\"><c r=\"XFD\($0)\"><v>1</v></c></row>" }.joined()
+        #expect(throws: XLSXError.tooLarge) { try workbook(rows) }
+    }
 }

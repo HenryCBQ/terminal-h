@@ -47,9 +47,10 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Why:** libghostty-vt callbacks and PTY reads run on an io queue and hop to the main queue by hand; strict concurrency would demand annotations on every AppKit type for no runtime gain.
 - **Consequence:** keep main-thread work explicit (`DispatchQueue.main.async`). Moving to Swift 6 mode is its own change, module by module, starting with `TerminalCore`.
 
-## Free, ad-hoc signing only
+## Free signing: a local self-signed certificate, ad hoc as fallback
 
-- **Decision:** the app is built from source on each Mac and signed ad-hoc (`codesign --sign -`). No Developer ID, no notarization.
+- **Decision:** the app is built from source on each Mac. `make cert` (`scripts/make-signing-cert.sh`) creates a self-signed code-signing identity, "terminal-h firma local", in the login keychain; `build-app.sh` signs with it when present and ad hoc (`codesign --sign -`) otherwise. No Developer ID, no notarization.
+- **Why a certificate at all:** an ad-hoc designated requirement is the binary's hash, so every rebuild looks like a new app to TCC and macOS asks for folder and accessibility permissions again. With a certificate the requirement is `certificate leaf = H"…"`, stable across rebuilds.
 - **Why:** personal use on two personally owned Macs; the user declined the paid Apple Developer program. A locally built app is not quarantined, so Gatekeeper does not block it.
 - **Consequence:** do not add notarization, Sparkle or a distribution pipeline. Distribution is `git clone && ./install.sh`.
 
@@ -137,7 +138,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Decision:** with the input editor on, zsh starts through `Resources/shell/zsh` (`ZDOTDIR`), which sources Ghostty's integration and then `terminal-h.zsh`. That script prepends `_th_precmd` to `_ghostty_precmd`, so it runs after every theme hook: it renders the user's `PS1` with `print -P` into `TERMINAL_H_PROMPT_FILE` and sets `PS1` to a one-character marker. The pane reads the file on each prompt and draws it above the editor; `PromptText` parses its SGR colours.
 - **Why:** the user found the full Starship prompt repeated in the output confusing ("parecen dos terminales"); the context belongs where the next command is typed, as in Warp. Rendering the user's own prompt keeps every theme working without reimplementing git, Node or cloud detection.
 - **Why a file, not an OSC:** libghostty-vt does not hand unknown OSC sequences to the embedder; the file is written in `precmd`, before the OSC 133 mark that makes the app read it.
-- **Limits:** zsh only; bash and fish keep their prompt in the grid. Turning `inputEditor` off needs a new tab.
+- **bash and fish:** bash (Homebrew, 4.4+) loads `Resources/shell/bash/terminal-h.bash` through `ENV`; it sources Ghostty's script and wraps `__ghostty_precmd` so the prompt is rendered with `${PS1@P}`. fish loads `Resources/shell/fish/vendor_conf.d/00-terminal-h.fish` through `XDG_DATA_DIRS`; the `00-` prefix makes its `fish_prompt` handler run before Ghostty's 133;A mark. Every hook copies `TERMINAL_H_PROMPT_FILE` into a shell variable and removes it from the environment, so programs started from the shell never see it.
+- **Limits:** macOS `/bin/bash` 3.2 has no integration and keeps its prompt in the grid. Turning `inputEditor` off needs a new tab.
 
 ## Default font size 14, zoom of the chrome
 
@@ -165,3 +167,21 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Decision:** a GFM table becomes an `NSTextTable` with one `NSTextTableBlock` paragraph per cell (fixed layout, percentage widths from `MarkdownTableLayout`, 1 pt borders on the right and bottom edges plus the outer left and top). A table whose estimated natural width is under 360 pt gets that absolute width instead of 100 %. Cells never hyphenate.
 - **Why:** the earlier monospaced grid wrapped long cells character by character and turned the `|---|` row into stacked rules. TextKit 1 lays out text tables natively in `NSTextView`, without WebKit. `NSTextBlock`'s `maximumWidth` is ignored by the fixed layout, hence the absolute width for small tables. A non-zero `hyphenationFactor` in a cell made TextKit place another cell's text in the wrong column after a resize.
 - **Consequence:** column widths are estimated from character counts, not measured, so a long single word in a narrow column can still break mid-word. Extra cells beyond the header are dropped and missing ones are drawn empty, as on GitHub.
+
+## OSC 52 clipboard: write yes, read no
+
+- **Decision:** programs may set the clipboard with OSC 52; requests to read it are ignored.
+- **Why:** any output (a `cat` of a hostile file, a remote host over `ssh`) could otherwise read whatever the user copied, passwords included.
+- **Consequence:** the read path in `VTTerminal` stays testable but `TerminalSession` does not wire it. Do not wire it without a per-request confirmation.
+
+## Git status comes from the git CLI
+
+- **Decision:** the explorer runs `git status --porcelain=v1 -z` (`GitStatusProbe`) off the main thread, with `core.fsmonitor=false`, `GIT_OPTIONAL_LOCKS=0`, a 3 s timeout, debounced 1 s after file-system events, and only for the visible folder. `/usr/bin/git` is used only when the Command Line Tools or Xcode are installed, so the stub never pops the install dialog.
+- **Why:** parsing the index ourselves means libgit2 or a reimplementation; the CLI is already on the machine and fast. fsmonitor is off so a repository's config cannot launch a hook program from the explorer.
+- **Consequence:** no git, no badges; nothing else breaks.
+
+## Saving an XLSX patches the edited sheets only
+
+- **Decision:** `XLSXEditor` copies every ZIP entry byte for byte except the sheets whose cells changed. Inside those it keeps unchanged cells' XML (styles, formulas) verbatim and writes edited cells as numbers or inline strings with the cell's original style. It drops `calcChain.xml` and sets `fullCalcOnLoad`, so Excel recalculates.
+- **Why:** a full OOXML writer would lose whatever we do not model (charts, formats, macros). Patching keeps the file as close to the original as possible.
+- **Consequence:** shared strings are not rewritten and no new styles are created. Workbooks above 64 MB open read-only.

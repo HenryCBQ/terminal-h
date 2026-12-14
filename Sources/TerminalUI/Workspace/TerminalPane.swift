@@ -55,17 +55,25 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         }
     }
 
+    private var shellIsWaiting: Bool {
+        activity.isAtPrompt || (!editorEnabled && surface.runningProcessName == nil)
+    }
+
     func run(_ text: String) {
+        guard shellIsWaiting else {
+            NSSound.beep()
+            return
+        }
         if editorShown { input.text = "" }
         surface.execute(text)
     }
 
     func changeDirectory(to path: String) {
-        guard activity.isAtPrompt || !editorEnabled else {
+        guard shellIsWaiting else {
             NSSound.beep()
             return
         }
-        surface.execute("cd " + CommandCompletion.escaped(path))
+        surface.execute("cd " + ShellQuoting.escape(path))
         focus()
     }
 

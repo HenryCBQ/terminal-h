@@ -23,6 +23,10 @@ final class FileViewerPane: NSView, WorkspacePane {
             guard let self else { return }
             self.paneDelegate?.paneDidChange(self)
         }
+        controller.onOpenLinkedFile = { [weak self] url, anchor in
+            guard let self else { return }
+            self.paneDelegate?.pane(self, openFile: url, anchor: anchor)
+        }
         applyTheme()
     }
 
@@ -39,6 +43,7 @@ final class FileViewerPane: NSView, WorkspacePane {
     func terminate() {}
     func save() { controller.save() }
     func reveal(line: Int?) { controller.reveal(line: line) }
+    func reveal(anchor: String) { controller.reveal(anchor: anchor) }
     func applyFont(_ font: NSFont) { controller.apply(font: font) }
 
     func applyTheme() {

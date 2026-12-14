@@ -20,6 +20,10 @@ struct PromptTextTests {
         #expect(text == "~ is 📦 v1.0.0")
     }
 
+    @Test func characterSetDesignatorsAreSkipped() {
+        #expect(PromptText.parse("\u{1B}(Bhola\u{1B}[m").map(\.text).joined() == "hola")
+    }
+
     @Test func singleLinePromptKeepsItsText() {
         let text = PromptText.context(from: "%~ /Users/me % ").map(\.text).joined()
         #expect(text == "%~ /Users/me %")

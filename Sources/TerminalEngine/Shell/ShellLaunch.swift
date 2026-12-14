@@ -48,15 +48,20 @@ enum ShellLaunchBuilder {
                 "cursor:\(config.cursorBlink ? "blink" : "steady")", "sudo", "title",
             ]
             .joined(separator: ",")
+            let promptHooks = resourcesDirectory?.appendingPathComponent("shell").path
+            func promptHook(_ relative: String) -> String? {
+                guard promptFile != nil, let promptHooks else { return nil }
+                let path = promptHooks + "/" + relative
+                return fileExists(path) ? path : nil
+            }
             switch shellName {
             case "zsh":
                 if let original = baseEnvironment["ZDOTDIR"] { environment["GHOSTTY_ZSH_ZDOTDIR"] = original }
                 environment["ZDOTDIR"] = integration + "/zsh"
-                let promptHook = resourcesDirectory?.appendingPathComponent("shell/zsh").path
-                if let promptFile, let promptHook, fileExists(promptHook) {
+                if let promptFile, let hook = promptHook("zsh") {
                     environment["TERMINAL_H_GHOSTTY_ZDOTDIR"] = integration + "/zsh"
                     environment["TERMINAL_H_PROMPT_FILE"] = promptFile
-                    environment["ZDOTDIR"] = promptHook
+                    environment["ZDOTDIR"] = hook
                 }
             case "bash" where shell != systemBash:
                 arguments.append("--posix")
@@ -64,9 +69,20 @@ enum ShellLaunchBuilder {
                 if let original = baseEnvironment["ENV"] { environment["GHOSTTY_BASH_ENV"] = original }
                 environment["ENV"] = integration + "/bash/ghostty.bash"
                 if baseEnvironment["HISTFILE"] == nil { environment["HISTFILE"] = homeDirectory + "/.bash_history" }
+                if let promptFile, let hook = promptHook("bash/terminal-h.bash") {
+                    environment["TERMINAL_H_GHOSTTY_BASH"] = integration + "/bash/ghostty.bash"
+                    environment["TERMINAL_H_PROMPT_FILE"] = promptFile
+                    environment["ENV"] = hook
+                }
             case "fish":
                 let existing = baseEnvironment["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
                 environment["XDG_DATA_DIRS"] = integration + ":" + existing
+                environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] = integration
+                if let promptFile, let promptHooks, promptHook("fish/vendor_conf.d/00-terminal-h.fish") != nil {
+                    environment["XDG_DATA_DIRS"] = promptHooks + ":" + integration + ":" + existing
+                    environment["TERMINAL_H_FISH_XDG_DIR"] = promptHooks
+                    environment["TERMINAL_H_PROMPT_FILE"] = promptFile
+                }
             default:
                 break
             }

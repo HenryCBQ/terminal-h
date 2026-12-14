@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SWIFT_SOURCES := Sources Tests
 
-.PHONY: help engine build test lint format arch verify icon app run bench install clean
+.PHONY: help engine build test lint format arch verify icon app run bench install cert clean
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -39,6 +39,9 @@ run: ## Debug build packaged and launched
 
 bench: app ## Measure startup, idle and peak memory and a 25 MB cat on the release app
 	./scripts/bench.sh
+
+cert: ## Create the free self-signed code-signing certificate in the login keychain (once per Mac)
+	./scripts/make-signing-cert.sh
 
 install: ## Build and install into /Applications
 	./install.sh

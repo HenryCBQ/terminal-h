@@ -77,6 +77,9 @@ public enum PromptText {
                 while end < text.endIndex, text[end] != "\u{07}", text[end] != escape { end = text.index(after: end) }
                 if end < text.endIndex, text[end] == escape { end = text.index(after: end) }
                 index = end < text.endIndex ? text.index(after: end) : text.endIndex
+            case "(", ")", "*", "+":
+                let designator = text.index(after: next)
+                index = designator < text.endIndex ? text.index(after: designator) : text.endIndex
             default:
                 index = text.index(after: next)
             }

@@ -38,6 +38,27 @@ struct ConfigTests {
         #expect(FileManager.default.fileExists(atPath: location.configFile.path))
     }
 
+    @Test func unreadableFilesAreNeverReplaced() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let location = ConfigLocation(directory: directory)
+        let latin1 = Data([0x7B, 0x22, 0x66, 0x6F, 0x6E, 0x74, 0xF1, 0x22, 0x3A, 0x31, 0x7D])
+        try latin1.write(to: location.configFile)
+        #expect(throws: (any Error).self) { try ConfigStore(location: location).setTheme("midnight") }
+        #expect(try Data(contentsOf: location.configFile) == latin1)
+        try FileManager.default.removeItem(at: location.configFile)
+        try FileManager.default.createSymbolicLink(
+            atPath: location.configFile.path, withDestinationPath: "/Volumes/no-existe/config.json")
+        guard case .invalid = ConfigStore(location: location).load() else {
+            Issue.record("expected invalid")
+            return
+        }
+        #expect(
+            try FileManager.default.destinationOfSymbolicLink(atPath: location.configFile.path)
+                == "/Volumes/no-existe/config.json")
+    }
+
     @Test func commandsHaveUniqueShortcuts() {
         let shortcuts = AppCommand.allCases.compactMap(\.shortcut)
         #expect(Set(shortcuts).count == shortcuts.count)

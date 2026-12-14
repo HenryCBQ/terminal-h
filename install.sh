@@ -24,17 +24,30 @@ fi
 "$ROOT/scripts/build-app.sh" release
 
 if [[ ! -w "$DEST" ]]; then DEST="$HOME/Applications"; mkdir -p "$DEST"; fi
-pkill -x TerminalH 2>/dev/null || true
+trap '' HUP
+STAGED="$DEST/.terminal-h.app.new"
+rm -rf "${STAGED:?}"
+cp -R "$ROOT/build/terminal-h.app" "$STAGED"
+RUNNING=0
+pgrep -x TerminalH >/dev/null 2>&1 && RUNNING=1
 rm -rf "${DEST:?}/terminal-h.app"
-cp -R "$ROOT/build/terminal-h.app" "$DEST/"
+mv "$STAGED" "$DEST/terminal-h.app"
 
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/th" <<EOF
-open -a "$DEST/terminal-h.app" "\$@"
+#!/bin/sh
+exec open -a "$DEST/terminal-h.app" "\$@"
 EOF
 chmod +x "$BIN_DIR/th"
 
 echo "✓ terminal-h instalado en $DEST/terminal-h.app"
-echo "  Ábrelo desde Spotlight (⌘ espacio → terminal-h) o con: open -a terminal-h"
-open "$DEST/terminal-h.app"
+if ! security find-identity -p codesigning 2>/dev/null | grep -qF '"terminal-h firma local"'; then
+  echo "  Consejo: ejecuta «make cert» una vez para que macOS recuerde los permisos entre instalaciones."
+fi
+if [[ "$RUNNING" == 1 ]]; then
+  echo "  terminal-h sigue abierta con la versión anterior: ciérrala (⌘Q) y ábrela de nuevo para usar la nueva."
+else
+  echo "  Ábrelo desde Spotlight (⌘ espacio → terminal-h) o con: open -a terminal-h"
+  open "$DEST/terminal-h.app"
+fi

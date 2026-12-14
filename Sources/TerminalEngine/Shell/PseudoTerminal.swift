@@ -15,10 +15,13 @@ final class PseudoTerminal {
     private let exitSource: DispatchSourceProcess
     private let buffer: UnsafeMutableRawPointer
     private let writeLock = NSLock()
+    private static let compactionThreshold = 65_536
     private var pending: [UInt8] = []
+    private var pendingStart = 0
     private var writing = false
     private var closed = false
     private var started = false
+    private var reaped = false
 
     init?(
         launch: ShellLaunch, columns: UInt16, rows: UInt16, queue: DispatchQueue,
@@ -53,12 +56,15 @@ final class PseudoTerminal {
             }
         }
         let closer = DescriptorCloser(descriptor: master, sources: 2)
-        readSource.setCancelHandler { closer.release() }
+        readSource.setCancelHandler { [buffer] in
+            closer.release()
+            buffer.deallocate()
+        }
         writeSource.setCancelHandler { closer.release() }
         writeSource.setEventHandler { [weak self] in self?.flush() }
-        exitSource.setEventHandler { [exitSource] in
+        exitSource.setEventHandler { [weak self, exitSource] in
             var status: Int32 = 0
-            waitpid(pid, &status, WNOHANG)
+            if waitpid(pid, &status, WNOHANG) == pid { self?.markReaped() }
             exitSource.cancel()
             onExit()
         }
@@ -73,7 +79,12 @@ final class PseudoTerminal {
 
     deinit {
         close()
-        buffer.deallocate()
+    }
+
+    private func markReaped() {
+        writeLock.lock()
+        reaped = true
+        writeLock.unlock()
     }
 
     var foregroundProcess: RunningProcess? {
@@ -89,7 +100,7 @@ final class PseudoTerminal {
         defer { writeLock.unlock() }
         guard !closed else { return }
         var offset = 0
-        if pending.isEmpty {
+        if pendingStart == pending.count {
             offset = Self.writeAvailable(descriptor, base, bytes.count)
             guard offset >= 0 else { return }
         }
@@ -107,23 +118,32 @@ final class PseudoTerminal {
     var pendingByteCount: Int {
         writeLock.lock()
         defer { writeLock.unlock() }
-        return pending.count
+        return pending.count - pendingStart
     }
 
     private func flush() {
         writeLock.lock()
         defer { writeLock.unlock() }
         guard writing else { return }
+        let start = pendingStart
         let written = pending.withUnsafeBytes { raw -> Int in
             guard let base = raw.baseAddress else { return 0 }
-            return Self.writeAvailable(descriptor, base, raw.count)
+            return Self.writeAvailable(descriptor, base + start, raw.count - start)
         }
         if written < 0 {
             pending.removeAll()
+            pendingStart = 0
         } else if written > 0 {
-            pending.removeFirst(written)
+            pendingStart += written
+            if pendingStart == pending.count {
+                pending.removeAll(keepingCapacity: pending.count <= Self.compactionThreshold)
+                pendingStart = 0
+            } else if pendingStart >= Self.compactionThreshold, pendingStart * 2 >= pending.count {
+                pending.removeFirst(pendingStart)
+                pendingStart = 0
+            }
         }
-        guard pending.isEmpty else { return }
+        guard pendingStart == pending.count else { return }
         writing = false
         writeSource.suspend()
     }
@@ -160,6 +180,8 @@ final class PseudoTerminal {
         }
         closed = true
         pending.removeAll()
+        pendingStart = 0
+        let alreadyReaped = reaped
         if !writing { writeSource.resume() }
         writing = false
         writeLock.unlock()
@@ -171,6 +193,7 @@ final class PseudoTerminal {
         writeSource.cancel()
         readSource.cancel()
         exitSource.cancel()
+        guard !alreadyReaped else { return }
         kill(processID, SIGHUP)
         let pid = processID
         DispatchQueue.global(qos: .utility).async { Self.reap(pid) }

@@ -11,7 +11,6 @@ protocol TerminalSessionDelegate: AnyObject {
 }
 
 protocol SessionClipboard: AnyObject {
-    func read() -> String?
     func write(_ text: String)
 }
 
@@ -234,7 +233,6 @@ final class TerminalSession {
         terminal.onBell = { [weak self] in
             DispatchQueue.main.async { self?.delegate?.sessionDidRingBell() }
         }
-        terminal.onClipboardRead = { [weak self] in self?.clipboard?.read() }
         terminal.onClipboardWrite = { [weak self] text in
             DispatchQueue.main.async { self?.clipboard?.write(text) }
         }

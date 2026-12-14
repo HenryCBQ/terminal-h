@@ -158,7 +158,26 @@ public final class ProcessSampler {
     }
 }
 
+public struct ProcessIdentity: Equatable, Sendable {
+    public let pid: Int32
+    let startSeconds: UInt64
+    let startMicroseconds: UInt64
+}
+
 public enum ProcessControl {
+    public static func identity(of pid: Int32) -> ProcessIdentity? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return ProcessIdentity(
+            pid: pid, startSeconds: info.pbi_start_tvsec, startMicroseconds: info.pbi_start_tvusec)
+    }
+
+    public static func terminate(_ identity: ProcessIdentity, force: Bool) -> Bool {
+        guard self.identity(of: identity.pid) == identity else { return false }
+        return terminate(identity.pid, force: force)
+    }
+
     public static func terminate(_ pid: Int32, force: Bool) -> Bool {
         guard pid > 1, pid != getpid() else { return false }
         return kill(pid, force ? SIGKILL : SIGTERM) == 0

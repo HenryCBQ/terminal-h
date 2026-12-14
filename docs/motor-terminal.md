@@ -124,7 +124,7 @@ El paso 3 está hecho: libghostty-vt es el único motor. Se borraron GhosttyKit,
 - **Añadido en la migración:**
   - clic para mover el cursor en el prompt (con las marcas OSC 133);
   - ⌘clic en enlaces, tanto OSC 8 como URLs sueltas, con la mano al pasar por encima con ⌘;
-  - lectura del portapapeles por OSC 52;
+  - escritura del portapapeles por OSC 52 (la lectura se niega: un programa no puede leer tu portapapeles);
   - el puntero se oculta al teclear;
   - la campana avisa en el Dock si la ventana no está al frente;
   - un indicador de desplazamiento que aparece al subir por el historial.

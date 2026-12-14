@@ -445,8 +445,6 @@ private final class DisplayLinkTarget: NSObject {
 }
 
 private final class PasteboardClipboard: SessionClipboard {
-    func read() -> String? { NSPasteboard.general.string(forType: .string) }
-
     func write(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)

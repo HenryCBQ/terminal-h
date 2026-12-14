@@ -29,9 +29,17 @@ Qué hace `install.sh`:
 
 1. Comprueba Xcode y Zig, e instala Zig si falta.
 2. Compila libghostty-vt si no existe o si cambió la versión fijada (alrededor de un minuto, solo la primera vez). Lo compila en `~/.cache/terminal-h`.
-3. Compila la app en modo release y la firma localmente.
+3. Compila la app en modo release y la firma localmente: con tu certificado propio si lo creaste con `make cert`, y si no, con firma ad hoc.
 4. La copia a `/Applications` (o a `~/Applications` si no hay permiso) y crea el comando `th` en `~/.local/bin`.
-5. La abre.
+5. La abre. Si ya estaba abierta no la cierra: reiníciala tú cuando te venga bien.
+
+## Certificado propio (recomendado)
+
+```bash
+make cert
+```
+
+Crea una vez, en tu llavero de inicio de sesión, un certificado de firma de código autofirmado llamado «terminal-h firma local» (gratis, sin cuenta de Apple; dura 10 años). A partir de ahí `install.sh` firma siempre con él, y macOS reconoce la app como la misma después de cada compilación: los permisos que le diste (carpetas, accesibilidad, etc.) no se vuelven a pedir. La primera firma puede preguntar si `codesign` puede usar la clave: elige «Permitir siempre». En el segundo Mac, ejecútalo también allí.
 
 ## Actualizar
 

@@ -49,7 +49,7 @@ struct ProcessFilter: Equatable {
 struct ProcessRow: Equatable {
     let entry: ProcessEntry
     let isInTerminal: Bool
-    var ports: [UInt16] = []
+    var ports: [NetworkPort] = []
     var traffic: Double = 0
     var bundle: AppBundle?
 
@@ -63,7 +63,7 @@ struct ProcessGroup: Equatable {
 
     var cpu: Double { members.reduce(0) { $0 + $1.entry.cpu } }
     var memory: UInt64 { members.reduce(0) { $0 + $1.entry.memory } }
-    var ports: [UInt16] { Set(members.flatMap(\.ports)).sorted() }
+    var ports: [NetworkPort] { Set(members.flatMap(\.ports)).sorted() }
     var traffic: Double { members.reduce(0) { $0 + $1.traffic } }
     var isInTerminal: Bool { members.contains(where: \.isInTerminal) }
     var mainPIDs: [Int32] { members.filter(\.isAppMain).map(\.entry.pid).sorted() }
@@ -148,7 +148,7 @@ enum ProcessListModel {
     }
 
     static func nodes(
-        _ entries: [ProcessEntry], ports: [Int32: [UInt16]] = [:], traffic: [Int32: Double] = [:],
+        _ entries: [ProcessEntry], ports: [Int32: [NetworkPort]] = [:], traffic: [Int32: Double] = [:],
         terminalPIDs: Set<Int32>, filter: ProcessFilter = ProcessFilter(), sort: ProcessSort = .standard
     ) -> [ProcessNode] {
         let query = normalized(filter.text)
@@ -185,12 +185,13 @@ enum ProcessListModel {
         if String(row.entry.pid).hasPrefix(query) { return true }
         let port = query.hasPrefix(":") ? String(query.dropFirst()) : query
         guard !port.isEmpty, port.allSatisfy(\.isASCIIDigit) else { return false }
-        return row.ports.contains { String($0).hasPrefix(port) }
+        return row.ports.contains { String($0.number).hasPrefix(port) }
     }
 
-    static func portList(_ ports: [UInt16], limit: Int = visiblePortLimit) -> String {
+    static func portList(_ ports: [NetworkPort], limit: Int = visiblePortLimit) -> String {
         guard !ports.isEmpty else { return "" }
-        let shown = ports.prefix(max(1, limit)).map { ":" + String($0) }.joined(separator: ", ")
+        let ordered = ports.filter { $0.transport == .tcp } + ports.filter { $0.transport == .udp }
+        let shown = ordered.prefix(max(1, limit)).map(\.description).joined(separator: ", ")
         let hidden = ports.count - min(ports.count, max(1, limit))
         return hidden > 0 ? shown + " +" + String(hidden) : shown
     }
@@ -207,7 +208,7 @@ enum ProcessListModel {
     }
 
     private static func candidates(
-        _ entries: [ProcessEntry], ports: [Int32: [UInt16]], traffic: [Int32: Double], terminalPIDs: Set<Int32>,
+        _ entries: [ProcessEntry], ports: [Int32: [NetworkPort]], traffic: [Int32: Double], terminalPIDs: Set<Int32>,
         onlyTerminals: Bool
     ) -> [ProcessRow] {
         entries

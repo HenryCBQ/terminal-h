@@ -40,9 +40,4 @@ enum ViewerControls {
             child.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
     }
-
-    static func opensExternally(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
-        return ["http", "https", "mailto"].contains(scheme)
-    }
 }

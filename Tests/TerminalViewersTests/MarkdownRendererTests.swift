@@ -245,4 +245,16 @@ struct MarkdownRendererTests {
         print("markdown 2000 lines rendered in \(elapsed)")
         #expect(elapsed < .milliseconds(400))
     }
+
+    @Test func headingsCarryUniqueAnchors() throws {
+        let output = renderer.render("# Uso\n\ntexto\n\n## Uso\n\n## Cómo medir")
+        let uso = try #require(MarkdownRenderer.anchorLocation("uso", in: output))
+        let second = try #require(MarkdownRenderer.anchorLocation("uso-1", in: output))
+        let measure = try #require(MarkdownRenderer.anchorLocation("cómo-medir", in: output))
+        #expect(uso == 0)
+        #expect(second > uso)
+        #expect(measure > second)
+        #expect(MarkdownRenderer.anchorLocation("Cómo medir", in: output) == measure)
+        #expect(MarkdownRenderer.anchorLocation("nada", in: output) == nil)
+    }
 }

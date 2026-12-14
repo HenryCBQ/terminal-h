@@ -20,4 +20,19 @@ struct ProcessControlTests {
         #expect(child.terminationReason == .uncaughtSignal)
         #expect(child.terminationStatus == SIGTERM)
     }
+
+    @Test func refusesAnIdentityWhoseProcessChanged() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = ["30"]
+        try child.run()
+        defer { child.terminate() }
+        let identity = try #require(ProcessControl.identity(of: child.processIdentifier))
+        let stale = ProcessIdentity(
+            pid: identity.pid, startSeconds: identity.startSeconds &- 1, startMicroseconds: identity.startMicroseconds)
+        #expect(!ProcessControl.terminate(stale, force: false))
+        #expect(ProcessControl.terminate(identity, force: false))
+        child.waitUntilExit()
+        #expect(child.terminationStatus == SIGTERM)
+    }
 }

@@ -4,6 +4,7 @@ import TerminalCore
 extension NSAttributedString.Key {
     static let markdownCodeBlock = NSAttributedString.Key("terminalh.markdown.codeBlock")
     static let markdownQuote = NSAttributedString.Key("terminalh.markdown.quote")
+    static let markdownAnchor = NSAttributedString.Key("terminalh.markdown.anchor")
     static let markdownRule = NSAttributedString.Key("terminalh.markdown.rule")
 }
 

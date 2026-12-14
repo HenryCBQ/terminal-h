@@ -14,7 +14,7 @@
 
 ## Project snapshot
 
-terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free by building from source (`./install.sh`, ad-hoc signing); there is no paid Apple Developer account and there will not be one.
+terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free by building from source (`./install.sh`, signed with a local self-signed certificate from `make cert`, ad hoc without it); there is no paid Apple Developer account and there will not be one.
 
 - Stack: Swift 6 toolchain in Swift 5 language mode, AppKit, SwiftPM (no Xcode project), swift-testing, swift-format. Terminal emulation comes from libghostty-vt (Ghostty's parser and state library, MIT), built from a pinned tag with Zig; the renderer is ours, on CoreText.
 - Architecture: SwiftPM modules — `TerminalCore`, `TerminalPty` (C) and `SystemProbe` at the bottom, then `TerminalEngine` and `TerminalPanels`, then `TerminalUI`, then `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md); the phase plan is [docs/plan-por-fases.md](docs/plan-por-fases.md).
@@ -54,6 +54,7 @@ make run        # debug .app in build/ and open it
 make bench      # release .app: startup, idle and peak memory, 25 MB cat (median of 3)
 make icon       # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 make app        # release .app in build/
+make cert       # create the local self-signed signing identity (once per Mac)
 make install    # ./install.sh: build and copy to /Applications, add `th`
 ```
 
