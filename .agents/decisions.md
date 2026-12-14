@@ -37,7 +37,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Ghostty is built in the user cache
 
-- **Decision:** `scripts/build-ghostty-vt.sh` clones and builds in `~/.cache/terminal-h/ghostty-vt-src` (override with `TERMINAL_H_BUILD_DIR`), then copies the library and the shell integration into `vendor/`.
+- **Decision:** `scripts/build-ghostty-vt.sh` clones and builds in `~/.cache/terminal-h/ghostty-vt-src` (override with `TERMINAL_H_BUILD_DIR`), copies the library and the shell integration into `vendor/`, then deletes the source tree (over 1 GB) unless `TERMINAL_H_KEEP_ENGINE_SOURCE=1`.
 - **Why:** this repository lives on an HFS+ volume mounted with `noowners`; Zig's package manager hashes file permissions and fails there.
 - **Consequence:** do not move the build into the repo. `vendor/` is git-ignored and rebuilt per machine.
 

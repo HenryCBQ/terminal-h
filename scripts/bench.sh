@@ -6,13 +6,12 @@ ROOT="${0:A:h:h}"
 APP="$ROOT/build/terminal-h.app"
 BIN="$APP/Contents/MacOS/TerminalH"
 RUNS="${BENCH_RUNS:-3}"
-CACHE="${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}/bench"
-SAMPLE="$CACHE/sample-25mb.txt"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/terminal-h-bench.XXXXXX")"
+SAMPLE="$WORK/sample-25mb.txt"
 trap 'rm -rf "$WORK"' EXIT
 
 [[ -x "$BIN" ]] || { echo "✗ Falta $APP: ejecuta make app"; exit 1; }
-mkdir -p "$CACHE"
+rm -rf "${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}/bench"
 if [[ ! -s "$SAMPLE" ]]; then
   echo "▸ Generando archivo de prueba de 25 MB…"
   python3 -I - "$SAMPLE" <<'PY'

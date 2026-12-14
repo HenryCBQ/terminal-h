@@ -33,3 +33,7 @@ Also required:
 | startup, rendering, or memory-sensitive code   | `make bench` before and after, interleaved ([docs/motor-terminal.md](../../docs/motor-terminal.md) § Cómo medir) |
 
 If a command cannot be run, say which one and what risk that leaves. Do not present unrun commands as passing.
+
+## Leftovers
+
+Every command cleans up after itself: build and test targets remove SwiftPM's empty `TemporaryDirectory.*` folders (`scripts/clean.sh temp`), scripts use `mktemp` with an `EXIT` trap, `make engine` deletes the engine source tree, and `install.sh` deletes `build/`. A new script or target that writes outside `.build/`, `build/` or `vendor/` must do the same. Only `.build/` (the incremental cache) is kept on purpose; `make clean` removes it.

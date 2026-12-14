@@ -36,6 +36,8 @@ RUNNING=0
 pgrep -x TerminalH >/dev/null 2>&1 && RUNNING=1
 rm -rf "${DEST:?}/terminal-h.app"
 mv "$STAGED" "$DEST/terminal-h.app"
+rm -rf "${ROOT:?}/build"
+"$ROOT/scripts/clean.sh" temp
 
 BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"

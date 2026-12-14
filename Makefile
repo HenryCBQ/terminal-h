@@ -12,9 +12,11 @@ engine: ## Build libghostty-vt and its shell integration into vendor/ (once per 
 
 build: ## Debug build of every module
 	swift build
+	@./scripts/clean.sh temp
 
 test: ## Run the unit tests
 	swift test
+	@./scripts/clean.sh temp
 
 lint: ## Check formatting without changing files
 	swift format lint --strict -r $(SWIFT_SOURCES)
@@ -32,9 +34,11 @@ icon: ## Regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 
 app: ## Release build packaged as build/terminal-h.app
 	./scripts/build-app.sh release
+	@./scripts/clean.sh temp
 
 run: ## Debug build packaged and launched
 	./scripts/build-app.sh debug
+	@./scripts/clean.sh temp
 	open build/terminal-h.app
 
 bench: app ## Measure startup, idle and peak memory and a 25 MB cat on the release app
@@ -46,5 +50,5 @@ cert: ## Create the free self-signed signing certificate in the login keychain (
 install: ## Build and install into /Applications
 	./install.sh
 
-clean: ## Remove build outputs (keeps vendor/)
-	rm -rf .build build
+clean: ## Remove .build/, build/, the engine build cache and temporary leftovers (keeps vendor/)
+	./scripts/clean.sh all

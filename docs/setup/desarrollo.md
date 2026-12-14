@@ -18,7 +18,17 @@
 | `make cert`    | Crea solo el certificado de firma propio (`install.sh` también lo crea si falta) |
 | `make icon`    | Regenera `Resources/AppIcon.icns`                                   |
 | `make help`    | Lista estos comandos                                                |
-| `make clean`   | Borra `.build/` y `build/` (no toca `vendor/`)                      |
+| `make clean`   | Borra `.build/`, `build/`, la caché de compilación del motor y los temporales (no toca `vendor/`) |
+
+## Archivos temporales
+
+Ningún comando acumula basura:
+
+- `make build`, `make test`, `make verify`, `make app` y `make run` borran al terminar las carpetas `TemporaryDirectory.*` vacías que Swift deja en `$TMPDIR` en cada compilación.
+- `make app` y `make run` reemplazan la app anterior de `build/`; `./install.sh` borra `build/` después de copiar la app.
+- `make engine` borra el código de libghostty-vt (más de 1 GB) cuando termina; con `TERMINAL_H_KEEP_ENGINE_SOURCE=1` lo conserva, por ejemplo para regenerar el mapa de teclas.
+- `make bench` genera su archivo de 25 MB en una carpeta temporal que borra al acabar.
+- `.build/` sí se conserva entre compilaciones: es la caché incremental de Swift y hace que compilar de nuevo tarde segundos. `make clean` la borra.
 
 ## Añadir una acción nueva
 

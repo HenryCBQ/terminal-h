@@ -56,7 +56,7 @@ make icon       # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 make app        # release .app in build/
 make cert       # only the signing identity step of install.sh (idempotent)
 make install    # ./install.sh: create the signing identity if missing, build, copy to /Applications, add `th`
-make clean      # remove .build/ and build/ (keeps vendor/)
+make clean      # remove .build/, build/, the engine build cache and temp leftovers (keeps vendor/)
 ```
 
 ## Gotchas

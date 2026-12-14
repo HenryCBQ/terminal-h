@@ -143,7 +143,7 @@ make bench                  # arma la app en release y la mide 3 veces
 BENCH_RUNS=5 make bench     # más ejecuciones
 ```
 
-`scripts/bench.sh` genera una vez un archivo de 25 MB con colores ANSI, acentos, emoji y CJK (en `~/.cache/terminal-h/bench`) y lanza la app con una carpeta de configuración temporal (`TERMINAL_H_CONFIG_DIR`) cuyo shell es un script que:
+`scripts/bench.sh` genera un archivo de 25 MB con colores ANSI, acentos, emoji y CJK en una carpeta temporal que se borra al terminar y lanza la app con una carpeta de configuración temporal (`TERMINAL_H_CONFIG_DIR`) cuyo shell es un script que:
 
 1. anota la hora al arrancar (**arranque**: esa hora menos la del lanzamiento);
 2. espera dos segundos (**reposo**: `phys_footprint` de `footprint -p`);

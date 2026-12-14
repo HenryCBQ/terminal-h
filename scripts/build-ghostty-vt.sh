@@ -4,7 +4,8 @@ set -euo pipefail
 VT_TAG="vt-1.1.0"
 VT_COMMIT="58deb5fb92503433c9da25047f9e7932b0ef1a2c"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}/ghostty-vt-src"
+CACHE="${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}"
+SRC="$CACHE/ghostty-vt-src"
 OUT="$ROOT/vendor"
 
 command -v zig >/dev/null || { echo "✗ Falta Zig: brew install zig"; exit 1; }
@@ -46,4 +47,8 @@ mkdir -p "$OUT/shell-integration"
 cp -R "$SRC/src/shell-integration/bash" "$SRC/src/shell-integration/zsh" "$SRC/src/shell-integration/fish" \
   "$OUT/shell-integration/"
 echo "$VT_TAG" > "$OUT/GHOSTTY_VT_VERSION"
+rm -rf "${CACHE:?}/ghostty-src"
+if [[ "${TERMINAL_H_KEEP_ENGINE_SOURCE:-0}" != 1 ]]; then
+  rm -rf "${SRC:?}"
+fi
 echo "✓ libghostty-vt listo en $OUT"

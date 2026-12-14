@@ -18,7 +18,7 @@ Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 Requisitos: Apple Silicon, macOS 14+, **Xcode** (App Store) y Homebrew. El instalador se encarga de Zig.
 
 ```bash
-git clone <tu-repo> terminal-h && cd terminal-h && ./install.sh
+git clone https://github.com/HenryCBQ/terminal-h.git && cd terminal-h && ./install.sh
 ```
 
 Un solo comando: compila, firma y copia la app a `/Applications`, y crea el comando `th`. La primera vez también crea en tu llavero un certificado de firma propio y gratuito («terminal-h firma local»), para que macOS recuerde los permisos de la app entre actualizaciones; no hace falta cuenta de desarrollador de Apple. Para actualizar: `git pull && ./install.sh`.

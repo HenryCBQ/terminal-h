@@ -22,17 +22,18 @@ El instalador descarga lo demás: **Zig**, que solo se usa para compilar el moto
 ## Instalar
 
 ```bash
-git clone <tu-repo> terminal-h && cd terminal-h && ./install.sh
+git clone https://github.com/HenryCBQ/terminal-h.git && cd terminal-h && ./install.sh
 ```
 
 Qué hace `install.sh`:
 
 1. Comprueba Xcode y Zig, e instala Zig si falta.
-2. Compila libghostty-vt si no existe o si cambió la versión fijada (alrededor de un minuto, solo la primera vez). Lo compila en `~/.cache/terminal-h`.
+2. Compila libghostty-vt si no existe o si cambió la versión fijada (alrededor de un minuto, solo la primera vez). Lo compila en `~/.cache/terminal-h` y, al terminar, borra el código descargado (más de 1 GB); solo queda la librería en `vendor/`.
 3. Crea tu certificado de firma propio si todavía no existe (ver abajo). Si ya existe, no lo toca.
 4. Compila la app en modo release y la firma con ese certificado (si no se pudo crear, con firma ad hoc).
 5. La copia a `/Applications` (o a `~/Applications` si no hay permiso) y crea el comando `th` en `~/.local/bin`.
-6. La abre. Si ya estaba abierta no la cierra: reiníciala tú cuando te venga bien.
+6. Borra la copia de compilación (`build/`) y las carpetas temporales que deja Swift.
+7. La abre. Si ya estaba abierta no la cierra: reiníciala tú cuando te venga bien.
 
 ## Certificado propio
 
