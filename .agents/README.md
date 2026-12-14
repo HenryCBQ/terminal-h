@@ -13,7 +13,7 @@ A single instruction file is read on every task, most of it irrelevant, and it g
 | `context.md`   | Vocabulary, invariants, module map. Read before any change that touches behaviour                    |
 | `decisions.md` | Deliberate choices an agent could mistake for defects, each with its reason                          |
 | `rules/`       | **Binding.** Break one and the delivery is wrong, whatever it achieved                               |
-| `conventions/` | How the codebase is operated: stack, supply chain, testing, checklists                               |
+| `conventions/` | How the codebase is operated: stack, supply chain, testing, checklists, operating standard           |
 
 ## What does not go here
 

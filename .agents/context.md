@@ -5,7 +5,7 @@
 
 ## Who it is for
 
-One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The goals, in order: **fast, light, comfortable**. Every feature is weighed against startup time, memory and binary size. Planned features beyond the terminal itself: file browsing, CSV/XLSX viewing and editing, an installed-apps inventory, system and process monitors, and a Warp-like workspace (tab bar, input editor, command blocks). The current state is in [docs/README.md](../docs/README.md) § Hoja de ruta.
+One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The goals, in order: **fast, light, comfortable**. Every feature is weighed against startup time, memory and binary size. Beyond the terminal it has file browsing with git status, file viewers (CSV and XLSX editable), an installed-apps inventory, system and process monitors, and a Warp-like workspace (tab bar, input editor, command blocks); next is phase G (profiles, notifications, session restore). The current state is in [docs/README.md](../docs/README.md) § Hoja de ruta.
 
 ## Vocabulary
 
@@ -32,22 +32,28 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 - **Inserting text uses bracketed paste.** `TerminalSurface.insert` never runs anything; only `submit()` presses Return.
 - **The user's files are never overwritten.** `config.json` and `snippets.json` are created once if missing and never rewritten, with one exception: choosing a theme in the palette or the menu rewrites only the `"theme"` key of `config.json` by a textual edit (`ConfigText.setting`). A file opened in a viewer is written only on ⌘S. A `ghostty.conf` or `ghostty.generated.conf` left by an older build is ignored and never deleted.
 - **Option types accents by default** (`optionAsMeta = false`). The user writes Spanish on a U.S. layout with dead keys.
-- **No network access, telemetry or update checks.** The app talks to nothing but the local shell. The Markdown viewer never loads remote images.
+- **No network access, telemetry or update checks.** Besides the shell, the app only runs local read-only tools for the sidebar (`git status`, `nettop`, `brew list`). The Markdown viewer never loads remote images.
 - **Killing a process always asks first.** The process list's terminate and force-quit actions confirm.
 - **Nothing waits on the shell.** PTY writes are non-blocking and queued; neither the main thread nor the io queue ever blocks on a program that does not read.
 - **Closing never silently kills work.** Closing a pane, a window or the app asks first when a program other than the idle shell holds the terminal (`CloseWarning`).
-- **⌘-click only opens `http`, `https` and `mailto`.** `file://` links are revealed in Finder; anything else beeps (`VTLinkPolicy`).
+- **⌘-click opens only `http`, `https` and `mailto` outside the app.** `file://` links and plain paths open in a viewer tab (a folder in a new terminal tab); anything else beeps (`VTLinkPolicy`).
+- **The viewer never runs a file.** Executables, scripts and bundles get «Mostrar en Finder», not «Abrir».
 
 ## Module map
 
 ```
-TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text.
+TerminalCore    Foundation only. Config, snippets, fuzzy search, palette ranking, commands, theme values, command outcome and duration text,
+                syntax highlighting, formats (JSON, Markdown links, text codec, line starts, file stamps), CSV and table model,
+                shell history, completion and quoting, prompt text, the app bundle of a process.
 TerminalPty     C. forkpty + window size. Swift cannot fork safely.
-SystemProbe     Darwin. Process names and the foreground process of a terminal; later CPU, memory, disks.
-TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty. TerminalSession (no AppKit), shell launch, parser state, our renderer, input, links, command blocks.
+SystemProbe     Darwin + IOKit. Processes, ports (TCP/UDP), traffic (nettop), CPU, GPU, memory, disks, network, battery, Mac info,
+                apps, Homebrew, file listing and folder sizes, git status, bounded commands.
+DataFormats     Foundation + Compression. ZIP and XLSX: read with budgets, patch-on-save.
+TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty + SystemProbe. TerminalSession (no AppKit), shell launch, parser state, our renderer, input, links, paste safety, command blocks.
 TerminalPanels  AppKit. Sidebar views, fed plain values; never sees the engine.
+TerminalViewers AppKit + PDFKit. File viewers behind FileViewerController; never sees the engine.
 TerminalUI      AppKit. Windows, panes (WorkspacePane), splits, the sidebar, close confirmation, the palette. Talks to the engine through TerminalSurface.
 TerminalH       Executable. Composition root: wires modules, builds the menu from AppCommand.
 ```
 
-User files live in `~/.config/terminal-h/` (`ConfigLocation.userDefault`). App resources (snippets, `shell-integration/` and the compiled `terminfo/`) live in the bundle's `Contents/Resources`; `TERMINAL_H_RESOURCES` overrides that path and `TERMINAL_H_CONFIG_DIR` overrides the config folder, for development and benchmarks.
+User files live in `~/.config/terminal-h/` (`ConfigLocation.userDefault`). App resources (snippets, `shell-integration/`, the prompt hooks in `shell/`, the compiled `terminfo/`, the icon and `THIRD_PARTY_NOTICES.md`) live in the bundle's `Contents/Resources`; `TERMINAL_H_RESOURCES` overrides that path and `TERMINAL_H_CONFIG_DIR` overrides the config folder, for development and benchmarks.

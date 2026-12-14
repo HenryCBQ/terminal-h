@@ -6,7 +6,7 @@ Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 - App de unos pocos MB; ~0,2 % de CPU en reposo (solo el parpadeo del cursor).
 - Paleta de comandos con más de 120 snippets en español (git, gh, aws, docker, brew, node, python…).
 - Bloques de comandos: cada comando se separa del anterior, los que fallan se marcan en rojo con su código y se ve cuánto tardó. Se recorren con ⌘↑/⌘↓ y se copian con ⌥⌘C (salida) y ⇧⌘C (comando). Ver [docs/bloques.md](docs/bloques.md).
-- Integración de shell (zsh/bash/fish): clic para mover el cursor, título y directorio actual.
+- Integración de shell (zsh, fish y bash de Homebrew): clic para mover el cursor, título y directorio actual.
 - Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial. Tu prompt (Starship o el que uses) se ve encima del editor, y la salida queda limpia, con solo `❯` delante de cada comando (zsh, fish y bash de Homebrew).
 - Pestañas propias con el icono del programa y su estado, barra de estado con carpeta, rama de git y resultado del último comando, y cinco temas (uno claro).
 - Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV y XLSX editables, imágenes y PDF; los enlaces entre archivos Markdown se siguen. Cada archivo va en su pestaña; se abre con ⌘clic sobre una ruta, doble clic en la barra lateral o `th archivo`.
@@ -21,6 +21,8 @@ Requisitos: Apple Silicon, macOS 14+, **Xcode** (App Store) y Homebrew. El insta
 git clone <tu-repo> terminal-h && cd terminal-h && ./install.sh
 ```
 
+Un solo comando: compila, firma y copia la app a `/Applications`, y crea el comando `th`. La primera vez también crea en tu llavero un certificado de firma propio y gratuito («terminal-h firma local»), para que macOS recuerde los permisos de la app entre actualizaciones; no hace falta cuenta de desarrollador de Apple. Para actualizar: `git pull && ./install.sh`.
+
 Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion.md).
 
 ## Atajos
@@ -29,7 +31,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 |---|---|
 | ⌘P / ⇧⌘P | Paleta de comandos (acciones, snippets y temas) |
 | ⌘T / ⌘N | Nueva pestaña / ventana (heredan el directorio actual) |
-| ⇧⌘] / ⇧⌘[ · ⌘1…9 | Cambiar de pestaña (también se arrastran para reordenarlas) |
+| ⇧⌘] / ⇧⌘[ · ⌘1…8 · ⌘9 | Pestaña siguiente / anterior · ir a esa pestaña · a la última (también se arrastran para reordenarlas) |
 | ⇧⌘W | Cerrar pestaña |
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |
 | ⌘] / ⌘[ | Panel siguiente / anterior |

@@ -19,4 +19,4 @@
 
 **Third-party attribution** does not go in a comment either: it lives in [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md), which ships inside the app bundle.
 
-`make arch` fails on any line starting with `//` under `Sources/` or `Tests/`.
+`make arch` fails on any line starting with `//` or `/*` in `.swift`, `.c` and `.h` files under `Sources/` or `Tests/`.

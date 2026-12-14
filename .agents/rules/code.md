@@ -20,14 +20,14 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 | `TerminalPty`    | libc (C target: `forkpty`, `TIOCSWINSZ`)                            | everything else                       |
 | `SystemProbe`    | Darwin, Foundation, IOKit                                           | AppKit, SwiftUI, every other module   |
 | `DataFormats`    | Foundation, Compression                                             | AppKit, SwiftUI, every other module   |
-| `TerminalEngine` | Foundation, AppKit, CoreText, GhosttyVt, TerminalPty, SystemProbe, TerminalCore | TerminalUI, TerminalPanels, TerminalViewers, SwiftUI |
+| `TerminalEngine` | Foundation, Darwin, os, AppKit, CoreGraphics, CoreText, GhosttyVt, TerminalPty, SystemProbe, TerminalCore | TerminalUI, TerminalPanels, TerminalViewers, SwiftUI |
 | `TerminalEngine/Session/` | as `TerminalEngine`, minus AppKit and CoreText             | AppKit, CoreText                      |
-| `TerminalPanels` | Foundation, AppKit, TerminalCore, SystemProbe                       | GhosttyVt, TerminalPty, TerminalEngine, TerminalViewers, TerminalUI, SwiftUI, WebKit |
+| `TerminalPanels` | Foundation, AppKit, CoreGraphics, CoreServices (FSEvents), TerminalCore, SystemProbe | GhosttyVt, TerminalPty, TerminalEngine, TerminalViewers, TerminalUI, SwiftUI, WebKit |
 | `TerminalViewers` | Foundation, AppKit, PDFKit, TerminalCore, DataFormats              | GhosttyVt, TerminalPty, SystemProbe, TerminalEngine, TerminalPanels, TerminalUI, SwiftUI, WebKit |
 | `TerminalUI`     | Foundation, AppKit, TerminalCore, TerminalEngine, TerminalPanels, TerminalViewers, SystemProbe | GhosttyVt, TerminalPty, SwiftUI, WebKit |
 | `TerminalH`      | Foundation, AppKit, TerminalCore, TerminalEngine, TerminalUI        | GhosttyVt, TerminalPty                |
 
-`GhosttyVt` is imported with `internal import` (`make arch` rejects a plain or public import) so its C types never leak out of `TerminalEngine`. The engine's public API is `TerminalEngine`, `TerminalSurface`, `TerminalSurfaceDelegate` and `TerminalAction`; `VTSurfaceView` and everything under it are internal.
+`GhosttyVt` is imported with `internal import` (`make arch` rejects a plain or public import) so its C types never leak out of `TerminalEngine`. The engine's public API is `TerminalEngine`, `TerminalSurface`, `TerminalSurfaceDelegate`, `TerminalAction`, `ShellActivity` and `FindState`; `VTSurfaceView` and everything under it are internal.
 
 `make arch` (`scripts/check-architecture.sh`) enforces the table.
 

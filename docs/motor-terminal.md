@@ -131,10 +131,10 @@ El paso 3 está hecho: libghostty-vt es el único motor. Se borraron GhosttyKit,
 
 **Sin hacer todavía:**
 
-- Buscar en el historial.
 - Ligaduras: las celdas se dibujan glifo a glifo.
 - Imágenes del protocolo de Kitty.
-- Editor de la línea de comandos. Los bloques de comandos ya están hechos: [bloques.md](bloques.md). El orden de lo pendiente está en [plan-por-fases.md](plan-por-fases.md).
+
+La búsqueda en el historial (fase C), los [bloques de comandos](bloques.md) y el editor de la línea de comandos (fase F) se hicieron después; el orden de lo pendiente está en [plan-por-fases.md](plan-por-fases.md).
 
 ## Cómo medir
 

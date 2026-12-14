@@ -4,9 +4,9 @@ Documentación para personas. Las reglas para agentes de código están en [`AGE
 
 | Documento                                        | Contenido                                                                      |
 | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| [Arquitectura](arquitectura.md)                  | Los nueve módulos, una terminal por dentro y cómo fluye una acción             |
+| [Arquitectura](arquitectura.md)                  | Los nueve módulos, una terminal por dentro, cómo fluye una acción y las carpetas del repositorio |
 | [Instalación](setup/instalacion.md)              | Cómo instalarla gratis en cualquier Mac y qué hacer si algo falla              |
-| [Desarrollo](setup/desarrollo.md)                | Comandos `make`, estructura de carpetas y cómo añadir una función              |
+| [Desarrollo](setup/desarrollo.md)                | Comandos `make`, cómo añadir una acción y snippets                             |
 | [Uso diario](uso.md)                             | Pestañas, editor de comandos, buscar, abrir archivos, barra lateral y temas    |
 | [Bloques de comandos](bloques.md)                | Qué muestra cada bloque, cómo seleccionarlo, recorrerlo y copiarlo             |
 | [Configuración](configuracion.md)                | Cada opción de `config.json` y `snippets.json`                                 |
@@ -27,4 +27,5 @@ El detalle y el porqué de cada fase están en [plan-por-fases.md](plan-por-fase
 | D | Visor de archivos: código con colores, JSON, config, Markdown, CSV y XLSX | Hecho |
 | E | Barra lateral: explorador, salud del sistema, procesos e inventario de apps | Hecho |
 | F | Editor de la línea de comandos e historial de comandos | Hecho |
+| — | Auditoría completa (seguridad, datos, rapidez), certificado de firma propio, enlaces Markdown, prompt en bash y fish, puertos UDP, git en el explorador, edición de XLSX | Hecho |
 | G | Perfiles para Claude, Antigravity y opencode; notificaciones; restaurar sesión | Pendiente |

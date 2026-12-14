@@ -40,7 +40,7 @@ run: ## Debug build packaged and launched
 bench: app ## Measure startup, idle and peak memory and a 25 MB cat on the release app
 	./scripts/bench.sh
 
-cert: ## Create the free self-signed code-signing certificate in the login keychain (once per Mac)
+cert: ## Create the free self-signed signing certificate in the login keychain (install.sh does it too)
 	./scripts/make-signing-cert.sh
 
 install: ## Build and install into /Applications

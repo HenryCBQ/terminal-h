@@ -9,7 +9,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** native Swift with AppKit, packaged with SwiftPM.
 - **Why:** the goals are startup time, memory and native macOS behaviour (IME, tabs, menus, accessibility). AppKit gives all of them with no runtime to ship. SwiftUI adds layout cost and is weak at text input and custom first-responder handling, which a terminal lives on.
-- **Consequence:** do not add SwiftUI views or a web view for the main UI. A future side panel may revisit this as its own decision.
+- **Consequence:** do not add SwiftUI views or a web view for the main UI.
 
 ## One engine: libghostty-vt with our own renderer
 
@@ -49,7 +49,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Free signing: a local self-signed certificate, ad hoc as fallback
 
-- **Decision:** the app is built from source on each Mac. `make cert` (`scripts/make-signing-cert.sh`) creates a self-signed code-signing identity, "terminal-h firma local", in the login keychain; `build-app.sh` signs with it when present and ad hoc (`codesign --sign -`) otherwise. No Developer ID, no notarization.
+- **Decision:** the app is built from source on each Mac. `scripts/make-signing-cert.sh` creates a self-signed code-signing identity, "terminal-h firma local", in the login keychain; `install.sh` runs it before every build (it does nothing when the identity exists; `TERMINAL_H_SKIP_CERT=1` skips it) and `make cert` runs it alone. `build-app.sh` signs with that identity when present and ad hoc (`codesign --sign -`) otherwise. No Developer ID, no notarization.
 - **Why a certificate at all:** an ad-hoc designated requirement is the binary's hash, so every rebuild looks like a new app to TCC and macOS asks for folder and accessibility permissions again. With a certificate the requirement is `certificate leaf = H"…"`, stable across rebuilds.
 - **Why:** personal use on two personally owned Macs; the user declined the paid Apple Developer program. A locally built app is not quarantined, so Gatekeeper does not block it.
 - **Consequence:** do not add notarization, Sparkle or a distribution pipeline. Distribution is `git clone && ./install.sh`.
@@ -69,7 +69,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 ## Shell integration and terminfo are Ghostty's
 
 - **Decision:** the app ships Ghostty's shell integration scripts (copied from the pinned `VT_TAG`) in `Contents/Resources/shell-integration` and its `xterm-ghostty` terminfo, compiled with `tic -x` from `Resources/terminfo/xterm-ghostty.terminfo`. `ShellLaunchBuilder` injects them like Ghostty does: `ZDOTDIR` for zsh, `XDG_DATA_DIRS` for fish, `--posix` + `ENV` for bash (but not `/bin/bash` 3.2, which the scripts do not support).
-- **Why:** OSC 133 prompt marks (click-to-move, future command blocks), OSC 7 working directory and titles for zsh, bash and fish without maintaining our own scripts. libghostty-vt implements exactly what `xterm-ghostty` declares.
+- **Why:** OSC 133 prompt marks (click-to-move, command blocks, the input editor), OSC 7 working directory and titles for zsh, bash and fish without maintaining our own scripts. libghostty-vt implements exactly what `xterm-ghostty` declares.
 - **Consequence:** `scripts/build-app.sh` fails without `vendor/shell-integration`. Without the compiled terminfo the shell falls back to `TERM=xterm-256color`.
 
 ## Scrollback has a byte cap as well as a line count
@@ -92,7 +92,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## ⌘-click opens only web and mail links
 
-- **Decision:** `VTLinkPolicy` opens `http`, `https` and `mailto`, reveals `file://` in Finder, and rejects every other scheme. Holding ⌘ over a link shows its destination as a tooltip.
+- **Decision:** `VTLinkPolicy` opens `http`, `https` and `mailto` outside the app, hands `file://` links to the viewer (see below), and rejects every other scheme. Holding ⌘ over a link shows its destination as a tooltip.
 - **Why:** an OSC 8 link shows one text and can point anywhere, including `file:///…/Something.app` or a custom URL scheme that launches an app.
 - **Consequence:** widen the list only for a scheme that cannot run code.
 
@@ -104,9 +104,9 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## ⌘-click on a file path opens a viewer, not Finder
 
-- **Decision:** `VTLinkPolicy.file` (for `file://` links and plain paths found by `VTPathDetector`) asks the delegate to open the file; `TerminalUI` opens it in a `FileViewerPane` next to the terminal, or a new tab for a folder. Paths resolve against the terminal's working directory and must exist.
+- **Decision:** `VTLinkPolicy.file` (for `file://` links and plain paths found by `VTPathDetector`) asks the delegate to open the file; `TerminalUI` opens it in a new tab holding a `FileViewerPane`, or focuses the tab where it is already open (paths compared after resolving symlinks); a folder opens a new terminal tab. Paths resolve against the terminal's working directory and must exist.
 - **Why:** reading a file the terminal just mentioned (an error at `src/app.swift:42`, a CSV a script wrote) is the common case; Finder was a detour. Opening a viewer runs nothing.
-- **Consequence:** the viewer never executes a file. `.app` bundles and other packages still go to Finder.
+- **Consequence:** the viewer never executes a file. `.app` bundles and other packages are folders, so they open a terminal tab; the viewer's binary screen offers «Mostrar en Finder» for executables.
 
 ## Tabs are drawn by the app, not by macOS
 

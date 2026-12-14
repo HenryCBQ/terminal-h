@@ -21,6 +21,10 @@ if [[ ! -d "$ROOT/vendor/GhosttyVt.xcframework" ]] || [[ ! -d "$ROOT/vendor/shel
   "$ROOT/scripts/build-ghostty-vt.sh"
 fi
 
+if [[ "${TERMINAL_H_SKIP_CERT:-0}" != 1 ]]; then
+  "$ROOT/scripts/make-signing-cert.sh" || echo "  No se pudo crear el certificado; la app se firmará ad hoc (puedes reintentar con make cert)."
+fi
+
 "$ROOT/scripts/build-app.sh" release
 
 if [[ ! -w "$DEST" ]]; then DEST="$HOME/Applications"; mkdir -p "$DEST"; fi
@@ -42,9 +46,6 @@ EOF
 chmod +x "$BIN_DIR/th"
 
 echo "✓ terminal-h instalado en $DEST/terminal-h.app"
-if ! security find-identity -p codesigning 2>/dev/null | grep -qF '"terminal-h firma local"'; then
-  echo "  Consejo: ejecuta «make cert» una vez para que macOS recuerde los permisos entre instalaciones."
-fi
 if [[ "$RUNNING" == 1 ]]; then
   echo "  terminal-h sigue abierta con la versión anterior: ciérrala (⌘Q) y ábrela de nuevo para usar la nueva."
 else

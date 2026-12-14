@@ -29,17 +29,22 @@ Qué hace `install.sh`:
 
 1. Comprueba Xcode y Zig, e instala Zig si falta.
 2. Compila libghostty-vt si no existe o si cambió la versión fijada (alrededor de un minuto, solo la primera vez). Lo compila en `~/.cache/terminal-h`.
-3. Compila la app en modo release y la firma localmente: con tu certificado propio si lo creaste con `make cert`, y si no, con firma ad hoc.
-4. La copia a `/Applications` (o a `~/Applications` si no hay permiso) y crea el comando `th` en `~/.local/bin`.
-5. La abre. Si ya estaba abierta no la cierra: reiníciala tú cuando te venga bien.
+3. Crea tu certificado de firma propio si todavía no existe (ver abajo). Si ya existe, no lo toca.
+4. Compila la app en modo release y la firma con ese certificado (si no se pudo crear, con firma ad hoc).
+5. La copia a `/Applications` (o a `~/Applications` si no hay permiso) y crea el comando `th` en `~/.local/bin`.
+6. La abre. Si ya estaba abierta no la cierra: reiníciala tú cuando te venga bien.
 
-## Certificado propio (recomendado)
+## Certificado propio
 
-```bash
-make cert
-```
+No tienes que hacer nada: `install.sh` lo crea la primera vez. Es un certificado de firma de código autofirmado llamado «terminal-h firma local», guardado en tu llavero de inicio de sesión; es gratis, no necesita cuenta de Apple y dura 10 años.
 
-Crea una vez, en tu llavero de inicio de sesión, un certificado de firma de código autofirmado llamado «terminal-h firma local» (gratis, sin cuenta de Apple; dura 10 años). A partir de ahí `install.sh` firma siempre con él, y macOS reconoce la app como la misma después de cada compilación: los permisos que le diste (carpetas, accesibilidad, etc.) no se vuelven a pedir. La primera firma puede preguntar si `codesign` puede usar la clave: elige «Permitir siempre». En el segundo Mac, ejecútalo también allí.
+Para qué sirve: con firma ad hoc, cada compilación es una app «nueva» para macOS y vuelve a pedir los permisos (carpetas, accesibilidad…). Firmada con el certificado, macOS la reconoce como la misma y los recuerda.
+
+- La primera firma puede preguntar si `codesign` puede usar la clave del llavero: elige «Permitir siempre».
+- Cada Mac tiene su propio certificado: el segundo Mac lo crea en su primer `./install.sh`.
+- `make cert` hace solo este paso, sin compilar (por ejemplo, para crearlo antes de `make app`).
+- `TERMINAL_H_SKIP_CERT=1 ./install.sh` instala sin crearlo; la app se firma ad hoc.
+- Para quitarlo: abre **Acceso a Llaveros**, busca «terminal-h firma local» y bórralo (el certificado y su clave).
 
 ## Actualizar
 

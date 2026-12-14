@@ -15,6 +15,9 @@
 | `make app`     | Arma la app en modo release en `build/`                             |
 | `make bench`   | Arma la app en release y mide arranque, memoria y un `cat` de 25 MB ([cómo](../motor-terminal.md#cómo-medir)) |
 | `make install` | Igual que `./install.sh`                                            |
+| `make cert`    | Crea solo el certificado de firma propio (`install.sh` también lo crea si falta) |
+| `make icon`    | Regenera `Resources/AppIcon.icns`                                   |
+| `make help`    | Lista estos comandos                                                |
 | `make clean`   | Borra `.build/` y `build/` (no toca `vendor/`)                      |
 
 ## Añadir una acción nueva

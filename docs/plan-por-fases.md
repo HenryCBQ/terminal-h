@@ -22,7 +22,7 @@ A va primero porque es pequeña y arregla lo que ya molesta. B va antes que D y 
 
 ## Resultado de las fases A y B (12 de diciembre de 2026)
 
-Arreglados los hallazgos 1 a 12 y el 14, cada uno con su prueba. Queda abierto el 13 (`th archivo`), que pertenece a la fase D.
+Arreglados los hallazgos 1 a 12 y el 14, cada uno con su prueba. El 13 (`th archivo`) se arregló después, en la fase D.
 
 | Medida (mediana de 5, intercalando versiones en el mismo Mac) | Antes | Después |
 | --- | --- | --- |
@@ -56,8 +56,22 @@ Lo que se quedó fuera o cambió respecto al plan:
 - **Sin ligaduras.** Piden dar forma al texto por tramos y cuestan en cada fotograma; quedan para cuando `make bench` diga que caben.
 - **La búsqueda ignora mayúsculas solo en letras sin tilde** (es lo que ofrece libghostty-vt).
 - **El editor de comandos necesita la integración de shell.** Sin ella (`ssh` a otra máquina, otro shell) la terminal funciona como antes.
+- **No se hicieron:** relleno y espaciado configurables, el JSON plegable por nodos, la temperatura en el panel de sistema y el mapeo en memoria de archivos grandes (se leen por partes). La barra de estado es una por ventana, no por panel, y el Markdown usa un renderizador propio en lugar de `AttributedString(markdown:)`.
+
+## Auditoría del 13 de diciembre de 2026
+
+Una revisión completa (motor, interfaz, visores, paneles y sondas) encontró unos 60 problemas; están todos arreglados, cada uno con su prueba cuando no necesita una ventana. Los que más se notan:
+
+- **Seguridad:** un programa ya no puede leer tu portapapeles (OSC 52); el shell no hereda descriptores de la app; un nombre de carpeta con salto de línea no puede colar un comando; «Terminar proceso» comprueba que el PID sigue siendo el mismo proceso; pegar varias líneas sin pegado protegido pregunta antes; un XLSX, ZIP o imagen preparados no pueden agotar la memoria; el visor nunca ejecuta un archivo; los snippets entrecomillan lo que escribes.
+- **Datos:** ⌘S ya no puede truncar un archivo que creció; `config.json` no se reemplaza si no se puede leer; los guardados son atómicos y no cambian la codificación sin preguntar; Esc en el editor se puede deshacer.
+- **Rapidez:** cargas, recargas, Markdown, listados de carpetas, rama de git y completado fuera del hilo principal; pestañas en segundo plano y paneles tapados dejan de trabajar; caché de glifos; historial y búsqueda difusa más rápidos.
+- **Pendientes que se resolvieron a la vez:** certificado de firma propio, enlaces entre archivos Markdown, prompt encima del editor en bash y fish, puertos UDP, estado de git en el explorador y edición de XLSX.
+
+Se mantiene a propósito un detalle: al ocultarse el editor, la terminal cambia de tamaño y un programa a pantalla completa recibe un aviso de redimensión justo al arrancar ([decisions.md](../.agents/decisions.md)).
 
 ## Hallazgos
+
+Estado: los 14 están arreglados (1 a 12 y 14 en las fases A y B, 13 en la D). Las tablas describen el código del commit `ba323ca`; los números de línea son de entonces.
 
 ### Bugs confirmados con pruebas
 
@@ -89,7 +103,7 @@ Lo que se quedó fuera o cambió respecto al plan:
 - **Dónde se va el tiempo:** el dibujo es CoreText en CPU sobre la capa de la vista. Cuando la salida hace scroll, todas las filas quedan sucias y se redibuja la pantalla entera, celda por celda. En una ventana grande a 120 Hz eso es el cuello de botella probable, pero **no está medido**.
 - **Antes de optimizar, medir.** La Fase A añade `make bench`, que automatiza el procedimiento de [motor-terminal.md](motor-terminal.md) § Cómo medir, y marcas `os_signpost` en leer y dibujar, para comparar cada cambio. Solo si las medidas lo piden se pasa el dibujo a Metal con un atlas de glifos (Fase G).
 
-### Arquitectura
+### Arquitectura (antes de la fase B; ya resuelto)
 
 - **`VTSurfaceView` hace de todo** (~1.400 líneas en cinco archivos): el PTY, el motor, la cola de E/S, el dibujo, el teclado, el ratón, la selección y los bloques. Los paneles que vienen (procesos, monitor, visor) necesitan saber cosas de una sesión (proceso en primer plano, directorio, último comando) sin pasar por una vista.
 - **El espacio de trabajo solo sabe de terminales.** `PaneContainer` y `TerminalPane` no admiten otro tipo de panel, así que un visor de CSV no puede ir en una división al lado de una terminal.
@@ -117,18 +131,18 @@ Objetivo: que cada función nueva sea un archivo o un módulo nuevo, no más có
 
 1. **`TerminalSession`** (en `TerminalEngine`, sin AppKit): PTY, motor, cola de E/S, bloques, proceso en primer plano y directorio. `VTSurfaceView` pasa a ser solo vista: dibuja y traduce eventos.
 2. **Paneles genéricos:** `TerminalPane` se convierte en un caso de un protocolo `WorkspacePane` (terminal, visor de archivo, más adelante otros). Las divisiones, el foco y ⌘W funcionan igual para todos.
-3. **Barra lateral:** la ventana pasa a `NSSplitViewController` con una barra lateral plegable (⌘B o ⌘0) y el árbol de paneles a la derecha.
+3. **Barra lateral:** la ventana pasa a `NSSplitViewController` con una barra lateral plegable (⌘B) y el árbol de paneles a la derecha.
 4. **Módulos nuevos**, con sus reglas en `make arch`. Los marcados con † llegan en la fase D:
 
 ```
 TerminalCore    + Highlight/ † (resaltado de sintaxis), Tabular/ † (CSV)   Solo Foundation
 DataFormats †   XLSX (zip + XML con Compression de Apple)                 Foundation
-SystemProbe     Procesos hoy; CPU, memoria, disco, red y batería en la E   Darwin, sin AppKit
+SystemProbe     Procesos; CPU, memoria, disco, red y batería en la E      Darwin, sin AppKit
 TerminalViewers † Visor de código, tabla, Markdown, imagen, PDF           AppKit, Core, DataFormats
-TerminalPanels  Barra lateral hoy; explorador, monitor, procesos, apps     AppKit, Core, SystemProbe
+TerminalPanels  Barra lateral; explorador, monitor, procesos, apps        AppKit, Core, SystemProbe
 ```
 
-Ni los visores ni los paneles importan `TerminalEngine`: hablan con la terminal a través de `TerminalUI`, como hoy la paleta.
+Ni los visores ni los paneles importan `TerminalEngine`: hablan con la terminal a través de `TerminalUI`, como la paleta.
 
 ## Fase C — Identidad visual y búsqueda (hecha)
 

@@ -10,7 +10,7 @@ Las pestañas están en la barra superior, junto a los botones de la ventana. Ca
 - **el nombre** de la carpeta, o el del programa mientras corre;
 - **un punto** de color de acento mientras algo corre, y rojo si el último comando falló.
 
-Arrástralas para reordenarlas. Al pasar el ratón por encima aparece la ✕ para cerrarlas, y el clic central también las cierra. ⌘T abre una pestaña en la misma carpeta y ⌘1…9 salta a una. ⌘N abre otra ventana.
+Arrástralas para reordenarlas. Al pasar el ratón por encima aparece la ✕ para cerrarlas, y el clic central también las cierra. ⌘T abre una pestaña en la misma carpeta, ⌘1…8 salta a esa pestaña y ⌘9 a la última. ⌘N abre otra ventana.
 
 Dentro de una pestaña, ⌘D y ⇧⌘D la dividen en paneles de terminal. Cada archivo que abres va en su propia pestaña, al lado de la actual; cerrarla (✕ o ⌘W) no toca la terminal.
 
@@ -24,7 +24,7 @@ Abajo se ven la carpeta del panel activo, la rama de git y cómo terminó el úl
 
 Cuando el shell espera un comando, abajo aparece un editor de texto de macOS de verdad. Es el único sitio donde se escribe: la terminal oculta su cursor, y si haces clic en ella o tecleas con el foco en ella, el texto va al editor.
 
-Encima del editor se ve tu prompt de siempre, con sus colores: carpeta, rama de git, versión de Node, etc. (Starship, oh-my-zsh o el que tengas). En la salida, cada comando queda solo con un `❯` delante, verde si el anterior salió bien y rojo si falló, así la salida no se mezcla con el prompt. Funciona con zsh, fish y bash de Homebrew (4.4 o más nuevo); con el `/bin/bash` de macOS el prompt se queda en la terminal. Con `inputEditor` en `false` el prompt vuelve a la terminal.
+Encima del editor se ve tu prompt de siempre, con sus colores: carpeta, rama de git, versión de Node, etc. (Starship, oh-my-zsh o el que tengas). En la salida, cada comando queda solo con un `❯` delante, verde si el anterior salió bien y rojo si falló, así la salida no se mezcla con el prompt. Funciona con zsh, fish y bash de Homebrew (4.4 o más nuevo); con el `/bin/bash` de macOS el prompt se queda en la terminal. Con `inputEditor` en `false` el prompt vuelve a la terminal en las pestañas nuevas.
 
 | Tecla | Qué hace |
 | --- | --- |
@@ -45,11 +45,11 @@ El comando se colorea mientras escribes: en verde y negrita si el programa exist
 
 El historial junta el de tu shell (zsh, bash y fish) con lo que ejecutas en terminal-h. Se lee la primera vez que lo usas, en segundo plano.
 
-Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa, desde la primera (una contraseña de `sudo` escrita enseguida va a `sudo`). Esc borra lo escrito y ⌘Z lo recupera.
+Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa, desde la primera (una contraseña de `sudo` escrita enseguida va a `sudo`).
 
-Si pegas varias líneas en un programa que no protege el pegado (el `/bin/bash` de macOS, un `ssh` a otra máquina), terminal-h pregunta «¿Pegar varias líneas?» antes, porque cada línea se ejecutaría al llegar. Funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre.
+El editor funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre. Con el `/bin/bash` de macOS, o con el editor desactivado, tu prompt sigue saliendo en la terminal tal cual.
 
-Con bash o fish, o con el editor desactivado, tu prompt sigue saliendo en la terminal tal cual.
+Si pegas varias líneas en un programa que no protege el pegado (el `/bin/bash` de macOS, un `ssh` a otra máquina), terminal-h pregunta «¿Pegar varias líneas?» antes, porque cada línea se ejecutaría al llegar. Esto pasa con o sin integración de shell.
 
 ## Buscar en la salida
 
@@ -63,10 +63,10 @@ Hay cuatro formas de abrir un archivo en una pestaña nueva:
 
 - **⌘clic sobre una ruta** en la salida: `src/app.swift`, `./datos.csv` o `Sources/App.swift:42`, que salta a la línea 42. La ruta se busca desde la carpeta de la terminal. Con ⌘ pulsado, el destino aparece al pasar el ratón.
 - **`th archivo`** desde cualquier terminal; `th carpeta` abre una pestaña en esa carpeta.
-- **⌘O**, o doble clic en el explorador de la barra lateral.
+- **⌘O**.
+- **Doble clic** en el explorador de la barra lateral.
 
-Si el archivo ya está abierto, se va a su pestaña.
-- **Arrastrar** el archivo a la ventana pega su ruta en el comando, como antes.
+Si el archivo ya está abierto, se va a su pestaña. Arrastrar un archivo a la ventana no lo abre: pega su ruta en el comando, entrecomillada si hace falta.
 
 Qué se ve según el tipo:
 
@@ -77,9 +77,12 @@ Qué se ve según el tipo:
 | Markdown | Renderizado (títulos, listas y tareas ☐/☑, tablas con columnas alineadas, citas, código con colores, imágenes locales) o «Fuente» para editarlo. Los enlaces web se abren en el navegador; un enlace a otro archivo (`otro.md`, `../docs/uso.md#instalar`) lo abre en su pestaña, o salta a ella si ya está abierto, y un enlace `#sección` lleva a ese título; las imágenes remotas se muestran como `[imagen: texto]` |
 | CSV y TSV | Tabla con cabecera fija; se ordena, se filtra y se edita con doble clic; ⌘S guarda |
 | XLSX | Tabla por hoja; doble clic edita una celda y ⌘S guarda. Solo cambian las celdas que tocaste: formatos, fórmulas y el resto del libro quedan como estaban, y Excel recalcula las fórmulas al abrirlo. Libros de más de 64 MB se abren solo para leer |
-| Imágenes y PDF | Vista previa |
+| Imágenes y PDF | Vista previa; las imágenes enormes se reducen al mostrarlas |
+| Otros archivos | «Abrir con la app predeterminada», o «Mostrar en Finder» si es un programa o un script: el visor nunca ejecuta nada |
 
-Nada se guarda sin ⌘S. Si el archivo cambia en el disco mientras lo tienes abierto, se recarga solo; si tú también lo cambiaste, te pregunta. Cerrar un archivo con cambios sin guardar pide confirmación.
+Nada se guarda sin ⌘S, y al guardar el archivo se reemplaza de una vez (si el disco se llena a mitad, el original queda intacto). Si el archivo cambia en el disco mientras lo tienes abierto, se recarga solo; si tú también lo cambiaste, te pregunta. Cerrar un archivo con cambios sin guardar pide confirmación.
+
+Los archivos de texto de más de 50 MB se abren solo para leer, con sus primeros 2 MB. Cada archivo se guarda en su codificación: uno en Windows-1252 (como los CSV que exporta Excel en español) sigue en Windows-1252, y si escribes algo que no cabe en ella (un emoji, por ejemplo), pregunta antes de pasarlo a UTF-8 («Guardar en UTF-8»).
 
 Para dar color a `cat` dentro de la propia terminal, instala [`bat`](https://github.com/sharkdp/bat) (`brew install bat`): la terminal no sabe qué tipo de archivo escupe `cat`.
 

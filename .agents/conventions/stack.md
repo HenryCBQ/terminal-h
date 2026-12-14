@@ -11,14 +11,14 @@
 | Language mode     | Swift 5                                             | `Package.swift` ([decisions.md](../decisions.md)) |
 | Tests             | swift-testing (`import Testing`)                    | `Tests/`                                 |
 | Formatter         | `swift format` bundled with the toolchain           | `.swift-format`                          |
-| libghostty-vt     | vt-1.1.0 (stable 1.x C ABI)                         | `scripts/build-ghostty-vt.sh` (`VT_TAG`) |
-| Zig               | 0.17.1 (Homebrew), required only to build libghostty-vt | `install.sh`                         |
+| libghostty-vt     | vt-1.1.0 (stable 1.x C ABI)                         | `scripts/build-ghostty-vt.sh` (`VT_TAG`, `VT_COMMIT`) |
+| Zig               | whatever Homebrew provides (0.17.1 tested), required only to build libghostty-vt | installed, not pinned, by `install.sh` |
 | terminfo          | `xterm-ghostty` from Ghostty v1.4.0, compiled with `tic -x` | `Resources/terminfo/`, `scripts/build-app.sh` |
 | App version       | `VERSION` file                                      | `scripts/build-app.sh`                   |
 
 ## Runtime dependencies
 
-None besides the system frameworks and libghostty-vt (`libghostty-vt.a`), linked statically together with `libc++`. The release `.app` is self-contained: 3.1 MB, of which the binary is 1.9 MB.
+None besides the system frameworks and libghostty-vt (`libghostty-vt.a`), linked statically together with `libc++`. The release `.app` is self-contained: 5.1 MB, of which the binary is 3.8 MB (measured with `make app` on 13 December 2026).
 
 ## What libghostty-vt brings
 

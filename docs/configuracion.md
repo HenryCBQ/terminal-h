@@ -1,8 +1,8 @@
 # Configuración
 
-Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica los cambios con ⇧⌘R, sin reiniciar: la fuente, el historial, el cursor y su parpadeo cambian también en las terminales ya abiertas. `shell` y `shellIntegration` solo afectan a las terminales nuevas.
+Todo vive en `~/.config/terminal-h/`. Abre la configuración con ⌘, y aplica los cambios con ⇧⌘R, sin reiniciar: la fuente, el historial, el cursor y su parpadeo cambian también en las terminales ya abiertas. `shell`, `shellIntegration` e `inputEditor` (el prompt encima del editor) solo afectan a las terminales nuevas.
 
-Si tu `config.json` se creó con una versión anterior, puede tener `"scrollback": 10000` escrito. La app nunca reescribe tu archivo: sube el número a mano si quieres más historial.
+Si tu `config.json` se creó con una versión anterior, puede tener `"scrollback": 10000` escrito. La app no reescribe tu archivo (solo cambia la clave `"theme"` cuando eliges un tema): sube el número a mano si quieres más historial.
 
 ## `config.json`
 
@@ -15,6 +15,9 @@ Si tu `config.json` se creó con una versión anterior, puede tener `"scrollback
 | `optionAsMeta`     | `false`     | `true` hace que ⌥ actúe como Alt (útil en Emacs o para saltar palabras), pero impide escribir tildes y ñ con ⌥ |
 | `cursorStyle`      | `"bar"`     | `bar`, `block` o `underline`                                                              |
 | `cursorBlink`      | `true`      | Cursor parpadeante                                                                        |
+| `theme`            | `"medianoche"` | Tema: `medianoche`, `grafito`, `oceano`, `brasa` o `papel` (claro). También se elige desde la paleta o **Ver › Tema** |
+| `inputEditor`      | `true`      | Editor de comandos bajo la terminal, con tu prompt encima. Necesita `shellIntegration` |
+| `statusBar`        | `true`      | Barra de estado inferior (carpeta, rama de git, resultado del último comando)            |
 | `shellIntegration` | `true`      | Integración de shell (zsh, fish y bash de Homebrew): [bloques de comandos](bloques.md), clic para mover el cursor, título y directorio actual |
 
 Si el archivo tiene un error, la app arranca con los valores por defecto y lo anota en el registro del sistema (`log stream --predicate 'process == "TerminalH"'`).

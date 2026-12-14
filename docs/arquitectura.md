@@ -16,17 +16,17 @@ TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  Termina
 
 | Módulo            | Qué contiene                                                                                         | Depende de                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), JSON (`Formats/`), CSV (`Tabular/`), historial del shell (`History/`), completado e historial del editor (`Input/`) | Solo Foundation |
+| `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), formatos (`Formats/`: JSON, enlaces Markdown, codificación de texto, líneas, cambios en disco y qué cargar de un archivo), CSV y el modelo de tabla (`Tabular/`), historial del shell (`History/`), completado, historial y entrecomillado del editor (`Input/`), el prompt con sus colores (`Shell/`) y la app a la que pertenece un proceso (`Processes/`) | Solo Foundation |
 | `TerminalPty`     | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
-| `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, sus puertos en escucha (libproc) y su tráfico (`nettop`), apps instaladas y Homebrew | Darwin, IOKit |
+| `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, sus puertos TCP en escucha y UDP abiertos (libproc) y su tráfico (`nettop`), apps instaladas y Homebrew, el listado y el peso de carpetas (`Files/`), el estado de git (`git status`) y comandos con tiempo límite (`BoundedCommand`) | Darwin, IOKit |
 | `DataFormats`     | ZIP y XLSX (con `Compression` de Apple): lectura, y al guardar reescribe solo las hojas editadas                                                 | Foundation, Compression        |
 | `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
 | `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core, SystemProbe |
 | `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, Core, DataFormats |
-| `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, Core, Engine, Panels, Viewers |
+| `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, Core, Engine, Panels, Viewers, SystemProbe |
 | `TerminalH`       | El ejecutable: conecta las piezas, construye el menú a partir de `AppCommand` y abre los archivos de `th` | Todos                          |
 
-Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. Ni los paneles ni los visores ven el motor. `make arch` comprueba estas reglas.
+Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, un protocolo que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. Ni los paneles ni los visores ven el motor. `make arch` comprueba estas reglas.
 
 ## Paneles y barra lateral
 
@@ -40,7 +40,7 @@ La barra lateral (⌘B) se crea la primera vez que la abres, para no gastar nada
 
 ## El editor de comandos
 
-`CommandInputView` es un `NSTextView` debajo de la terminal que solo aparece cuando el shell espera un comando. Al pulsar ↵ llama a `TerminalSurface.execute`: borra lo que hubiera en la línea del shell (⌃E ⌃U), teclea el comando y un retorno de carro en una sola escritura. Solo los comandos de varias líneas van como pegado, con el retorno 50 ms después. El shell lo ejecuta y lo guarda en su historial como siempre. Mientras el editor está activo, la terminal oculta su cursor y un clic en ella devuelve el foco al editor. Mientras corre un programa se oculta, tras 150 ms para no parpadear con los comandos rápidos; en esos 150 ms ya se ve atenuado y las teclas van al programa, no al editor.
+`CommandInputView` es un `NSTextView` debajo de la terminal que solo aparece cuando el shell espera un comando. Al pulsar ↵ llama a `TerminalSurface.execute`: borra lo que hubiera en la línea del shell (⌃E ⌃U), teclea el comando y un retorno de carro en una sola escritura. Solo los comandos de varias líneas o con caracteres de control van como pegado, con el retorno 50 ms después. El shell lo ejecuta y lo guarda en su historial como siempre. Mientras el editor está activo, la terminal oculta su cursor y un clic en ella devuelve el foco al editor. Mientras corre un programa se oculta, tras 150 ms para no parpadear con los comandos rápidos; en esos 150 ms ya se ve atenuado y las teclas van al programa, no al editor.
 
 ### El prompt encima del editor
 
@@ -70,7 +70,7 @@ shell ⇄ PTY (no bloqueante) ⇄ cola de E/S ⇄ libghostty-vt ──▶ VTFram
 
 La paleta (⌘P) usa los mismos `AppCommand`, así que cualquier acción nueva aparece en el menú y en la paleta a la vez.
 
-Las teclas con ⌘ no llegan al shell: la terminal las devuelve a AppKit, que las resuelve con el menú. Las acciones que actúan sobre una terminal (tamaño de letra, limpiar, bloques) viajan como `TerminalAction` hasta el panel activo, que las aplica en su `VTSurfaceView`.
+Las teclas con ⌘ no llegan al shell: la terminal las devuelve a AppKit, que las resuelve con el menú. Las acciones que actúan sobre una terminal (limpiar, copiar, pegar, bloques) viajan como `TerminalAction` hasta el panel activo, que las aplica en su `VTSurfaceView`.
 
 ## Archivos del usuario
 
@@ -85,17 +85,17 @@ En `~/.config/terminal-h/`:
 
 ```
 Sources/
-  TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/
+  TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/ Shell/ (PromptText)
                   Highlight/ Formats/ (JSON, enlaces Markdown, codificación de texto, líneas, sellos de archivo)
                   Tabular/ History/ Input/ Processes/ (AppBundle)
   DataFormats/    ZipArchive, ZipWriter, XLSXWorkbook, XLSXEditor
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
   SystemProbe/    Files/ (listado y peso de carpetas), estado de git, procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
-                  Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder)
+                  Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder, VTSearch)
                   Shell/ (ShellLaunch, PseudoTerminal)  Input/ (VTEncoders, VTKeymap)
-                  Rendering/ (VTFont, dibujo, VTBoxDrawing)
-                  Surface/ (VTSurfaceView, teclado, ratón, bloques, búsqueda, barra de desplazamiento,
+                  Rendering/ (VTFont, dibujo, VTBoxDrawing, VTGlyphCache)
+                  Surface/ (VTSurfaceView, teclado, ratón, pegado, bloques, búsqueda, barra de desplazamiento,
                             VTLinkDetector, VTPathDetector, VTLinkPolicy, VTCursorMotion)
   TerminalPanels/ Sidebar/ y una carpeta por sección
   TerminalViewers/ FileViewerController y un visor por tipo
@@ -106,5 +106,6 @@ Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  Term
                   TerminalPanelsTests/  TerminalViewersTests/
 Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/{zsh,bash,fish}/ (prompt encima del editor)  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
+                  make-signing-cert.sh
 vendor/           GhosttyVt.xcframework y shell-integration/ (no están en git; los crea `make engine`)
 ```
