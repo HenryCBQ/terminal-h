@@ -28,6 +28,8 @@ struct MarkdownStyle {
     static let compactTableWidth = 360.0
     static let maximumImageSize = NSSize(width: 760, height: 560)
     static let maximumImageBytes = 4_000_000
+    static let imageBackingScale: CGFloat = 2
+    static let maximumImagePixelSize = Int(max(maximumImageSize.width, maximumImageSize.height) * imageBackingScale)
 
     let bodyFont: NSFont
     let codeFont: NSFont

@@ -28,7 +28,7 @@ public struct ProcessEntry: Equatable, Sendable {
 }
 
 public final class ProcessSampler {
-    private struct StartTime: Equatable {
+    private struct StartTime: Hashable {
         let seconds: UInt64
         let microseconds: UInt64
     }
@@ -38,10 +38,39 @@ public final class ProcessSampler {
         let nanoseconds: UInt64
     }
 
-    private struct CachedName {
+    private struct NameKey: Hashable {
+        let pid: Int32
+        let start: StartTime?
         let command: String
+    }
+
+    private struct CachedName {
         let display: String
         let path: String
+    }
+
+    private struct Reading {
+        let parentPID: Int32
+        let uid: uid_t
+        let command: String
+        let start: StartTime?
+        let task: proc_taskinfo?
+
+        init(parentPID: Int32, uid: uid_t, command: String, start: StartTime?, task: proc_taskinfo?) {
+            self.parentPID = parentPID
+            self.uid = uid
+            self.command = command
+            self.start = start
+            self.task = task
+        }
+
+        init(_ all: proc_taskallinfo) {
+            self.init(
+                parentPID: Int32(bitPattern: all.pbsd.pbi_ppid), uid: all.pbsd.pbi_uid,
+                command: CString.decode(tuple: all.pbsd.pbi_comm),
+                start: StartTime(seconds: all.pbsd.pbi_start_tvsec, microseconds: all.pbsd.pbi_start_tvusec),
+                task: all.ptinfo)
+        }
     }
 
     private static let spareSlots = 64
@@ -49,8 +78,12 @@ public final class ProcessSampler {
     private var previousTimes: [Int32: CPUTime] = [:]
     private var previousSampleNanoseconds: UInt64?
     private var userNames: [uid_t: String] = [:]
-    private var cachedNames: [Int32: CachedName] = [:]
+    private var cachedNames: [NameKey: CachedName] = [:]
+    private var restricted: Set<Int32> = []
     private let ticksToNanoseconds: Double
+    private let currentUser = getuid()
+
+    public private(set) var lastInfoCallCount = 0
 
     public init() {
         var timebase = mach_timebase_info_data_t()
@@ -63,15 +96,17 @@ public final class ProcessSampler {
         let elapsed = previousSampleNanoseconds.map { now > $0 ? Double(now - $0) : 0 } ?? 0
         previousSampleNanoseconds = now
         var times: [Int32: CPUTime] = [:]
-        var names: [Int32: CachedName] = [:]
+        var names: [NameKey: CachedName] = [:]
+        var stillRestricted: Set<Int32> = []
+        lastInfoCallCount = 0
         let entries = Self.allPIDs().compactMap { pid -> ProcessEntry? in
-            guard let info = Self.shortInfo(pid) else { return nil }
-            let command = CString.decode(tuple: info.pbsi_comm)
-            let name = cachedName(pid, command: command)
-            names[pid] = name
-            let task = Self.taskInfo(pid)
+            guard let reading = read(pid) else { return nil }
+            if reading.task == nil { stillRestricted.insert(pid) }
+            let key = NameKey(pid: pid, start: reading.start, command: reading.command)
+            let name = cachedNames[key] ?? Self.name(pid, command: reading.command)
+            names[key] = name
             var cpu = 0.0
-            if let task, let start = Self.startTime(pid) {
+            if let task = reading.task, let start = reading.start {
                 let time = CPUTime(
                     start: start,
                     nanoseconds: UInt64(Double(task.pti_total_user + task.pti_total_system) * ticksToNanoseconds))
@@ -83,20 +118,33 @@ public final class ProcessSampler {
                 }
             }
             return ProcessEntry(
-                pid: pid, parentPID: Int32(bitPattern: info.pbsi_ppid), name: name.display,
-                user: userName(info.pbsi_uid), cpu: cpu, memory: task?.pti_resident_size ?? 0,
-                threads: Int(task?.pti_threadnum ?? 0), path: name.path, uid: info.pbsi_uid)
+                pid: pid, parentPID: reading.parentPID, name: name.display, user: userName(reading.uid), cpu: cpu,
+                memory: reading.task?.pti_resident_size ?? 0, threads: Int(reading.task?.pti_threadnum ?? 0),
+                path: name.path, uid: reading.uid)
         }
         previousTimes = times
         cachedNames = names
+        restricted = stillRestricted
         return entries
     }
 
-    private func cachedName(_ pid: Int32, command: String) -> CachedName {
-        if let cached = cachedNames[pid], cached.command == command { return cached }
-        let path = Self.executablePath(pid) ?? ""
-        let display = Self.lastComponent(of: path) ?? command
-        return CachedName(command: command, display: display.isEmpty ? String(pid) : display, path: path)
+    private func read(_ pid: Int32) -> Reading? {
+        if !restricted.contains(pid), let all = allInfo(pid) {
+            return Reading(all)
+        }
+        guard let short = shortInfo(pid) else { return nil }
+        if restricted.contains(pid), short.pbsi_uid == currentUser, let all = allInfo(pid) {
+            return Reading(all)
+        }
+        return Reading(
+            parentPID: Int32(bitPattern: short.pbsi_ppid), uid: short.pbsi_uid,
+            command: CString.decode(tuple: short.pbsi_comm), start: nil, task: nil)
+    }
+
+    private static func name(_ pid: Int32, command: String) -> CachedName {
+        let path = executablePath(pid) ?? ""
+        let display = lastComponent(of: path) ?? command
+        return CachedName(display: display.isEmpty ? String(pid) : display, path: path)
     }
 
     private static func allPIDs() -> [Int32] {
@@ -108,23 +156,18 @@ public final class ProcessSampler {
         return pids.prefix(Int(count)).filter { $0 >= 0 }
     }
 
-    private static func shortInfo(_ pid: Int32) -> proc_bsdshortinfo? {
+    private func allInfo(_ pid: Int32) -> proc_taskallinfo? {
+        lastInfoCallCount += 1
+        var info = proc_taskallinfo()
+        let size = Int32(MemoryLayout<proc_taskallinfo>.size)
+        return proc_pidinfo(pid, PROC_PIDTASKALLINFO, 0, &info, size) == size ? info : nil
+    }
+
+    private func shortInfo(_ pid: Int32) -> proc_bsdshortinfo? {
+        lastInfoCallCount += 1
         var info = proc_bsdshortinfo()
         let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
         return proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size ? info : nil
-    }
-
-    private static func startTime(_ pid: Int32) -> StartTime? {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        return StartTime(seconds: info.pbi_start_tvsec, microseconds: info.pbi_start_tvusec)
-    }
-
-    private static func taskInfo(_ pid: Int32) -> proc_taskinfo? {
-        var info = proc_taskinfo()
-        let size = Int32(MemoryLayout<proc_taskinfo>.size)
-        return proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size ? info : nil
     }
 
     private static func executablePath(_ pid: Int32) -> String? {

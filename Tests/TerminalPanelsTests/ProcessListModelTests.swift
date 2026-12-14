@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import SystemProbe
+import TerminalCore
 @testable import TerminalPanels
 
 struct ProcessListModelTests {
@@ -243,5 +244,39 @@ struct ProcessListModelTests {
         defaults.set(ProcessSort(key: .memory, ascending: false).storageValue, forKey: "sort")
         let restored = defaults.string(forKey: "sort").flatMap(ProcessSort.init(storageValue:))
         #expect(restored == ProcessSort(key: .memory, ascending: false))
+    }
+
+    @Test func reusesBundleLookupsAcrossRefreshesAndForgetsGoneProcesses() {
+        let bundles = AppBundleCache()
+        let first = ProcessListModel.nodes(appSample, terminalPIDs: [], bundles: bundles)
+        #expect(bundles.count == appSample.count)
+        let second = ProcessListModel.nodes(appSample, terminalPIDs: [], bundles: bundles)
+        #expect(first == second)
+        _ = ProcessListModel.nodes(Array(appSample.prefix(2)), terminalPIDs: [], bundles: bundles)
+        #expect(bundles.count == 2)
+    }
+
+    @Test func sortedRowsMatchPairwiseOrdering() {
+        let rows = appSample.map { ProcessRow(entry: $0, isInTerminal: false) }
+        let byCPU = ProcessListModel.sorted(rows, sort: ProcessSort(key: .cpu, ascending: false))
+        #expect(byCPU.map(\.entry.pid) == [30, 11, 12, 10, 20, 31])
+        let byName = ProcessListModel.sorted(rows, sort: .standard)
+        #expect(byName.map(\.entry.name).first == "Claude")
+    }
+
+    @Test func changedColumnsListOnlyWhatTheRowShowsDifferently() {
+        let entry = process(30, parent: 1, "node", cpu: 0.1, memory: 200, path: "/opt/homebrew/bin/node")
+        let row = ProcessRow(entry: entry, isInTerminal: false)
+        #expect(ProcessListModel.changedColumns(from: .process(row), to: .process(row)).isEmpty)
+        let tinyCPUChange = ProcessRow(
+            entry: process(30, parent: 1, "node", cpu: 0.10001, memory: 200, path: "/opt/homebrew/bin/node"),
+            isInTerminal: false)
+        #expect(ProcessListModel.changedColumns(from: .process(row), to: .process(tinyCPUChange)).isEmpty)
+        let busier = ProcessRow(
+            entry: process(30, parent: 1, "node", cpu: 0.5, memory: 200, path: "/opt/homebrew/bin/node"),
+            isInTerminal: false, traffic: 2048)
+        #expect(ProcessListModel.changedColumns(from: .process(row), to: .process(busier)) == [.cpu, .network])
+        let listening = ProcessRow(entry: entry, isInTerminal: false, ports: [3000])
+        #expect(ProcessListModel.changedColumns(from: .process(row), to: .process(listening)) == [.name])
     }
 }

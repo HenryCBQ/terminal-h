@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import TerminalPanels
+@testable import SystemProbe
 
 struct FileNameOrderingTests {
     private func entry(_ name: String, directory: Bool = false, package: Bool = false) -> FileEntry {

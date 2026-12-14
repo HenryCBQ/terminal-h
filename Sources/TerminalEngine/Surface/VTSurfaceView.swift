@@ -18,6 +18,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
     static let renderHoldTimeout: TimeInterval = 1
     static let idleFramesBeforePause = 4
     static let colorCacheLimit = 4_096
+    static let backgroundRefreshInterval: TimeInterval = 0.25
+    static let blockResolveInterval: TimeInterval = 0.5
     static let signposter = OSSignposter(subsystem: "dev.personal.terminal-h", category: .pointsOfInterest)
 
     weak var delegate: TerminalSurfaceDelegate?
@@ -28,7 +30,10 @@ final class VTSurfaceView: NSView, TerminalSurface {
     let mouseEncoder: VTMouseEncoder
     let selectionGesture: VTSelectionGesture
     var frameState = VTFrame()
-    var font: VTFont
+    var font: VTFont {
+        didSet { glyphCache.removeAll() }
+    }
+    let glyphCache = VTGlyphCache()
     var config: AppConfig
     var palette: ThemePalette
 
@@ -54,11 +59,13 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var hoveredBlockID: Int?
     var flashedBlockID: Int?
     var lastBlockVersion = -1
+    var lastBlockResolve = Date.distantPast
     var colorCache: [UInt32: CGColor] = [:]
     private var blinkTimer: Timer?
     private var displayLink: CADisplayLink?
     private var idleFrames = 0
     private var holdRecheckScheduled = false
+    private var backgroundRefreshScheduled = false
     private let refreshLock = NSLock()
     private var refreshPending = false
     private let clipboard = PasteboardClipboard()
@@ -96,6 +103,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
         session.delegate = self
         session.clipboard = clipboard
         session.onOutput = { [weak self] in self?.scheduleRefresh() }
+        session.confirmUnsafePaste = { [weak self] text in self?.confirmUnsafePaste(text) ?? false }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -210,11 +218,35 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     private func wakeDisplay() {
         guard let displayLink else {
-            displayTick()
+            if window == nil {
+                scheduleBackgroundRefresh()
+            } else {
+                displayTick()
+            }
             return
         }
         idleFrames = 0
         displayLink.isPaused = false
+    }
+
+    private func scheduleBackgroundRefresh() {
+        guard !backgroundRefreshScheduled else { return }
+        backgroundRefreshScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundRefreshInterval) { [weak self] in
+            guard let self else { return }
+            self.backgroundRefreshScheduled = false
+            guard self.window == nil else { return }
+            self.refreshLock.lock()
+            self.refreshPending = false
+            self.refreshLock.unlock()
+            self.updateBlocks(force: false)
+        }
+    }
+
+    private func markRefreshPending() {
+        refreshLock.lock()
+        refreshPending = true
+        refreshLock.unlock()
     }
 
     fileprivate func displayTick() {
@@ -254,7 +286,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
             setNeedsDisplay(rowRect(frameState.cursor.row))
         }
         let scrolled = updateScrollbar()
-        updateBlocks(force: scrolled || dirty != .none)
+        let now = Date()
+        let stale = dirty != .none && now.timeIntervalSince(lastBlockResolve) >= Self.blockResolveInterval
+        updateBlocks(force: scrolled || stale)
         updateFindHighlights()
     }
 
@@ -348,7 +382,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         displayLink = link
-        scheduleRefresh()
+        markRefreshPending()
+        needsDisplay = true
+        wakeDisplay()
     }
 
     private func applyFont(size: CGFloat) {

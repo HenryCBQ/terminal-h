@@ -14,7 +14,6 @@ public struct BrewPackage: Equatable, Sendable {
 
 public enum HomebrewInventory {
     private static let candidates = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
-    private static let killGrace: TimeInterval = 1
 
     public static func executable(
         fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
@@ -42,56 +41,15 @@ public enum HomebrewInventory {
         return packages
     }
 
-    private final class OutputBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-
-        func set(_ value: Data) {
-            lock.lock()
-            data = value
-            lock.unlock()
-        }
-
-        func get() -> Data {
-            lock.lock()
-            defer { lock.unlock() }
-            return data
-        }
-    }
-
     private static func run(_ executable: String, _ arguments: [String], until deadline: Date) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
         environment["HOMEBREW_NO_ENV_HINTS"] = "1"
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let reading = DispatchGroup()
-        let box = OutputBox()
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let handle = output.fileHandleForReading
-        reading.enter()
-        DispatchQueue.global(qos: .utility).async {
-            box.set(handle.readDataToEndOfFile())
-            reading.leave()
-        }
-        let remaining = max(0, deadline.timeIntervalSinceNow)
-        guard reading.wait(timeout: .now() + remaining) == .success else {
-            kill(process.processIdentifier, SIGKILL)
-            _ = reading.wait(timeout: .now() + killGrace)
-            return nil
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(decoding: box.get(), as: UTF8.self)
+        guard
+            case .finished(let status, let output) = BoundedCommand.run(
+                executable, arguments, environment: environment, until: deadline),
+            status == 0
+        else { return nil }
+        return String(decoding: output, as: UTF8.self)
     }
 }

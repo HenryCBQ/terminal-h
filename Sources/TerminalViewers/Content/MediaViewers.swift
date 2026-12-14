@@ -60,9 +60,9 @@ final class ImageViewer: NSObject, ViewerContent {
     private var userZoomed = false
     private var frameObserver: NSObjectProtocol?
 
-    init?(url: URL, theme: ViewerTheme) {
-        guard let image = NSImage(contentsOf: url), image.isValid else { return nil }
-        pixelSize = Self.pixelSize(of: image)
+    init(decoded: DecodedImage, theme: ViewerTheme) {
+        pixelSize = decoded.pixelSize
+        let image = decoded.image
         view = scrollView
         super.init()
         scrollView.contentView = CenteringClipView()
@@ -102,12 +102,23 @@ final class ImageViewer: NSObject, ViewerContent {
 
     var focusView: NSView? { scrollView }
 
-    func reload(from url: URL) throws {
-        guard let image = NSImage(contentsOf: url), image.isValid else {
-            throw ViewerError(message: ViewerCopy.imageErrorDetail)
+    func reloadTask(from url: URL) -> ViewerReload {
+        { [weak self] in
+            guard let decoded = Self.decode(url) else { throw ViewerError(message: ViewerCopy.imageErrorDetail) }
+            return {
+                guard let self else { return }
+                self.pixelSize = decoded.pixelSize
+                self.show(decoded.image)
+            }
         }
-        pixelSize = Self.pixelSize(of: image)
-        show(image)
+    }
+
+    static func decode(_ url: URL) -> DecodedImage? {
+        if let decoded = ImageDecoder.decode(url, maximumPixelSize: ImageDecoder.viewerMaximumPixelSize) {
+            return decoded
+        }
+        guard let image = NSImage(contentsOf: url), image.isValid else { return nil }
+        return DecodedImage(image: image, pixelSize: pixelSize(of: image))
     }
 
     func apply(theme: ViewerTheme) {
@@ -179,8 +190,14 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
 
     var focusView: NSView? { pdfView }
 
-    func reload(from url: URL) throws {
-        guard let document = PDFDocument(url: url) else { throw ViewerError(message: ViewerCopy.pdfErrorDetail) }
+    func reloadTask(from url: URL) -> ViewerReload {
+        { [weak self] in
+            guard let document = PDFDocument(url: url) else { throw ViewerError(message: ViewerCopy.pdfErrorDetail) }
+            return { self?.show(document) }
+        }
+    }
+
+    private func show(_ document: PDFDocument) {
         let page = pdfView.currentPage.flatMap { pdfView.document?.index(for: $0) }
         pdfView.document = document
         if let page, let target = document.page(at: min(page, document.pageCount - 1)) {
@@ -205,12 +222,14 @@ final class MessageViewer: NSObject, ViewerContent {
     let view = NSView()
     let kindDescription: String
     private let url: URL
+    private let revealsInstead: Bool
     private let titleLabel: NSTextField
     private let detailLabel: NSTextField
 
     init(url: URL, title: String, detail: String, kindDescription: String, offersOpen: Bool, theme: ViewerTheme) {
         self.url = url
         self.kindDescription = kindDescription
+        revealsInstead = LaunchSafety.mustRevealInsteadOfOpening(url)
         titleLabel = NSTextField(labelWithString: title)
         detailLabel = NSTextField(wrappingLabelWithString: detail)
         super.init()
@@ -226,7 +245,8 @@ final class MessageViewer: NSObject, ViewerContent {
         detailLabel.preferredMaxLayoutWidth = Layout.maximumWidth
         var views: [NSView] = [icon, titleLabel, detailLabel]
         if offersOpen {
-            let button = NSButton(title: ViewerCopy.openWithDefaultApp, target: self, action: #selector(openExternally))
+            let title = revealsInstead ? ViewerCopy.revealInFinder : ViewerCopy.openWithDefaultApp
+            let button = NSButton(title: title, target: self, action: #selector(openExternally))
             button.bezelStyle = .push
             views.append(button)
         }
@@ -247,7 +267,9 @@ final class MessageViewer: NSObject, ViewerContent {
 
     var focusView: NSView? { nil }
 
-    func reload(from url: URL) throws {}
+    func reloadTask(from url: URL) -> ViewerReload {
+        { {} }
+    }
 
     func apply(theme: ViewerTheme) {
         view.layer?.backgroundColor = theme.background.cgColor
@@ -256,6 +278,10 @@ final class MessageViewer: NSObject, ViewerContent {
     }
 
     @objc private func openExternally() {
-        NSWorkspace.shared.open(url)
+        if revealsInstead || LaunchSafety.mustRevealInsteadOfOpening(url) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 }

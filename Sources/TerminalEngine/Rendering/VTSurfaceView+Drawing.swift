@@ -52,7 +52,7 @@ extension VTSurfaceView {
     private func drawMarkedText(in context: CGContext) {
         guard markedText.length > 0 else { return }
         let cursor = frameState.cursor
-        let width = max(Int(markedText.string.count), 1)
+        let width = max(font.columns(for: markedText.string), 1)
         let rect = cellRect(column: cursor.column, row: cursor.row, width: width)
         context.setFillColor(color(frameState.background))
         context.fill(rect)
@@ -113,12 +113,17 @@ extension VTSurfaceView {
         context.textMatrix = .identity
 
         var batch = GlyphBatch()
+        var boxes: [(column: Int, glyph: VTBoxGlyph)] = []
         for (column, cell) in cells.enumerated() {
-            guard isDrawable(cell), VTBoxDrawing.glyph(for: cell.text) == nil else { continue }
+            guard isDrawable(cell) else { continue }
+            if let box = glyphCache.box(for: cell.text) {
+                boxes.append((column, box))
+                continue
+            }
             let cellFont = font.font(for: cell.attributes)
             let fill = color(cell.foreground, faint: cell.attributes.contains(.faint))
             let x = origin.x + CGFloat(column) * font.cellWidth
-            if let glyph = simpleGlyph(for: cell.text, in: cellFont) {
+            if let glyph = glyphCache.glyph(for: cell.text, in: cellFont) {
                 if !batch.accepts(font: cellFont, color: fill) {
                     batch.flush(in: context)
                     batch.begin(font: cellFont, color: fill)
@@ -134,12 +139,13 @@ extension VTSurfaceView {
 
         let scale = window?.backingScaleFactor ?? 2
         let light = max((font.strokeWidth * scale).rounded() / scale, 1 / scale)
+        for box in boxes {
+            let cell = cells[box.column]
+            VTBoxDrawing.draw(
+                box.glyph, in: cellRect(column: box.column, row: row), light: light,
+                color: color(cell.foreground, faint: cell.attributes.contains(.faint)), context: context)
+        }
         for (column, cell) in cells.enumerated() where isDrawable(cell) {
-            if let box = VTBoxDrawing.glyph(for: cell.text) {
-                VTBoxDrawing.draw(
-                    box, in: cellRect(column: column, row: row), light: light,
-                    color: color(cell.foreground, faint: cell.attributes.contains(.faint)), context: context)
-            }
             drawDecorations(cell, column: column, row: row, in: context)
         }
     }
@@ -149,22 +155,9 @@ extension VTSurfaceView {
             && !cell.attributes.contains(.invisible)
     }
 
-    private func simpleGlyph(for text: String, in font: CTFont) -> CGGlyph? {
-        let units = text.utf16
-        guard units.count == 1, var character = units.first else { return nil }
-        var glyph: CGGlyph = 0
-        guard CTFontGetGlyphsForCharacters(font, &character, &glyph, 1), glyph != 0 else { return nil }
-        return glyph
-    }
-
     private func drawComplex(_ text: String, font: CTFont, color: CGColor, x: CGFloat, in context: CGContext) {
-        let attributed = NSAttributedString(
-            string: text,
-            attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            ])
-        let line = CTLineCreateWithAttributedString(attributed)
+        let line = glyphCache.line(for: text, in: font)
+        context.setFillColor(color)
         context.textPosition = CGPoint(x: x, y: 0)
         CTLineDraw(line, context)
         context.textPosition = .zero

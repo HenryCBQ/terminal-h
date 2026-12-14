@@ -2,17 +2,24 @@
 set -euo pipefail
 
 VT_TAG="vt-1.1.0"
+VT_COMMIT="58deb5fb92503433c9da25047f9e7932b0ef1a2c"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}/ghostty-vt-src"
 OUT="$ROOT/vendor"
 
 command -v zig >/dev/null || { echo "✗ Falta Zig: brew install zig"; exit 1; }
 
-if [[ ! -d "$SRC/.git" ]] || [[ "$(git -C "$SRC" describe --tags 2>/dev/null)" != "$VT_TAG" ]]; then
+if [[ ! -d "$SRC/.git" ]] || [[ "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" != "$VT_COMMIT" ]]; then
   echo "▸ Descargando libghostty-vt $VT_TAG…"
   rm -rf "${SRC:?}"
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$VT_TAG" \
     https://github.com/ghostty-org/ghostty "$SRC"
+  ACTUAL="$(git -C "$SRC" rev-parse HEAD)"
+  if [[ "$ACTUAL" != "$VT_COMMIT" ]]; then
+    echo "✗ La etiqueta $VT_TAG apunta a $ACTUAL y se esperaba $VT_COMMIT. Revisa el cambio antes de actualizar VT_COMMIT."
+    rm -rf "${SRC:?}"
+    exit 1
+  fi
 fi
 
 echo "▸ Compilando libghostty-vt (ReleaseFast)…"

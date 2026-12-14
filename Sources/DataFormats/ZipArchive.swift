@@ -30,6 +30,29 @@ public struct ZipError: Error, Equatable, Sendable {
     }
 }
 
+final class DecompressionBudget: @unchecked Sendable {
+    private let lock = NSLock()
+    private var remaining: Int
+
+    init(bytes: Int) {
+        remaining = max(0, bytes)
+    }
+
+    var remainingBytes: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return remaining
+    }
+
+    func reserve(_ amount: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard amount <= remaining else { return false }
+        remaining -= amount
+        return true
+    }
+}
+
 public struct ZipArchive: Sendable {
     struct Entry: Sendable {
         let name: String
@@ -62,61 +85,70 @@ public struct ZipArchive: Sendable {
         static let encryptedFlag: UInt16 = 1
         static let utf8NameFlag: UInt16 = 1 << 11
         static let maximumEntrySize = 1 << 30
+        static let inflateChunkSize = 64 * 1024
+        static let initialReservation = 4 << 20
     }
 
-    private let bytes: [UInt8]
+    public static let defaultDecompressedBudget = 512 << 20
+
+    private let bytes: Data
     private let entries: [String: Entry]
+    private let budget: DecompressionBudget
     public let entryNames: [String]
 
-    public init(data: Data) throws {
-        let bytes = [UInt8](data)
+    public init(data: Data, decompressedBudget: Int = ZipArchive.defaultDecompressedBudget) throws {
+        let bytes = data.startIndex == 0 ? data : Data(data)
         let endRecord = try Self.findEndRecord(in: bytes)
         let parsed = try Self.readCentralDirectory(in: bytes, endRecord: endRecord)
         self.bytes = bytes
+        self.budget = DecompressionBudget(bytes: decompressedBudget)
         self.entryNames = parsed.map(\.name)
         self.entries = Dictionary(parsed.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    var remainingBudget: Int { budget.remainingBytes }
+
     public func data(for name: String) throws -> Data {
         guard let entry = entries[name] else { throw ZipError.missing(name) }
         guard entry.flags & Layout.encryptedFlag == 0 else { throw ZipError.encrypted }
-        let start = try payloadStart(of: entry)
-        guard start + entry.compressedSize <= bytes.count else { throw ZipError.corrupt(name) }
-        let payload = bytes[start..<(start + entry.compressedSize)]
-        let contents: [UInt8]
+        let payload = try payload(of: entry)
+        guard entry.uncompressedSize <= Layout.maximumEntrySize, budget.reserve(entry.uncompressedSize) else {
+            throw ZipError.tooLarge
+        }
+        let contents: Data
         switch entry.method {
         case Method.stored:
             guard entry.compressedSize == entry.uncompressedSize else { throw ZipError.corrupt(name) }
-            contents = Array(payload)
+            contents = Data(payload)
         case Method.deflated:
             contents = try Self.inflate(payload, expectedSize: entry.uncompressedSize, name: name)
         default:
             throw ZipError.unsupportedMethod(entry.method, name)
         }
         guard CRC32.checksum(contents) == entry.crc else { throw ZipError.checksumMismatch(name) }
-        return Data(contents)
+        return contents
     }
 
     func storedEntry(_ name: String) throws -> ZipWriter.StoredEntry {
         guard let entry = entries[name] else { throw ZipError.missing(name) }
-        let start = try payloadStart(of: entry)
-        guard start + entry.compressedSize <= bytes.count else { throw ZipError.corrupt(name) }
         return ZipWriter.StoredEntry(
             name: name, method: entry.method, flags: entry.flags, crc: entry.crc,
-            uncompressedSize: entry.uncompressedSize, payload: bytes[start..<(start + entry.compressedSize)])
+            uncompressedSize: entry.uncompressedSize, payload: try payload(of: entry))
     }
 
-    private func payloadStart(of entry: Entry) throws -> Int {
+    private func payload(of entry: Entry) throws -> Data {
         let offset = entry.localHeaderOffset
         guard offset + Layout.localHeaderSize <= bytes.count,
             Self.uint32(bytes, offset) == Signature.localHeader
         else { throw ZipError.corrupt(entry.name) }
         let nameLength = Int(Self.uint16(bytes, offset + 26))
         let extraLength = Int(Self.uint16(bytes, offset + 28))
-        return offset + Layout.localHeaderSize + nameLength + extraLength
+        let start = offset + Layout.localHeaderSize + nameLength + extraLength
+        guard start + entry.compressedSize <= bytes.count else { throw ZipError.corrupt(entry.name) }
+        return bytes[start..<(start + entry.compressedSize)]
     }
 
-    private static func findEndRecord(in bytes: [UInt8]) throws -> Int {
+    private static func findEndRecord(in bytes: Data) throws -> Int {
         guard bytes.count >= Layout.endRecordSize else { throw ZipError.notAnArchive }
         let last = bytes.count - Layout.endRecordSize
         let first = max(0, last - Layout.maximumCommentLength)
@@ -130,7 +162,7 @@ public struct ZipArchive: Sendable {
         throw ZipError.notAnArchive
     }
 
-    private static func readCentralDirectory(in bytes: [UInt8], endRecord: Int) throws -> [Entry] {
+    private static func readCentralDirectory(in bytes: Data, endRecord: Int) throws -> [Entry] {
         let locator = endRecord - Layout.zip64LocatorSize
         if locator >= 0 && uint32(bytes, locator) == Signature.zip64Locator {
             throw ZipError.zip64
@@ -153,7 +185,7 @@ public struct ZipArchive: Sendable {
         return entries
     }
 
-    private static func readCentralEntry(in bytes: [UInt8], at offset: Int) throws -> (entry: Entry, next: Int) {
+    private static func readCentralEntry(in bytes: Data, at offset: Int) throws -> (entry: Entry, next: Int) {
         guard offset + Layout.centralHeaderSize <= bytes.count,
             uint32(bytes, offset) == Signature.centralDirectory
         else { throw ZipError.notAnArchive }
@@ -184,37 +216,56 @@ public struct ZipArchive: Sendable {
         return (entry, next)
     }
 
-    private static func decodeName(_ bytes: ArraySlice<UInt8>, utf8: Bool) -> String {
-        if let name = String(bytes: bytes, encoding: .utf8) {
+    private static func decodeName(_ bytes: Data, utf8: Bool) -> String {
+        if let name = String(data: bytes, encoding: .utf8) {
             return name
         }
-        return String(bytes: bytes, encoding: utf8 ? .utf8 : .isoLatin1) ?? String(decoding: bytes, as: UTF8.self)
+        return String(data: bytes, encoding: utf8 ? .utf8 : .isoLatin1) ?? String(decoding: bytes, as: UTF8.self)
     }
 
-    private static func inflate(_ payload: ArraySlice<UInt8>, expectedSize: Int, name: String) throws -> [UInt8] {
-        guard expectedSize <= Layout.maximumEntrySize else { throw ZipError.tooLarge }
-        guard expectedSize > 0 else { return [] }
+    static func inflate(_ payload: Data, expectedSize: Int, name: String) throws -> Data {
+        guard expectedSize > 0 else { return Data() }
         guard !payload.isEmpty else { throw ZipError.corrupt(name) }
-        var output = [UInt8](repeating: 0, count: expectedSize)
-        let written = payload.withUnsafeBufferPointer { source in
-            output.withUnsafeMutableBufferPointer { destination in
-                guard let sourceBase = source.baseAddress, let destinationBase = destination.baseAddress else {
-                    return 0
+        let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+        defer { stream.deallocate() }
+        guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK
+        else { throw ZipError.corrupt(name) }
+        defer { compression_stream_destroy(stream) }
+        var output = Data()
+        output.reserveCapacity(min(expectedSize, Layout.initialReservation))
+        var chunk = [UInt8](repeating: 0, count: Layout.inflateChunkSize)
+        let finalize = Int32(bitPattern: COMPRESSION_STREAM_FINALIZE.rawValue)
+        try payload.withUnsafeBytes { (source: UnsafeRawBufferPointer) in
+            guard let sourceBase = source.bindMemory(to: UInt8.self).baseAddress else { throw ZipError.corrupt(name) }
+            stream.pointee.src_ptr = sourceBase
+            stream.pointee.src_size = source.count
+            while true {
+                let pendingInput = stream.pointee.src_size
+                let status = chunk.withUnsafeMutableBufferPointer { destination -> compression_status in
+                    guard let destinationBase = destination.baseAddress else { return COMPRESSION_STATUS_ERROR }
+                    stream.pointee.dst_ptr = destinationBase
+                    stream.pointee.dst_size = destination.count
+                    return compression_stream_process(stream, finalize)
                 }
-                return compression_decode_buffer(
-                    destinationBase, expectedSize, sourceBase, source.count, nil, COMPRESSION_ZLIB)
+                let produced = chunk.count - stream.pointee.dst_size
+                guard status != COMPRESSION_STATUS_ERROR, output.count + produced <= expectedSize else {
+                    throw ZipError.corrupt(name)
+                }
+                output.append(contentsOf: chunk[0..<produced])
+                if status == COMPRESSION_STATUS_END { break }
+                if produced == 0 && stream.pointee.src_size == pendingInput { throw ZipError.corrupt(name) }
             }
         }
-        guard written == expectedSize else { throw ZipError.corrupt(name) }
+        guard output.count == expectedSize else { throw ZipError.corrupt(name) }
         return output
     }
 
-    static func uint16(_ bytes: [UInt8], _ offset: Int) -> UInt16 {
+    static func uint16(_ bytes: Data, _ offset: Int) -> UInt16 {
         guard offset >= 0, offset + 2 <= bytes.count else { return 0 }
         return UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
     }
 
-    static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
+    static func uint32(_ bytes: Data, _ offset: Int) -> UInt32 {
         guard offset >= 0, offset + 4 <= bytes.count else { return 0 }
         return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16
             | UInt32(bytes[offset + 3]) << 24

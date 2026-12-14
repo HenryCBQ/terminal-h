@@ -55,4 +55,22 @@ struct VTCursorMotionTests {
             in: rows, columns: 7, from: VTCellPosition(column: 3, row: 1), to: VTCellPosition(column: 2, row: 0))
         #expect(presses == -8)
     }
+
+    @Test func pressesAreCappedForFarClicks() {
+        let rows = (0..<40).map { _ in row(String(repeating: "x", count: 80), columns: 80) }
+        let presses = VTCursorMotion.arrowPresses(
+            in: rows, columns: 80, from: VTCellPosition(column: 79, row: 39), to: VTCellPosition(column: 0, row: 0))
+        #expect(presses == -VTCursorMotion.maximumPresses)
+    }
+
+    @Test func inputRowsSpanThePromptAndContinuationRows() {
+        let rows = [
+            row("salida vieja", columns: 10), row("$ echo uno", columns: 10), row("dos tres", columns: 10),
+            row("", columns: 10), row("", columns: 10),
+        ]
+        #expect(VTCursorMotion.inputRows(in: rows, promptRow: 1, cursorRow: 1) == 1...2)
+        #expect(VTCursorMotion.inputRows(in: rows, promptRow: nil, cursorRow: 2) == 2...2)
+        #expect(VTCursorMotion.inputRows(in: rows, promptRow: -5, cursorRow: 1) == 0...2)
+        #expect(VTCursorMotion.inputRows(in: rows, promptRow: 1, cursorRow: 9) == nil)
+    }
 }

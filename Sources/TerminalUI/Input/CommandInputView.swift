@@ -26,6 +26,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         static let maximumLines: CGFloat = 8
         static let contextSpacing: CGFloat = 6
         static let contextSizeDelta: CGFloat = 1.5
+        static let inactiveAlpha: CGFloat = 0.55
     }
 
     private static let placeholderText =
@@ -49,6 +50,8 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     private var historyPrefix = ""
     private var listMode: ListMode?
     private var completionCandidates: [CompletionCandidate] = []
+    private var completionGeneration = 0
+    private static let completionQueue = DispatchQueue(label: "terminal-h.completion", qos: .userInitiated)
     private var historyMatches: [String] = []
     private var applyingHighlight = false
 
@@ -89,6 +92,19 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     }
 
     var isEditing: Bool { window?.firstResponder === textView }
+
+    var isInteractive = true {
+        didSet {
+            guard isInteractive != oldValue else { return }
+            textView.isEditable = isInteractive
+            textView.isSelectable = isInteractive
+            alphaValue = isInteractive ? 1 : Layout.inactiveAlpha
+            if !isInteractive {
+                completionGeneration += 1
+                closeList()
+            }
+        }
+    }
 
     func setContext(_ runs: [PromptRun]) {
         guard runs != contextRuns else { return }
@@ -333,6 +349,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     }
 
     private func submit() {
+        guard isInteractive else { return }
         let command = text
         closeList()
         historyIndex = nil
@@ -348,7 +365,11 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     private func clear() {
         historyIndex = nil
         closeList()
-        text = ""
+        let range = NSRange(location: 0, length: (textView.string as NSString).length)
+        guard range.length > 0, textView.shouldChangeText(in: range, replacementString: "") else { return }
+        textView.replaceCharacters(in: range, with: "")
+        textView.didChangeText()
+        textView.undoManager?.setActionName("Borrar")
     }
 
     private func stepHistory(older: Bool) {
@@ -457,9 +478,25 @@ final class CommandInputView: NSView, NSTextViewDelegate {
 
     private func complete() {
         let caret = textView.selectedRange().location
-        let token = CommandCompletion.token(in: text, caret: caret)
-        let candidates = CommandCompletion.candidates(
-            for: token, workingDirectory: workingDirectory(), commands: history.commandNames)
+        let snapshot = text
+        let token = CommandCompletion.token(in: snapshot, caret: caret)
+        let directory = workingDirectory()
+        let commands = history.commandNames
+        completionGeneration += 1
+        let generation = completionGeneration
+        Self.completionQueue.async { [weak self] in
+            let candidates = CommandCompletion.candidates(
+                for: token, workingDirectory: directory, commands: commands)
+            DispatchQueue.main.async {
+                guard let self, generation == self.completionGeneration, self.isInteractive,
+                    self.text == snapshot, self.textView.selectedRange().location == caret
+                else { return }
+                self.present(candidates, for: token)
+            }
+        }
+    }
+
+    private func present(_ candidates: [CompletionCandidate], for token: CompletionToken) {
         guard !candidates.isEmpty else {
             NSSound.beep()
             return

@@ -18,6 +18,32 @@ struct SnippetTests {
         #expect(snippet.render(["msg": "hola ñandú"]) == "git commit -m \"hola ñandú\" {{extra}}")
     }
 
+    @Test func unquotedValuesAreQuotedForTheShell() {
+        let snippet = Snippet(category: "a", title: "t", command: "mv {{origen}} {{destino}}")
+        #expect(snippet.render(["origen": "mi archivo.txt", "destino": "it's"]) == #"mv 'mi archivo.txt' 'it'\''s'"#)
+        #expect(snippet.render(["origen": "a.txt", "destino": "~/Docs/x y"]) == "mv a.txt ~/'Docs/x y'")
+    }
+
+    @Test func valuesInsideQuotesAreEscapedForThatQuote() {
+        let double = Snippet(category: "a", title: "t", command: "git commit -m \"{{msg}}\"")
+        #expect(double.render(["msg": #"a "b" $HOME `x`"#]) == #"git commit -m "a \"b\" \$HOME \`x\`""#)
+        let single = Snippet(category: "a", title: "t", command: "find . -iname '*{{nombre}}*'")
+        #expect(single.render(["nombre": "it's"]) == #"find . -iname '*it'\''s*'"#)
+    }
+
+    @Test func rawPlaceholdersAreInsertedVerbatim() {
+        let snippet = Snippet(category: "a", title: "t", command: "caffeinate -dimsu {{comando*}}")
+        #expect(snippet.placeholders == [.init(name: "comando", defaultValue: nil, isRaw: true)])
+        #expect(snippet.render(["comando": "npm run build"]) == "caffeinate -dimsu npm run build")
+    }
+
+    @Test func missingPlaceholdersFallBackToDefaults() {
+        let snippet = Snippet(category: "a", title: "t", command: "ping -c {{n:4}} {{host}}")
+        #expect(snippet.firstMissingPlaceholder(["n": ""]) == 1)
+        #expect(snippet.firstMissingPlaceholder(["host": "x"]) == nil)
+        #expect(snippet.resolvedValues(["n": "", "host": "x"]) == ["n": "4", "host": "x"])
+    }
+
     @Test func dangerDefaultsToFalse() throws {
         let json = #"[{"category":"a","title":"b","command":"c"}]"#
         let decoded = try JSONDecoder().decode([Snippet].self, from: Data(json.utf8))

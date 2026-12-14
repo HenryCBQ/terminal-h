@@ -39,13 +39,15 @@ Encima del editor se ve tu prompt de siempre, con sus colores: carpeta, rama de 
 | ⌃C | Borra lo escrito; vacío, manda ⌃C al shell |
 | ⌃D | Vacío, cierra el shell |
 | ⌃L | Limpia la pantalla |
-| esc | Cierra la lista o borra la sugerencia |
+| esc | Cierra la lista, borra la sugerencia o, si no hay ninguna, borra lo escrito (⌘Z lo recupera) |
 
 El comando se colorea mientras escribes: en verde y negrita si el programa existe, las opciones, las cadenas y las variables cada una de su color.
 
 El historial junta el de tu shell (zsh, bash y fish) con lo que ejecutas en terminal-h. Se lee la primera vez que lo usas, en segundo plano.
 
-Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa. Funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre.
+Mientras corre un programa (Claude Code, vim, `ssh`, `python`…) el editor se oculta y las teclas van directas al programa, desde la primera (una contraseña de `sudo` escrita enseguida va a `sudo`). Esc borra lo escrito y ⌘Z lo recupera.
+
+Si pegas varias líneas en un programa que no protege el pegado (el `/bin/bash` de macOS, un `ssh` a otra máquina), terminal-h pregunta «¿Pegar varias líneas?» antes, porque cada línea se ejecutaría al llegar. Funciona con la integración de shell: si la desactivas (`"shellIntegration": false`), o con `"inputEditor": false`, la terminal se comporta como siempre.
 
 Con bash o fish, o con el editor desactivado, tu prompt sigue saliendo en la terminal tal cual.
 

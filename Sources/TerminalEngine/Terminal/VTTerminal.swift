@@ -8,7 +8,7 @@ final class VTTerminal {
     let handle: GhosttyTerminal
     private let lock = NSLock()
 
-    var onWritePty: ((UnsafeRawBufferPointer) -> Void)?
+    private(set) var onWritePty: ((UnsafeRawBufferPointer) -> Void)?
     var onTitleChanged: ((String) -> Void)?
     var onWorkingDirectoryChanged: ((String) -> Void)?
     var onBell: (() -> Void)?
@@ -22,6 +22,7 @@ final class VTTerminal {
     private var cellWidthPixels: UInt32 = 1
     private var cellHeightPixels: UInt32 = 1
     private var renderHeldSince: Date?
+    private var lastTitle: String?
 
     init?(
         columns: UInt16, rows: UInt16, scrollbackLines: Int, palette: ThemePalette, cursorStyle: CursorStyle,
@@ -49,6 +50,10 @@ final class VTTerminal {
     func feed(_ bytes: UnsafeRawBufferPointer) {
         guard let base = bytes.baseAddress else { return }
         withLock { ghostty_terminal_vt_write($0, base.assumingMemoryBound(to: UInt8.self), bytes.count) }
+    }
+
+    func setWritePty(_ handler: ((UnsafeRawBufferPointer) -> Void)?) {
+        withLock { _ in onWritePty = handler }
     }
 
     func apply(scrollbackLines: Int, cursorStyle: CursorStyle, cursorBlink: Bool) {
@@ -219,7 +224,10 @@ final class VTTerminal {
         }
         let titleChanged: GhosttyTerminalTitleChangedFn = { handle, userdata in
             guard let terminal = VTTerminal.from(userdata), let handle else { return }
-            terminal.onTitleChanged?(VTTerminal.string(handle, GHOSTTY_TERMINAL_DATA_TITLE))
+            let title = VTTerminal.string(handle, GHOSTTY_TERMINAL_DATA_TITLE)
+            guard title != terminal.lastTitle else { return }
+            terminal.lastTitle = title
+            terminal.onTitleChanged?(title)
         }
         let pwdChanged: GhosttyTerminalPwdChangedFn = { handle, userdata in
             guard let terminal = VTTerminal.from(userdata), let handle else { return }

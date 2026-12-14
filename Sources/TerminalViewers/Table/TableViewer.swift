@@ -83,7 +83,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         if editing != nil {
             tableView.window?.makeFirstResponder(tableView)
         }
-        guard source.isWorkbook else { return source.serialized(rows: model.rows) }
+        guard source.isWorkbook else { return try source.serialized(rows: model.rows) }
         sheetRows[sheetIndex] = model.rows
         let data = try source.serializedWorkbook(sheets: sheetRows)
         pendingWorkbook = data
@@ -102,15 +102,27 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         pendingWorkbook = nil
     }
 
-    func reload(from url: URL) throws {
-        let current = source
-        let plan = FileLoadPlan.plan(fileSize: FileStamp.read(url)?.size ?? 0, kind: .table(delimiter: nil))
-        let fresh: TableSource
-        if current.isWorkbook {
-            fresh = try TableSource.spreadsheet(url: url)
-        } else {
-            fresh = try TableSource.csv(url: url, delimiter: current.delimiter, plan: plan)
+    func useUTF8Encoding() {
+        guard !source.isWorkbook else { return }
+        source.encoding = .utf8(byteOrderMark: false)
+    }
+
+    func reloadTask(from url: URL) -> ViewerReload {
+        let isWorkbook = source.isWorkbook
+        let delimiter = source.delimiter
+        return { [weak self] in
+            let fresh: TableSource
+            if isWorkbook {
+                fresh = try TableSource.spreadsheet(url: url)
+            } else {
+                let plan = FileLoadPlan.plan(fileSize: FileStamp.read(url)?.size ?? 0, kind: .table(delimiter: nil))
+                fresh = try TableSource.csv(url: url, delimiter: delimiter, plan: plan)
+            }
+            return { self?.replaceSource(with: fresh) }
         }
+    }
+
+    private func replaceSource(with fresh: TableSource) {
         source = fresh
         sheetRows = [:]
         pendingWorkbook = nil

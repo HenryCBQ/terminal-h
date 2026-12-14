@@ -25,3 +25,21 @@ struct ProcessSamplerTests {
         #expect(Set(entries.map(\.pid)).count == entries.count)
     }
 }
+
+struct ProcessSamplerCostTests {
+    @Test func aSteadySampleMakesAboutOneInfoCallPerProcess() {
+        let sampler = ProcessSampler()
+        _ = sampler.sample()
+        let entries = sampler.sample()
+        #expect(!entries.isEmpty)
+        #expect(sampler.lastInfoCallCount <= entries.count + entries.count / 10 + 8)
+    }
+
+    @Test func ownProcessesKeepTheirCPUAndMemoryAfterTheFirstSample() throws {
+        let sampler = ProcessSampler()
+        _ = sampler.sample()
+        let current = try #require(sampler.sample().first { $0.pid == getpid() })
+        #expect(current.memory > 0)
+        #expect(current.threads > 0)
+    }
+}

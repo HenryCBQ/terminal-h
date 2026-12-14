@@ -119,7 +119,7 @@ extension VTSurfaceView {
 
     func cursorScreenRect() -> NSRect {
         let cursor = frameState.cursor
-        let rect = cellRect(column: cursor.column + markedText.length, row: cursor.row)
+        let rect = cellRect(column: cursor.column + font.columns(for: markedText.string), row: cursor.row)
         let windowRect = convert(rect, to: nil)
         return window?.convertToScreen(windowRect) ?? windowRect
     }

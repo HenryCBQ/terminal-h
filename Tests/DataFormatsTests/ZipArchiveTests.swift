@@ -86,6 +86,61 @@ struct ZipArchiveTests {
         #expect(throws: ZipError.self) { try archive.data(for: "a.txt") }
     }
 
+    @Test func decompressedBytesShareOneBudgetPerArchive() throws {
+        var fixture = ZipFixture()
+        let text = String(repeating: "presupuesto ", count: 100)
+        fixture.add("a.txt", text, deflated: true)
+        fixture.add("b.txt", text, deflated: true)
+        fixture.add("c.txt", "c")
+        let size = text.utf8.count
+        let archive = try ZipArchive(data: fixture.data(), decompressedBudget: size * 2)
+        #expect(try archive.data(for: "a.txt").count == size)
+        #expect(try archive.data(for: "b.txt").count == size)
+        #expect(archive.remainingBudget == 0)
+        #expect(throws: ZipError.tooLarge) { try archive.data(for: "c.txt") }
+        #expect(throws: ZipError.tooLarge) { try archive.data(for: "a.txt") }
+    }
+
+    @Test func declaredSizeLargerThanTheBudgetIsRejectedBeforeInflating() throws {
+        var fixture = ZipFixture()
+        fixture.entries.append(
+            .init(name: "bomba", contents: Array("hola".utf8), deflated: true, sizeOverride: 0xFFFF_FFF0))
+        let archive = try ZipArchive(data: fixture.data())
+        #expect(throws: ZipError.tooLarge) { try archive.data(for: "bomba") }
+    }
+
+    @Test func streamLongerThanItsDeclaredSizeIsCorrupt() throws {
+        var fixture = ZipFixture()
+        let text = String(repeating: "x", count: 300_000)
+        fixture.entries.append(.init(name: "a.txt", contents: Array(text.utf8), deflated: true, sizeOverride: 1000))
+        let archive = try ZipArchive(data: fixture.data())
+        #expect(throws: ZipError.corrupt("a.txt")) { try archive.data(for: "a.txt") }
+    }
+
+    @Test func streamShorterThanItsDeclaredSizeIsCorrupt() throws {
+        var fixture = ZipFixture()
+        fixture.entries.append(
+            .init(name: "a.txt", contents: Array("corto".utf8), deflated: true, sizeOverride: 50_000_000))
+        let archive = try ZipArchive(data: fixture.data())
+        #expect(throws: ZipError.corrupt("a.txt")) { try archive.data(for: "a.txt") }
+    }
+
+    @Test func largeEntriesInflateAcrossManyChunks() throws {
+        var fixture = ZipFixture()
+        let text = (0..<40_000).map { "fila \($0)\n" }.joined()
+        fixture.add("grande.txt", text, deflated: true)
+        let archive = try ZipArchive(data: fixture.data())
+        #expect(String(decoding: try archive.data(for: "grande.txt"), as: UTF8.self) == text)
+    }
+
+    @Test func archivesSlicedFromLargerDataStillRead() throws {
+        var fixture = ZipFixture()
+        fixture.add("a.txt", "a")
+        let padded = Data([0, 1, 2]) + fixture.data()
+        let archive = try ZipArchive(data: padded[3...])
+        #expect(try archive.data(for: "a.txt") == Data("a".utf8))
+    }
+
     @Test func crc32MatchesKnownValues() {
         #expect(CRC32.checksum(Array("123456789".utf8)) == 0xCBF4_3926)
         #expect(CRC32.checksum([UInt8]()) == 0)

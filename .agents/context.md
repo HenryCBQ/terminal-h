@@ -22,7 +22,7 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 | workspace   | `WorkspaceWindowController`: one window with its own tabs (`WorkspaceTab`, drawn by `TabBarView`), each a tree of panes split with `PaneContainer`. Native macOS window tabs are disabled |
 | theme       | A `ThemePalette` from `ThemePalette.all`, applied app-wide by `AppTheme.apply` and pushed to the engine |
 | command     | `AppCommand`: an app-level action (new tab, split, font size…). Single source of truth for the menu, the palette and shortcuts   |
-| snippet     | A shell command template in the palette, with `{{name}}` or `{{name:default}}` placeholders. Bundled in `Resources/snippets/`, extended by the user in `~/.config/terminal-h/snippets.json` |
+| snippet     | A shell command template in the palette, with `{{name}}` or `{{name:default}}` placeholders; values are shell-quoted for where the placeholder sits, `{{name*}}` inserts raw. Bundled in `Resources/snippets/`, extended by the user in `~/.config/terminal-h/snippets.json` |
 | block       | One command and its output, delimited by OSC 133 marks. `VTBlockRecorder` keeps them as tracked grid refs; `VTSurfaceView+Blocks` draws, selects and copies them. Human doc: [docs/bloques.md](../docs/bloques.md) |
 | danger      | A snippet flag. A dangerous snippet is typed into the terminal but **never executed** from the palette                           |
 

@@ -1,6 +1,6 @@
 import Testing
 
-@testable import TerminalPanels
+@testable import TerminalCore
 
 struct AppBundleTests {
     @Test func findsTheOutermostBundleOfAHelper() throws {
@@ -34,5 +34,27 @@ struct AppBundleTests {
         #expect(AppBundle.containing(executable: "/Users/me/.app/bin/tool") == nil)
         #expect(AppBundle.containing(executable: "relative/X.app/Contents/MacOS/X") == nil)
         #expect(AppBundle.containing(executable: "") == nil)
+    }
+}
+
+struct AppBundleCacheTests {
+    @Test func answersLikeTheParserAndRemembersMisses() {
+        let cache = AppBundleCache()
+        let main = "/Applications/Notes.app/Contents/MacOS/Notes"
+        #expect(cache.bundle(containing: main) == AppBundle.containing(executable: main))
+        #expect(cache.bundle(containing: "/bin/zsh") == nil)
+        #expect(cache.bundle(containing: main)?.name == "Notes")
+        #expect(cache.count == 2)
+    }
+
+    @Test func forgetsPathsNotSeenSinceTheLastRound() {
+        let cache = AppBundleCache()
+        _ = cache.bundle(containing: "/bin/zsh")
+        _ = cache.bundle(containing: "/bin/ls")
+        cache.forgetUnused()
+        #expect(cache.count == 2)
+        _ = cache.bundle(containing: "/bin/ls")
+        cache.forgetUnused()
+        #expect(cache.count == 1)
     }
 }

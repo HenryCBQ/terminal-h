@@ -47,6 +47,45 @@ struct CommandCompletionTests {
     }
 }
 
+struct CommandCompletionHomeTests {
+    @Test func expandsTheCurrentUserAndOtherUsersHomes() {
+        let lookup: CommandCompletion.HomeLookup = { $0 == "bob" ? "/Users/bob" : nil }
+        #expect(CommandCompletion.expandingTilde("~/src/", home: "/Users/me", homeOfUser: lookup) == "/Users/me/src/")
+        #expect(
+            CommandCompletion.expandingTilde("~bob/src/", home: "/Users/me", homeOfUser: lookup) == "/Users/bob/src/")
+        #expect(CommandCompletion.expandingTilde("~nobody/", home: "/Users/me", homeOfUser: lookup) == nil)
+        #expect(CommandCompletion.expandingTilde("src/", home: "/Users/me", homeOfUser: lookup) == "src/")
+    }
+
+    @Test func completesInsideAnotherUsersHome() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Proyectos"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let token = CommandCompletion.token(in: "cd ~bob/Pro", caret: 11)
+        let found = CommandCompletion.candidates(
+            for: token, workingDirectory: nil, commands: [], home: "/nonexistent",
+            homeOfUser: { $0 == "bob" ? root.path : nil })
+        #expect(found.map(\.insertion) == ["~bob/Proyectos/"])
+        let unknown = CommandCompletion.candidates(
+            for: CommandCompletion.token(in: "cd ~zed/", caret: 8), workingDirectory: nil, commands: [],
+            homeOfUser: { _ in nil })
+        #expect(unknown.isEmpty)
+    }
+
+    @Test func listingStopsAtTheEntryBudget() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for index in 0..<50 { try Data().write(to: root.appendingPathComponent("f\(index)")) }
+        let all = CommandCompletion.matchingNames(in: root.path, prefix: "f")
+        #expect(all.count == 50)
+        let bounded = CommandCompletion.matchingNames(
+            in: root.path, prefix: "f", budget: CompletionBudget(entryLimit: 10, timeLimit: 5))
+        #expect(bounded.count == 10)
+    }
+}
+
 struct HistoryListTests {
     @Test func keepsTheLastOccurrenceOfEachCommand() {
         let list = HistoryList(["ls", "git status", "ls", " ", "make"])
@@ -75,5 +114,24 @@ struct HistoryListTests {
         let list = HistoryList(["docker ps", "git status", "docker compose up"])
         #expect(list.matches("dock").first == "docker compose up")
         #expect(list.matches("").first == "docker compose up")
+    }
+}
+
+struct HistorySearchTests {
+    @Test func fuzzySearchIgnoresCaseAndAccentsAndPrefersWordStarts() {
+        var list = HistoryList(["echo Canción", "docker compose up", "dockerd --config x"])
+        #expect(list.matches("cancion") == ["echo Canción"])
+        #expect(list.matches("com").first == "docker compose up")
+        list.append("echo Canción")
+        #expect(list.commands.last == "echo Canción")
+        #expect(list.matches("CANCI") == ["echo Canción"])
+    }
+
+    @Test func appendKeepsSearchInSyncWhenTrimmingToCapacity() {
+        var list = HistoryList((0..<HistoryList.capacity).map { "cmd\($0)" })
+        list.append("nuevo comando")
+        #expect(list.commands.count == HistoryList.capacity)
+        #expect(list.matches("nuevo") == ["nuevo comando"])
+        #expect(!list.matches("cmd0").contains("cmd0"))
     }
 }

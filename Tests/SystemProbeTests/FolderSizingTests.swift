@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import TerminalPanels
+@testable import SystemProbe
 
 struct FolderSizingTests {
     private func makeFolder(files: Int, bytes: Int) throws -> URL {
@@ -30,13 +30,6 @@ struct FolderSizingTests {
         let size = try #require(FolderSizing.measure(root, itemLimit: 3))
         #expect(size.isPartial)
         #expect(FolderSizing.format(size.bytes, isPartial: true).hasPrefix("> "))
-    }
-
-    @Test func fileSizeIsTheLogicalSizeAndFoldersHaveNone() throws {
-        let root = try makeFolder(files: 1, bytes: 1_234)
-        defer { try? FileManager.default.removeItem(at: root) }
-        #expect(FolderSizing.fileSize(root.appendingPathComponent("f0.bin")) == 1_234)
-        #expect(FolderSizing.fileSize(root) == nil)
     }
 
     @Test func formatsZeroAsKilobytes() {

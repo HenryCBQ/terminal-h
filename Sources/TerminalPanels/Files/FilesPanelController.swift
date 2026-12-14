@@ -88,6 +88,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var isActive = false
     private var generation = 0
     private var watcher: FileSystemWatcher?
+    private var resumeEventID: FSEventStreamEventId?
     private let gitQueue = DispatchQueue(label: "terminal-h.sidebar.git", qos: .utility)
     private var gitStatus: GitStatusSnapshot?
     private var gitWatcher: FileSystemWatcher?
@@ -97,7 +98,8 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         self.palette = palette
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
-        folderSizes.onMeasured = { [weak self] path in self?.showMeasuredSize(path) }
+        folderSizes.setPaused(true)
+        folderSizes.onMeasured = { [weak self] path in self?.redrawSizes(of: [path]) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -198,12 +200,14 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
+        folderSizes.setPaused(!active)
         if active {
             if needsRootLoad {
                 loadRoot()
             } else {
+                if resumeEventID == nil { folderSizes.reset() }
                 startWatching()
-                refresh(.everything)
+                relist(root?.loadedDirectories() ?? [])
                 scheduleGitRefresh(after: 0)
             }
         } else {
@@ -215,6 +219,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         stopWatching()
         generation += 1
         folderSizes.reset()
+        resumeEventID = nil
         gitStatus = nil
         rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
         root = nil
@@ -234,7 +239,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         let showsHidden = showsHidden
         let token = generation
         listingQueue.async { [weak self] in
-            let node = FileNode(FileListing.entry(for: url))
+            let node = FileNode(root: FileListing.entry(for: url))
             let entries = FileListing.entries(in: url, showsHidden: showsHidden)
             DispatchQueue.main.async {
                 guard let self, token == self.generation else { return }
@@ -254,15 +259,18 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         guard let root, root.children != nil else { return }
         scheduleGitRefresh(after: Layout.gitDelay)
         switch change {
-        case .everything: folderSizes.reset()
-        case .directories(let paths): paths.forEach(folderSizes.invalidate(under:))
+        case .everything:
+            folderSizes.reset()
+            redrawSizes(of: nil)
+            relist(root.loadedDirectories())
+        case .directories(let paths):
+            let dropped = paths.reduce(into: Set<String>()) { $0.formUnion(folderSizes.invalidate(under: $1)) }
+            redrawSizes(of: dropped)
+            relist(root.loadedDirectories().filter { paths.contains($0.resolvedPath) })
         }
-        let targets = root.loadedDirectories().filter { node in
-            switch change {
-            case .everything: true
-            case .directories(let paths): paths.contains(node.resolvedPath)
-            }
-        }
+    }
+
+    private func relist(_ targets: [FileNode]) {
         guard !targets.isEmpty else { return }
         let urls = targets.map(\.url)
         let showsHidden = showsHidden
@@ -291,14 +299,31 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         renderPlaceholder()
     }
 
-    private func startWatching() {
-        guard watcher == nil, isActive, let root else { return }
-        watcher = FileSystemWatcher(path: root.resolvedPath) { [weak self] change in
-            MainActor.assumeIsolated { self?.refresh(change) }
+    private func list(_ node: FileNode) {
+        node.isLoading = true
+        let url = node.url
+        let showsHidden = showsHidden
+        let token = generation
+        listingQueue.async { [weak self] in
+            let entries = FileListing.entries(in: url, showsHidden: showsHidden)
+            DispatchQueue.main.async {
+                guard let self, token == self.generation else { return }
+                node.merge(entries)
+                self.outline.reloadItem(node, reloadChildren: true)
+            }
         }
     }
 
+    private func startWatching() {
+        guard watcher == nil, isActive, let root else { return }
+        watcher = FileSystemWatcher(path: root.resolvedPath, since: resumeEventID) { [weak self] change in
+            MainActor.assumeIsolated { self?.refresh(change) }
+        }
+        resumeEventID = nil
+    }
+
     private func stopWatching() {
+        if let watcher { resumeEventID = watcher.lastEventID }
         watcher?.stop()
         watcher = nil
         gitWatcher?.stop()
@@ -373,20 +398,20 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     }
 
     private func sizeText(for node: FileNode) -> String {
-        if node.isExpandable || node.entry.isPackage {
-            guard let size = folderSizes.size(of: node.url.path) else {
-                folderSizes.request(node.url.path)
-                return ""
-            }
-            return FolderSizing.format(size.bytes, isPartial: size.isPartial)
+        guard node.isExpandable || node.entry.isPackage else {
+            return node.entry.size.map { FolderSizing.format($0) } ?? ""
         }
-        return FolderSizing.fileSize(node.url).map { FolderSizing.format($0) } ?? ""
+        if folderSizes.size(of: node.resolvedPath) == nil { folderSizes.request(node.resolvedPath) }
+        guard let size = folderSizes.displaySize(of: node.resolvedPath) else { return "" }
+        return FolderSizing.format(size.bytes, isPartial: size.isPartial)
     }
 
-    private func showMeasuredSize(_ path: String) {
-        guard isViewLoaded else { return }
-        for row in outline.rows(in: outline.visibleRect).lowerBound..<outline.rows(in: outline.visibleRect).upperBound {
-            guard let node = outline.item(atRow: row) as? FileNode, node.url.path == path,
+    private func redrawSizes(of paths: Set<String>?) {
+        guard isViewLoaded, paths?.isEmpty != true else { return }
+        let visible = outline.rows(in: outline.visibleRect)
+        for row in visible.lowerBound..<visible.upperBound {
+            guard let node = outline.item(atRow: row) as? FileNode, node.isExpandable || node.entry.isPackage,
+                paths?.contains(node.resolvedPath) ?? true,
                 let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? IconTextCellView
             else { continue }
             cell.trailing.stringValue = sizeText(for: node)
@@ -488,7 +513,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         showsHidden.toggle()
         UserDefaults.standard.set(showsHidden, forKey: Self.showsHiddenKey)
         renderHiddenButton()
-        refresh(.everything)
+        relist(root?.loadedDirectories() ?? [])
     }
 
     private func renderHiddenButton() {
@@ -562,16 +587,16 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 extension FilesPanelController: NSOutlineViewDataSource {
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
         guard let node = (item as? FileNode) ?? root else { return 0 }
-        if node.children == nil, node.isExpandable {
-            node.merge(FileListing.entries(in: node.url, showsHidden: showsHidden))
-        }
+        if node.needsListing { list(node) }
         return node.children?.count ?? 0
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
         guard let node = (item as? FileNode) ?? root, let children = node.children, children.indices.contains(index)
         else {
-            return FileNode(FileEntry(name: "", url: URL(fileURLWithPath: "/"), isDirectory: false, isPackage: false))
+            return FileNode(
+                FileEntry(name: "", url: URL(fileURLWithPath: "/"), isDirectory: false, isPackage: false),
+                resolvedPath: "/")
         }
         return children[index]
     }

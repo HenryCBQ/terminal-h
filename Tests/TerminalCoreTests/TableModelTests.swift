@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import TerminalViewers
+@testable import TerminalCore
 
 struct TableModelTests {
     private let rows = [
@@ -14,20 +14,18 @@ struct TableModelTests {
 
     @Test func firstRowIsTheHeaderByDefault() {
         let model = TableModel(rows: rows, hasHeader: true)
-        #expect(model.headerTitle(1) == "edad")
+        #expect(model.headerRow?[1] == "edad")
         #expect(model.order == [1, 2, 3, 4])
         #expect(model.dataRowCount == 4)
         #expect(model.columnCount == 3)
         #expect(model.displayValue(0, column: 0) == "Ana")
     }
 
-    @Test func withoutHeaderColumnsAreLettered() {
+    @Test func withoutHeaderEveryRowIsData() {
         var model = TableModel(rows: rows, hasHeader: true)
         model.setHeader(false)
         #expect(model.order == [0, 1, 2, 3, 4])
-        #expect(model.headerTitle(0) == "A")
-        #expect(ViewerCopy.columnLetter(25) == "Z")
-        #expect(ViewerCopy.columnLetter(26) == "AA")
+        #expect(model.headerRow == nil)
     }
 
     @Test func numbersSortNumericallyAndEmptyCellsGoLast() {

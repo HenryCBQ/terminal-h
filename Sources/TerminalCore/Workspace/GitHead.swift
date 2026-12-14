@@ -26,13 +26,22 @@ public enum GitHead {
         return String(line.prefix(7))
     }
 
+    private static let maximumFileSize = 4096
+
     private static func read(head: URL) -> String? {
-        guard let contents = try? String(contentsOf: head, encoding: .utf8) else { return nil }
+        guard let contents = smallTextFile(head) else { return nil }
         return parse(head: contents)
     }
 
+    static func smallTextFile(_ url: URL) -> String? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+            values.isRegularFile == true, (values.fileSize ?? .max) <= maximumFileSize
+        else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
     private static func linkedDirectory(from file: URL, base: URL) -> URL? {
-        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        guard let contents = smallTextFile(file) else { return nil }
         let line = contents.trimmingCharacters(in: .whitespacesAndNewlines)
         guard line.hasPrefix("gitdir: ") else { return nil }
         let path = String(line.dropFirst("gitdir: ".count))

@@ -10,6 +10,7 @@ struct ZipFixture {
         let deflated: Bool
         var flags: UInt16 = 0
         var crcOverride: UInt32?
+        var sizeOverride: UInt32?
     }
 
     var entries: [Entry] = []
@@ -30,11 +31,11 @@ struct ZipFixture {
             let method: UInt16 = entry.deflated ? 8 : 0
             output += Self.le32(0x0403_4B50) + Self.le16(20) + Self.le16(entry.flags) + Self.le16(method)
             output += Self.le16(0) + Self.le16(0) + Self.le32(crc)
-            output += Self.le32(UInt32(payload.count)) + Self.le32(UInt32(entry.contents.count))
+            output += Self.le32(UInt32(payload.count)) + Self.le32(entry.sizeOverride ?? UInt32(entry.contents.count))
             output += Self.le16(UInt16(name.count)) + Self.le16(0) + name + payload
             central += Self.le32(0x0201_4B50) + Self.le16(20) + Self.le16(20) + Self.le16(entry.flags)
             central += Self.le16(method) + Self.le16(0) + Self.le16(0) + Self.le32(crc)
-            central += Self.le32(UInt32(payload.count)) + Self.le32(UInt32(entry.contents.count))
+            central += Self.le32(UInt32(payload.count)) + Self.le32(entry.sizeOverride ?? UInt32(entry.contents.count))
             central += Self.le16(UInt16(name.count)) + Self.le16(0) + Self.le16(0) + Self.le16(0) + Self.le16(0)
             central += Self.le32(0) + Self.le32(offset) + name
         }

@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var chosenTheme = ThemePalette.midnight
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        TerminalEngine.sweepStalePromptFiles()
         config = loadConfig()
         chosenTheme = ThemePalette.named(config.theme)
         AppTheme.apply(chosenTheme)

@@ -21,7 +21,22 @@ public struct Snippet: Codable, Hashable, Sendable {
     public struct Placeholder: Hashable, Sendable {
         public let name: String
         public let defaultValue: String?
+        public let isRaw: Bool
+
+        public init(name: String, defaultValue: String?, isRaw: Bool = false) {
+            self.name = name
+            self.defaultValue = defaultValue
+            self.isRaw = isRaw
+        }
     }
+
+    private enum QuoteContext {
+        case none
+        case single
+        case double
+    }
+
+    private static let rawMarker = "*"
 
     private static let placeholderPattern = try! NSRegularExpression(
         pattern: #"\{\{\s*([^}:]+?)\s*(?::([^}]*))?\}\}"#
@@ -32,30 +47,100 @@ public struct Snippet: Codable, Hashable, Sendable {
         return Self.placeholderPattern.matches(in: command, range: range)
     }
 
+    private static func parseName(_ raw: String) -> (name: String, isRaw: Bool) {
+        guard raw.hasSuffix(rawMarker) else { return (raw, false) }
+        let name = String(raw.dropLast(rawMarker.count)).trimmingCharacters(in: .whitespaces)
+        return (name, true)
+    }
+
     public var placeholders: [Placeholder] {
         let text = command as NSString
         var seen = Set<String>()
         var result: [Placeholder] = []
         for match in placeholderMatches {
-            let name = text.substring(with: match.range(at: 1))
-            guard seen.insert(name).inserted else { continue }
+            let parsed = Self.parseName(text.substring(with: match.range(at: 1)))
+            guard seen.insert(parsed.name).inserted else { continue }
             let defaultRange = match.range(at: 2)
             let defaultValue = defaultRange.location == NSNotFound ? nil : text.substring(with: defaultRange)
-            result.append(Placeholder(name: name, defaultValue: defaultValue))
+            result.append(Placeholder(name: parsed.name, defaultValue: defaultValue, isRaw: parsed.isRaw))
         }
         return result
+    }
+
+    public func resolvedValues(_ values: [String: String]) -> [String: String] {
+        var resolved: [String: String] = [:]
+        for placeholder in placeholders {
+            let typed = values[placeholder.name] ?? ""
+            if !typed.isEmpty {
+                resolved[placeholder.name] = typed
+            } else if let defaultValue = placeholder.defaultValue, !defaultValue.isEmpty {
+                resolved[placeholder.name] = defaultValue
+            }
+        }
+        return resolved
+    }
+
+    public func firstMissingPlaceholder(_ values: [String: String]) -> Int? {
+        let resolved = resolvedValues(values)
+        return placeholders.firstIndex { resolved[$0.name] == nil }
     }
 
     public func render(_ values: [String: String]) -> String {
         let text = command as NSString
         var output = ""
         var cursor = 0
+        var context = QuoteContext.none
         for match in placeholderMatches {
-            output += text.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
-            let name = text.substring(with: match.range(at: 1))
-            output += values[name] ?? text.substring(with: match.range)
+            let literal = text.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            output += literal
+            context = Self.advance(context, over: literal)
+            let parsed = Self.parseName(text.substring(with: match.range(at: 1)))
+            if let value = values[parsed.name] {
+                output += parsed.isRaw ? value : Self.quote(value, in: context)
+            } else {
+                output += text.substring(with: match.range)
+            }
             cursor = match.range.location + match.range.length
         }
         return output + text.substring(from: cursor)
+    }
+
+    private static func advance(_ start: QuoteContext, over literal: String) -> QuoteContext {
+        var context = start
+        var escaped = false
+        for character in literal {
+            if escaped {
+                escaped = false
+                continue
+            }
+            switch (context, character) {
+            case (.single, "'"): context = .none
+            case (.single, _): break
+            case (_, "\\"): escaped = true
+            case (.none, "'"): context = .single
+            case (.none, "\""): context = .double
+            case (.double, "\""): context = .none
+            default: break
+            }
+        }
+        return context
+    }
+
+    private static func quote(_ value: String, in context: QuoteContext) -> String {
+        switch context {
+        case .single:
+            return value.replacingOccurrences(of: "'", with: #"'\''"#)
+        case .double:
+            var output = ""
+            for character in value {
+                if "\\\"$`".contains(character) { output.append("\\") }
+                output.append(character)
+            }
+            return output
+        case .none:
+            if value == "~" { return value }
+            if value.hasPrefix("~/") { return "~/" + ShellQuoting.escape(String(value.dropFirst(2))) }
+            return ShellQuoting.escape(value)
+        }
     }
 }

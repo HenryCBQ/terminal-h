@@ -18,7 +18,25 @@ public struct CompletionCandidate: Equatable, Sendable {
     }
 }
 
+public struct CompletionBudget: Equatable, Sendable {
+    public let entryLimit: Int
+    public let timeLimit: TimeInterval
+
+    public init(entryLimit: Int, timeLimit: TimeInterval) {
+        self.entryLimit = entryLimit
+        self.timeLimit = timeLimit
+    }
+
+    public static let standard = CompletionBudget(entryLimit: 20_000, timeLimit: 0.25)
+}
+
 public enum CommandCompletion {
+    public typealias HomeLookup = @Sendable (String) -> String?
+
+    public static let homeOfUser: HomeLookup = { user in
+        FileManager.default.homeDirectory(forUser: user)?.path
+    }
+
     private static let separators: Set<Character> = ["|", ";", "&", "(", "`"]
     private static let escapable = Set(" \t\"'\\$`!&;|()<>*?[]{}#~")
     private static let limit = 300
@@ -45,6 +63,7 @@ public enum CommandCompletion {
 
     public static func candidates(
         for token: CompletionToken, workingDirectory: String?, commands: [String], home: String = NSHomeDirectory(),
+        homeOfUser: HomeLookup = homeOfUser, budget: CompletionBudget = .standard,
         fileManager: FileManager = .default
     ) -> [CompletionCandidate] {
         if token.isCommandPosition, !token.text.contains("/") {
@@ -52,7 +71,19 @@ public enum CommandCompletion {
             let names = commands.filter { $0.hasPrefix(token.text) && seen.insert($0).inserted }.sorted()
             return names.prefix(limit).map { CompletionCandidate(insertion: $0 + " ", display: $0, isDirectory: false) }
         }
-        return files(matching: token.text, workingDirectory: workingDirectory, home: home, fileManager: fileManager)
+        return files(
+            matching: token.text, workingDirectory: workingDirectory, home: home, homeOfUser: homeOfUser,
+            budget: budget, fileManager: fileManager)
+    }
+
+    public static func expandingTilde(_ directory: String, home: String, homeOfUser: HomeLookup) -> String? {
+        guard directory.hasPrefix("~") else { return directory }
+        let afterTilde = directory.dropFirst()
+        let user = afterTilde.prefix { $0 != "/" }
+        let rest = afterTilde.dropFirst(user.count)
+        if user.isEmpty { return home + rest }
+        guard let userHome = homeOfUser(String(user)) else { return nil }
+        return userHome + rest
     }
 
     public static func commonPrefix(_ values: [String]) -> String {
@@ -87,24 +118,43 @@ public enum CommandCompletion {
         return names.sorted()
     }
 
+    public static func matchingNames(
+        in directory: String, prefix: String, budget: CompletionBudget = .standard, fileManager: FileManager = .default
+    ) -> [String] {
+        let keys: [URLResourceKey] = [.nameKey]
+        guard
+            let enumerator = fileManager.enumerator(
+                at: URL(fileURLWithPath: directory, isDirectory: true), includingPropertiesForKeys: keys,
+                options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants], errorHandler: { _, _ in true })
+        else { return [] }
+        let deadline = Date().addingTimeInterval(budget.timeLimit)
+        let showHidden = prefix.hasPrefix(".")
+        var names: [String] = []
+        var seen = 0
+        for case let url as URL in enumerator {
+            seen += 1
+            if seen > budget.entryLimit || (seen % 256 == 0 && Date() > deadline) { break }
+            let name = url.lastPathComponent
+            if name.hasPrefix(prefix), showHidden || !name.hasPrefix(".") { names.append(name) }
+        }
+        return names
+    }
+
     private static func files(
-        matching typed: String, workingDirectory: String?, home: String, fileManager: FileManager
+        matching typed: String, workingDirectory: String?, home: String, homeOfUser: HomeLookup,
+        budget: CompletionBudget, fileManager: FileManager
     ) -> [CompletionCandidate] {
         let slash = typed.lastIndex(of: "/")
         let directoryPart = slash.map { String(typed[...$0]) } ?? ""
         let namePart = slash.map { String(typed[typed.index(after: $0)...]) } ?? typed
-        var base = directoryPart
-        if base.hasPrefix("~") { base = home + base.dropFirst() }
+        guard var base = expandingTilde(directoryPart, home: home, homeOfUser: homeOfUser) else { return [] }
         if !base.hasPrefix("/") {
             guard let workingDirectory else { return [] }
             base = (workingDirectory as NSString).appendingPathComponent(base)
         }
-        guard let entries = try? fileManager.contentsOfDirectory(atPath: base.isEmpty ? "/" : base) else { return [] }
-        let showHidden = namePart.hasPrefix(".")
-        let matches =
-            entries
-            .filter { $0.hasPrefix(namePart) && (showHidden || !$0.hasPrefix(".")) }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let entries = matchingNames(
+            in: base.isEmpty ? "/" : base, prefix: namePart, budget: budget, fileManager: fileManager)
+        let matches = entries.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return matches.prefix(limit).map { name in
             var isDirectory: ObjCBool = false
             fileManager.fileExists(atPath: (base as NSString).appendingPathComponent(name), isDirectory: &isDirectory)

@@ -1,4 +1,5 @@
 import AppKit
+import TerminalCore
 
 final class LineNumberRuler: NSRulerView {
     enum Layout {

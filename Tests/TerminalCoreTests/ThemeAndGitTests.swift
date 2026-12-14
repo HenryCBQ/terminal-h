@@ -54,6 +54,15 @@ struct GitHeadTests {
         #expect(GitHead.branch(at: worktree.path) == "otra")
         #expect(GitHead.branch(at: root.path) == nil)
     }
+
+    @Test func ignoresAHeadThatIsNotARegularFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let gitDirectory = root.appendingPathComponent(".git")
+        try FileManager.default.createDirectory(at: gitDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(mkfifo(gitDirectory.appendingPathComponent("HEAD").path, 0o600) == 0)
+        #expect(GitHead.branch(at: root.path) == nil)
+    }
 }
 
 struct ConfigTextTests {

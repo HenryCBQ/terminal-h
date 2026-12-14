@@ -20,7 +20,7 @@ struct TableSource {
     let isEditable: Bool
     let delimiter: Character
     let lineEnding: LineEnding
-    let encoding: TextEncoding
+    var encoding: TextEncoding
     var format: Format = .delimited
 
     var isWorkbook: Bool {
@@ -64,9 +64,12 @@ struct TableSource {
         return try XLSXEditor.save(edited, into: original)
     }
 
-    func serialized(rows: [[String]]) -> Data {
+    func serialized(rows: [[String]]) throws -> Data {
         let csvLineEnding: CSVLineEnding = lineEnding == .crlf ? .crlf : .lf
         let text = CSVParser.serialize(CSVDocument(rows: rows, delimiter: delimiter, lineEnding: csvLineEnding))
-        return TextFileCodec.encode(text, encoding: encoding, lineEnding: .lf).0
+        guard let data = TextFileCodec.encode(text, encoding: encoding, lineEnding: .lf) else {
+            throw UnrepresentableTextError(encoding: encoding)
+        }
+        return data
     }
 }

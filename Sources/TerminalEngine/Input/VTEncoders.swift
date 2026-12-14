@@ -67,12 +67,18 @@ final class VTKeyEncoder {
         let utf8 = Array((input.text ?? "").utf8)
         return utf8.withUnsafeBufferPointer { text -> [UInt8] in
             _ = ghostty_key_event_set_utf8(event, GhosttyString(ptr: text.baseAddress, len: text.count))
+            defer { _ = ghostty_key_event_set_utf8(event, GhosttyString(ptr: nil, len: 0)) }
             var written = 0
-            let result = buffer.withUnsafeMutableBufferPointer {
+            var result = buffer.withUnsafeMutableBufferPointer {
                 ghostty_key_encoder_encode(encoder, event, $0.baseAddress, $0.count, &written)
             }
-            _ = ghostty_key_event_set_utf8(event, GhosttyString(ptr: nil, len: 0))
-            guard result == GHOSTTY_SUCCESS else { return [] }
+            if result == GHOSTTY_OUT_OF_SPACE, written > buffer.count {
+                buffer = [UInt8](repeating: 0, count: written)
+                result = buffer.withUnsafeMutableBufferPointer {
+                    ghostty_key_encoder_encode(encoder, event, $0.baseAddress, $0.count, &written)
+                }
+            }
+            guard result == GHOSTTY_SUCCESS else { return input.action == .release ? [] : utf8 }
             return Array(buffer.prefix(written))
         }
     }

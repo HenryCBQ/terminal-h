@@ -1,16 +1,15 @@
 import Foundation
 import Testing
 
-@testable import TerminalViewers
+@testable import TerminalCore
 
 struct FileLoadPlanTests {
     @Test func onlyLargeTextFilesAreTruncated() {
         let large = FileLoadPlan.largeFileThreshold + 1
-        #expect(FileLoadPlan.plan(fileSize: large, kind: .text(.plain)).isTruncated)
-        #expect(
-            FileLoadPlan.plan(fileSize: large, kind: .table(delimiter: nil)).readLength == FileLoadPlan.truncatedLength)
-        #expect(!FileLoadPlan.plan(fileSize: large, kind: .pdf).isTruncated)
-        #expect(!FileLoadPlan.plan(fileSize: FileLoadPlan.largeFileThreshold, kind: .json).isTruncated)
+        #expect(FileLoadPlan.plan(fileSize: large, isTextual: true).isTruncated)
+        #expect(FileLoadPlan.plan(fileSize: large, isTextual: true).readLength == FileLoadPlan.truncatedLength)
+        #expect(!FileLoadPlan.plan(fileSize: large, isTextual: false).isTruncated)
+        #expect(!FileLoadPlan.plan(fileSize: FileLoadPlan.largeFileThreshold, isTextual: true).isTruncated)
     }
 
     @Test func truncatedReadsStopAtTheLastWholeLine() throws {
@@ -21,6 +20,7 @@ struct FileLoadPlanTests {
         #expect(String(data: data, encoding: .utf8) == "uno\ndos\n")
         let whole = try FileLoadPlan.read(file, plan: FileLoadPlan(readLength: nil, isTruncated: false))
         #expect(whole.count == 12)
-        #expect(FileLoadPlan.sample(of: file).count == 12)
+        #expect(FileLoadPlan.sample(of: file, length: 5).count == 5)
+        #expect(FileLoadPlan.sample(of: file, length: 100).count == 12)
     }
 }

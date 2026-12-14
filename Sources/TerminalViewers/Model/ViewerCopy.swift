@@ -6,6 +6,9 @@ enum ViewerCopy {
     static let readOnly = "Solo lectura"
     static let binaryTitle = "Este archivo no se puede mostrar"
     static let openWithDefaultApp = "Abrir con la app predeterminada"
+    static let revealInFinder = "Mostrar en Finder"
+    static let encodingTitle = "El texto no cabe en la codificación del archivo"
+    static let saveAsUTF8 = "Guardar en UTF-8"
     static let unreadableTitle = "No se pudo abrir el archivo"
     static let spreadsheetErrorTitle = "No se pudo leer la hoja de cálculo"
     static let imageErrorDetail = "El formato de la imagen no es compatible."
@@ -43,6 +46,11 @@ enum ViewerCopy {
     static func truncatedNotice(fileSize: Int64) -> String {
         "Archivo de \(CountFormat.byteSize(fileSize)): se muestran solo los primeros "
             + "\(CountFormat.byteSize(Int64(FileLoadPlan.truncatedLength))), en solo lectura."
+    }
+
+    static func unrepresentableText(_ encoding: TextEncoding) -> String {
+        "Hay caracteres que no existen en \(encoding.displayName ?? "UTF-8"). "
+            + "Puedes guardar el archivo en UTF-8 o cancelar y quitarlos."
     }
 
     static func lines(_ count: Int) -> String {

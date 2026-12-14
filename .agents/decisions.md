@@ -116,7 +116,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## The input editor is a text view that types into the shell
 
-- **Decision:** while the shell is at its prompt (OSC 133) and `inputEditor` and `shellIntegration` are on, a native `NSTextView` under the terminal takes the keyboard, and the surface hides its cursor and sends clicks and keys to it. Return calls `TerminalSurface.execute`: ⌃E ⌃U to clear the shell's line, then the command typed as plain bytes and CR in one write. Only a multi-line command goes as a bracketed paste, with CR 50 ms later. The shell's own prompt, history and expansion stay in charge. It hides 0.15 s after a command starts, so fast commands do not flicker it.
+- **Decision:** while the shell is at its prompt (OSC 133) and `inputEditor` and `shellIntegration` are on, a native `NSTextView` under the terminal takes the keyboard, and the surface hides its cursor and sends clicks and keys to it. Return calls `TerminalSurface.execute`: ⌃E ⌃U to clear the shell's line, then the command typed as plain bytes and CR in one write. Only a multi-line command goes as a bracketed paste, with CR 50 ms later. The shell's own prompt, history and expansion stay in charge. It hides 0.15 s after a command starts, so fast commands do not flicker it; during that delay it is dimmed and read-only, and keys already go to the program (a `sudo` password typed at once must never land in the editor). The hide resizes the grid, so a full-screen program gets one SIGWINCH right after it starts: accepted, because every such program redraws on resize and the alternatives cost more (hiding at once flickers on every quick command; reserving the editor's rows wastes them under vim or Claude Code).
 - **Why typed, not pasted:** paste-then-CR lost the CR and a character under zsh's `bracketed-paste-magic` (oh-my-zsh), leaving half-sent commands in the shell's line, which then showed as a second place to type.
 - **Why:** a Mac text field gives selection, ⌘Z, multi-line editing and mouse placement for free, without replacing the user's shell or its config. Sending through the shell keeps aliases, functions and `HISTFILE` working.
 - **Consequence:** the editor never runs a command itself. Without OSC 133 (another shell, `ssh` to a host without integration) the terminal behaves as before. Keys with ⌘ or ⌃ that the editor does not handle still reach the menu or the terminal.
@@ -147,12 +147,12 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Folder sizes in the explorer
 
-- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` on a utility-QoS serial queue, one folder at a time, only for rows that are displayed. A folder over 150 000 items stops early and shows "> size". Sizes are dropped when the root changes and invalidated per folder by the FSEvents watcher.
+- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` on a utility-QoS serial queue, one folder at a time, only for rows that are displayed. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per folder (with its ancestors) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
 - **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant (a dozen project folders, several GB, took about 12 s at near-zero foreground cost).
 
 ## Per-process network usage comes from nettop
 
-- **Decision:** the Procesos panel reads per-process traffic by running `/usr/bin/nettop -P -L 1 -n -x -J bytes_in,bytes_out` (`ProcessTrafficSampler`) off the main thread, only while the section is visible, at most every 5 s, and turns cumulative byte counters into rates from deltas keyed by PID. The baseline is dropped when the section is hidden, so a rate never spans the time it was not visible.
+- **Decision:** the Procesos panel reads per-process traffic by running `/usr/bin/nettop -P -L 1 -n -x -J bytes_in,bytes_out` (`ProcessTrafficSampler`) off the main thread, only while the section is visible, at most every 5 s, and turns cumulative byte counters into rates from deltas keyed by PID. The baseline is dropped when the section is hidden, so a rate never spans the time it was not visible. The System and Procesos samplers are shared by every window (`SharedSampler`): they run while at least one such panel is actually visible (window occlusion and app hide count), and are recreated, first reading dropped, when the last one goes away.
 - **Why:** macOS has no public per-process network API; `nettop` ships with the system and reads the same private NetworkStatistics source as Activity Monitor, without entitlements.
 - **Cost:** measured on the user's Mac: about 8 ms wall time and 15 ms of CPU (user + system) per run, averaged over 10 runs, roughly 0.3 % of one core at a 5 s interval. A 3 s watchdog kills a hung `nettop`.
 - **Consequence:** the first rates appear one interval after opening the section. If a macOS update changes the CSV, the parser drops lines it does not understand and the column stays empty.
@@ -185,3 +185,33 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 - **Decision:** `XLSXEditor` copies every ZIP entry byte for byte except the sheets whose cells changed. Inside those it keeps unchanged cells' XML (styles, formulas) verbatim and writes edited cells as numbers or inline strings with the cell's original style. It drops `calcChain.xml` and sets `fullCalcOnLoad`, so Excel recalculates.
 - **Why:** a full OOXML writer would lose whatever we do not model (charts, formats, macros). Patching keeps the file as close to the original as possible.
 - **Consequence:** shared strings are not rewritten and no new styles are created. Workbooks above 64 MB open read-only.
+
+## Fuzzy matching scores the best alignment, whole words first
+
+- **Decision:** `FuzzyMatcher` finds the best alignment with a two-row dynamic program (after a cheap in-order check), and a run of consecutive letters carries the word-start bonus of its first letter, as fzf does. History search keeps each command's case- and accent-folded form, computed once.
+- **Why:** the greedy left-to-right match scored `com` in `docker compose` on docker's `c`; the plain DP then let "Pestaña anterior" beat "Nueva pestaña" for `pesta`. 20 000 history entries score in about 0.5 s in a debug build.
+
+## Background work in the terminal stays off the display path
+
+- **Decision:** a surface with no window (a background tab) refreshes at most 4 times a second and does a full refresh when shown again; command blocks are re-resolved only when the block version or the scrollbar changes, with a 0.5 s backstop for trimmed scrollback; glyphs that need font fallback are cached (`VTGlyphCache`, 4 096 entries, cleared on font change); repeated titles are dropped in the engine and the window chrome refreshes once per runloop turn; the git branch in the status bar is read on a utility queue.
+- **Why:** a build streaming in a hidden tab, or a TUI animating its title, used to cost main-thread work per output burst.
+
+## Pastes that could run commands ask first
+
+- **Decision:** a paste from the user (⌘V, the context menu, dropped text) is checked with `ghostty_paste_is_safe` when the program has not turned bracketed paste on; an unsafe one asks "¿Pegar varias líneas?". Snippets and the input editor never ask. Dropped paths are single-quoted, or `$'…'` when they contain control characters.
+- **Why:** without bracketed paste (`/bin/bash` 3.2, an `ssh` host, a raw-mode program) each line of a multi-line clipboard runs as it arrives.
+
+## Viewer files: one decoder, explicit encoding changes, atomic saves
+
+- **Decision:** text and CSV share `TextFileCodec` (TerminalCore): UTF-16 by BOM, UTF-8, then Windows-1252, then Latin-1. Saving keeps the file's encoding; if the text no longer fits it, the viewer asks («Guardar en UTF-8» / «Cancelar») instead of switching. Saves write a temporary file next to the real one (through symlinks), copy its permissions and `replaceItemAt`. Change detection compares inode, size, modification date and, under 1 MB, a content hash. Loads, reloads and the Markdown render run off the main thread behind a generation check.
+- **Why:** Spanish Excel exports are Windows-1252; a silent switch to UTF-8 double-encoded accents; an in-place write cut files on a full disk; HFS+ dates have one-second resolution.
+
+## The viewer never runs a file
+
+- **Decision:** on the binary-file screen, bundles, files with the execute bit, Mach-O headers, `#!` scripts and launcher extensions (`.command`, `.pkg`, `.workflow`…) get «Mostrar en Finder» instead of «Abrir con la app predeterminada».
+- **Why:** opening an extension-less executable with its default app runs it in Terminal.
+
+## Untrusted files have budgets
+
+- **Decision:** a ZIP/XLSX gets a 512 MB decompression budget for everything it inflates, streamed in 64 KB chunks and checked against the declared sizes; a sheet stops at 4 million cells; images are downsampled from their header (4 096 px in the viewer, 1 520 px in Markdown).
+- **Why:** a few hundred KB of crafted file could otherwise ask for gigabytes, and a crash takes every terminal tab with it.

@@ -41,7 +41,15 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
     private var markdownMode = MarkdownMode.preview
     private var markdownScroll: NSScrollView?
     private var markdownView: MarkdownTextView?
-    private var markdownNeedsRender = true
+    private var markdownNeedsRender = true {
+        didSet {
+            if markdownNeedsRender { textRevision += 1 }
+        }
+    }
+    private var textRevision = 0
+    private var markdownRenderingRevision: Int?
+    private var markdownCompletions: [() -> Void] = []
+    private let markdownQueue = DispatchQueue(label: "terminal-h.viewers.markdown", qos: .userInitiated)
     private lazy var modeControl = ViewerControls.segmented(
         [ViewerCopy.preview, ViewerCopy.source], target: self, action: #selector(changeMarkdownMode(_:)))
 
@@ -113,9 +121,15 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
 
     func serializedData() throws -> Data {
         guard !isTruncated else { throw ViewerError(message: ViewerCopy.readOnly) }
-        let (data, usedEncoding) = TextFileCodec.encode(editor.text, encoding: encoding, lineEnding: lineEnding)
-        encoding = usedEncoding
+        guard let data = TextFileCodec.encode(editor.text, encoding: encoding, lineEnding: lineEnding) else {
+            throw UnrepresentableTextError(encoding: encoding)
+        }
         return data
+    }
+
+    func useUTF8Encoding() {
+        encoding = .utf8(byteOrderMark: false)
+        host?.contentStateDidChange()
     }
 
     func didSave() {
@@ -123,18 +137,24 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
         hasUnsavedChanges = false
     }
 
-    func reload(from url: URL) throws {
-        let size = FileStamp.read(url)?.size ?? 0
-        let plan = FileLoadPlan.plan(fileSize: size, kind: kind)
-        let data = try FileLoadPlan.read(url, plan: plan)
+    func reloadTask(from url: URL) -> ViewerReload {
+        let kind = kind
+        return { [weak self] in
+            let size = FileStamp.read(url)?.size ?? 0
+            let plan = FileLoadPlan.plan(fileSize: size, kind: kind)
+            let decoded = TextFileCodec.decode(try FileLoadPlan.read(url, plan: plan))
+            return { self?.apply(decoded, plan: plan, fileSize: size) }
+        }
+    }
+
+    private func apply(_ decoded: DecodedText, plan: FileLoadPlan, fileSize: Int64) {
         isTruncated = plan.isTruncated
         editor.isEditable = !plan.isTruncated
-        if plan.isTruncated {
-            host?.setBanner(
-                BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: size), actions: []),
-                slot: .notice)
-        }
-        let decoded = TextFileCodec.decode(data)
+        host?.setBanner(
+            plan.isTruncated
+                ? BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: fileSize), actions: [])
+                : nil,
+            slot: .notice)
         encoding = decoded.encoding
         lineEnding = decoded.lineEnding
         savedText = decoded.text as NSString
@@ -198,7 +218,14 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
             modeControl.selectedSegment = MarkdownMode.preview.rawValue
             showMarkdown(.preview)
         }
-        if markdownNeedsRender { renderMarkdown() }
+        guard !markdownNeedsRender else {
+            renderMarkdown { [weak self] in self?.scrollPreview(to: anchor) }
+            return
+        }
+        scrollPreview(to: anchor)
+    }
+
+    private func scrollPreview(to anchor: String) {
         guard let markdownView, let storage = markdownView.textStorage,
             let location = MarkdownRenderer.anchorLocation(anchor, in: storage),
             let layout = markdownView.layoutManager, let container = markdownView.textContainer
@@ -366,11 +393,25 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate {
         ]
     }
 
-    private func renderMarkdown() {
+    private func renderMarkdown(then completion: (() -> Void)? = nil) {
         guard let markdownView else { return }
+        if let completion { markdownCompletions.append(completion) }
+        guard markdownRenderingRevision != textRevision else { return }
+        markdownRenderingRevision = textRevision
+        let revision = textRevision
         let renderer = MarkdownRenderer(style: MarkdownStyle(theme: theme), documentURL: documentURL)
-        let rendered = renderer.render(editor.text)
-        markdownView.textStorage?.setAttributedString(rendered)
-        markdownNeedsRender = false
+        let text = editor.text
+        markdownQueue.async { [weak self, weak markdownView] in
+            let rendered = renderer.render(text)
+            DispatchQueue.main.async {
+                guard let self, let markdownView, self.textRevision == revision else { return }
+                markdownView.textStorage?.setAttributedString(rendered)
+                self.markdownNeedsRender = false
+                self.markdownRenderingRevision = nil
+                let completions = self.markdownCompletions
+                self.markdownCompletions = []
+                completions.forEach { $0() }
+            }
+        }
     }
 }

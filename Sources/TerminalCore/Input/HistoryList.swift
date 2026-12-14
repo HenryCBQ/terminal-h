@@ -4,6 +4,7 @@ public struct HistoryList: Sendable {
     public static let capacity = 20_000
 
     public private(set) var commands: [String] = []
+    private var searchable: [FuzzyText] = []
 
     public init(_ commands: [String] = []) {
         var seen = Set<String>()
@@ -15,14 +16,23 @@ public struct HistoryList: Sendable {
             if kept.count == Self.capacity { break }
         }
         self.commands = kept.reversed()
+        searchable = self.commands.map(FuzzyText.init)
     }
 
     public mutating func append(_ command: String) {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        commands.removeAll { $0 == trimmed }
+        if let existing = commands.firstIndex(of: trimmed) {
+            commands.remove(at: existing)
+            searchable.remove(at: existing)
+        }
         commands.append(trimmed)
-        if commands.count > Self.capacity { commands.removeFirst(commands.count - Self.capacity) }
+        searchable.append(FuzzyText(trimmed))
+        if commands.count > Self.capacity {
+            let excess = commands.count - Self.capacity
+            commands.removeFirst(excess)
+            searchable.removeFirst(excess)
+        }
     }
 
     public func suggestion(for prefix: String) -> String? {
@@ -42,10 +52,11 @@ public struct HistoryList: Sendable {
     public func matches(_ query: String, limit: Int = 200) -> [String] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return Array(commands.reversed().prefix(limit)) }
+        let words = FuzzyMatcher.words(of: trimmed)
         var scored: [(command: String, score: Int, recency: Int)] = []
-        for (recency, command) in commands.enumerated() {
-            if let score = FuzzyMatcher.score(query: trimmed, fields: [command]) {
-                scored.append((command, score, recency))
+        for (recency, text) in searchable.enumerated() {
+            if let score = FuzzyMatcher.score(words: words, in: text) {
+                scored.append((commands[recency], score, recency))
             }
         }
         scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.recency > $1.recency }

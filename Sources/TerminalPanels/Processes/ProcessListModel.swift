@@ -1,5 +1,6 @@
 import Foundation
 import SystemProbe
+import TerminalCore
 
 enum ProcessSortKey: String, CaseIterable {
     case name, network, cpu, memory, pid
@@ -149,11 +150,14 @@ enum ProcessListModel {
 
     static func nodes(
         _ entries: [ProcessEntry], ports: [Int32: [NetworkPort]] = [:], traffic: [Int32: Double] = [:],
-        terminalPIDs: Set<Int32>, filter: ProcessFilter = ProcessFilter(), sort: ProcessSort = .standard
+        terminalPIDs: Set<Int32>, filter: ProcessFilter = ProcessFilter(), sort: ProcessSort = .standard,
+        bundles: AppBundleCache = AppBundleCache()
     ) -> [ProcessNode] {
         let query = normalized(filter.text)
         let all = candidates(
-            entries, ports: ports, traffic: traffic, terminalPIDs: terminalPIDs, onlyTerminals: filter.onlyTerminals)
+            entries, ports: ports, traffic: traffic, terminalPIDs: terminalPIDs, onlyTerminals: filter.onlyTerminals,
+            bundles: bundles)
+        bundles.forgetUnused()
         let byBundle = Dictionary(grouping: all.filter { $0.bundle != nil }) { $0.bundle?.path ?? "" }
         let isListed: (ProcessRow) -> Bool = { !filter.onlyListening || !$0.ports.isEmpty }
         var nodes: [ProcessNode] = []
@@ -167,16 +171,28 @@ enum ProcessListModel {
             let named = matches(bundle.name, query: query)
             let children = members.filter { isListed($0) && (named || matches($0, query: query)) }
             guard !children.isEmpty else { continue }
-            let sortedChildren = children.sorted { areInIncreasingOrder($0, $1, sort: sort) }
+            let sortedChildren = sorted(children, sort: sort)
             nodes.append(.group(ProcessGroup(bundle: bundle, members: members, children: sortedChildren)))
         }
-        return nodes.sorted { lhs, rhs in
-            let left = SortValues(lhs)
-            let right = SortValues(rhs)
-            if left.isApp != right.isApp { return left.isApp }
-            let tieBreak = left.pid == right.pid ? lhs.id < rhs.id : left.pid < right.pid
-            return isOrdered(left, right, sort: sort, tieBreak: tieBreak)
-        }
+        return nodes.map { (node: $0, values: SortValues($0)) }
+            .sorted { lhs, rhs in
+                if lhs.values.isApp != rhs.values.isApp { return lhs.values.isApp }
+                let tieBreak =
+                    lhs.values.pid == rhs.values.pid ? lhs.node.id < rhs.node.id : lhs.values.pid < rhs.values.pid
+                return isOrdered(lhs.values, rhs.values, sort: sort, tieBreak: tieBreak)
+            }
+            .map(\.node)
+    }
+
+    static func sorted(_ rows: [ProcessRow], sort: ProcessSort) -> [ProcessRow] {
+        rows.map { (row: $0, values: SortValues($0)) }
+            .sorted { isOrdered($0.values, $1.values, sort: sort, tieBreak: $0.row.entry.pid < $1.row.entry.pid) }
+            .map(\.row)
+    }
+
+    static func changedColumns(from old: ProcessNode, to new: ProcessNode) -> Set<ProcessSortKey> {
+        guard old != new else { return [] }
+        return Set(ProcessSortKey.allCases.filter { DisplayedValues(old, key: $0) != DisplayedValues(new, key: $0) })
     }
 
     static func matches(_ row: ProcessRow, query: String) -> Bool {
@@ -203,20 +219,16 @@ enum ProcessListModel {
         return ByteFormat.rate(bytesPerSecond)
     }
 
-    static func areInIncreasingOrder(_ lhs: ProcessRow, _ rhs: ProcessRow, sort: ProcessSort) -> Bool {
-        isOrdered(SortValues(lhs), SortValues(rhs), sort: sort, tieBreak: lhs.entry.pid < rhs.entry.pid)
-    }
-
     private static func candidates(
         _ entries: [ProcessEntry], ports: [Int32: [NetworkPort]], traffic: [Int32: Double], terminalPIDs: Set<Int32>,
-        onlyTerminals: Bool
+        onlyTerminals: Bool, bundles: AppBundleCache
     ) -> [ProcessRow] {
         entries
             .filter { !onlyTerminals || terminalPIDs.contains($0.pid) }
             .map {
                 ProcessRow(
                     entry: $0, isInTerminal: terminalPIDs.contains($0.pid), ports: ports[$0.pid] ?? [],
-                    traffic: traffic[$0.pid] ?? 0, bundle: AppBundle.containing(executable: $0.path))
+                    traffic: traffic[$0.pid] ?? 0, bundle: bundles.bundle(containing: $0.path))
             }
     }
 
@@ -252,6 +264,38 @@ enum ProcessListModel {
 
     private static func compare<T: Comparable>(_ lhs: T, _ rhs: T) -> ComparisonResult {
         lhs < rhs ? .orderedAscending : lhs > rhs ? .orderedDescending : .orderedSame
+    }
+}
+
+private enum DisplayedValues: Equatable {
+    case name(String, path: String, ports: [NetworkPort], isInTerminal: Bool, members: Int, isGroup: Bool)
+    case text(String, level: UsageLevel)
+    case traffic(Double)
+    case pids([Int32])
+
+    init(_ node: ProcessNode, key: ProcessSortKey) {
+        switch (node, key) {
+        case (.group(let group), .name):
+            self = .name(
+                group.bundle.name, path: group.bundle.path, ports: group.ports, isInTerminal: group.isInTerminal,
+                members: group.members.count, isGroup: true)
+        case (.process(let row), .name):
+            self = .name(
+                row.entry.name, path: row.entry.path, ports: row.ports, isInTerminal: row.isInTerminal, members: 1,
+                isGroup: false)
+        case (.group(let group), .network): self = .traffic(group.traffic)
+        case (.process(let row), .network): self = .traffic(row.traffic)
+        case (.group(let group), .cpu):
+            self = .text(SystemFormat.cpuPercent(group.cpu), level: UsageLevel.cpu(group.cpu))
+        case (.process(let row), .cpu):
+            self = .text(SystemFormat.cpuPercent(row.entry.cpu), level: UsageLevel.cpu(row.entry.cpu))
+        case (.group(let group), .memory):
+            self = .text(ByteFormat.string(group.memory), level: UsageLevel.memory(group.memory))
+        case (.process(let row), .memory):
+            self = .text(ByteFormat.string(row.entry.memory), level: UsageLevel.memory(row.entry.memory))
+        case (.group(let group), .pid): self = .pids(group.mainPIDs)
+        case (.process(let row), .pid): self = .pids([row.entry.pid])
+        }
     }
 }
 

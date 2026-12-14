@@ -42,13 +42,7 @@ public enum CSVParser {
     }
 
     static func decodeText(_ data: Data) -> String {
-        if let text = String(data: data, encoding: .utf8) {
-            return text
-        }
-        if let text = String(data: data, encoding: .windowsCP1252) {
-            return text
-        }
-        return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
+        TextFileCodec.decodeText(data).text
     }
 
     private static func quotedIfNeeded(_ field: String, delimiter: Character) -> String {

@@ -1,4 +1,5 @@
 import AppKit
+import TerminalCore
 
 final class AppIconCache {
     private let size: NSSize

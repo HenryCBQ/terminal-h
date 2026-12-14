@@ -28,15 +28,20 @@ final class TerminalSession {
     private static let clearSequence = Array("\u{1B}[H\u{1B}[2J\u{1B}[3J".utf8)
     private static let formFeed: UInt8 = 0x0C
     private static let carriageReturn: UInt8 = 0x0D
+    static let foregroundCacheLifetime: TimeInterval = 0.5
 
     let terminal: VTTerminal
     weak var delegate: TerminalSessionDelegate?
     var clipboard: SessionClipboard?
     var onOutput: (() -> Void)?
+    var confirmUnsafePaste: ((String) -> Bool)?
 
     private let launch: ShellLaunch
-    private let ioQueue = DispatchQueue(label: "terminal-h.vt.io", qos: .userInteractive)
+    let ioQueue = DispatchQueue(label: "terminal-h.vt.io", qos: .userInteractive)
     private var pty: PseudoTerminal?
+    private var cachedForeground: (process: RunningProcess?, sampledAt: Date)?
+    private let titleLock = NSLock()
+    private var pendingTitle: String?
     private(set) var isClosed = false
     private(set) var workingDirectory: String?
 
@@ -57,6 +62,7 @@ final class TerminalSession {
     }
 
     deinit {
+        terminal.setWritePty(nil)
         pty?.close()
         if let promptFile { try? FileManager.default.removeItem(at: promptFile) }
     }
@@ -68,8 +74,34 @@ final class TerminalSession {
         return String(decoding: data, as: UTF8.self)
     }
 
+    static let promptFileLifetime: TimeInterval = 24 * 60 * 60
+
+    static var promptDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("terminal-h-prompts")
+    }
+
+    @discardableResult
+    static func sweepStalePromptFiles(
+        in directory: URL = promptDirectory, olderThan lifetime: TimeInterval = promptFileLifetime, now: Date = Date()
+    ) -> Int {
+        let manager = FileManager.default
+        guard
+            let files = try? manager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey])
+        else { return 0 }
+        var removed = 0
+        for file in files {
+            guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
+                values.isRegularFile == true, let modified = values.contentModificationDate,
+                now.timeIntervalSince(modified) > lifetime
+            else { continue }
+            if (try? manager.removeItem(at: file)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
     private static func makePromptFile() -> URL? {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("terminal-h-prompts")
+        let directory = promptDirectory
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -81,7 +113,18 @@ final class TerminalSession {
 
     var isRunning: Bool { pty != nil }
 
-    var foregroundProcess: RunningProcess? { pty?.foregroundProcess }
+    var foregroundProcess: RunningProcess? { foregroundProcess(at: Date()) }
+
+    func foregroundProcess(at now: Date) -> RunningProcess? {
+        if let cachedForeground, now.timeIntervalSince(cachedForeground.sampledAt) < Self.foregroundCacheLifetime {
+            return cachedForeground.process
+        }
+        let process = pty?.foregroundProcess
+        cachedForeground = (process, now)
+        return process
+    }
+
+    func invalidateForegroundProcess() { cachedForeground = nil }
 
     var shellProcessID: Int32? { pty?.processID }
 
@@ -104,6 +147,7 @@ final class TerminalSession {
             return
         }
         self.pty = pty
+        terminal.setWritePty { bytes in pty.write(bytes) }
         pty.resize(
             columns: grid.columns, rows: grid.rows, widthPixels: grid.widthPixels, heightPixels: grid.heightPixels)
         pty.start()
@@ -124,7 +168,17 @@ final class TerminalSession {
     }
 
     func paste(_ text: String) {
-        guard !text.isEmpty, let encoded = Self.pasteEncoded(text, bracketed: terminal.mode(2004)) else { return }
+        let bracketed = terminal.mode(2004)
+        guard !text.isEmpty, let encoded = Self.pasteEncoded(text, bracketed: bracketed) else { return }
+        terminal.scrollToBottom()
+        write(encoded)
+        onOutput?()
+    }
+
+    func pasteFromUser(_ text: String) {
+        let bracketed = terminal.mode(2004)
+        guard !text.isEmpty, let encoded = Self.pasteEncoded(text, bracketed: bracketed) else { return }
+        if Self.pasteNeedsConfirmation(text, bracketed: bracketed), confirmUnsafePaste?(text) == false { return }
         terminal.scrollToBottom()
         write(encoded)
         onOutput?()
@@ -157,9 +211,12 @@ final class TerminalSession {
 
     func clearScreen() {
         guard !terminal.isAlternateScreen else { return }
-        Self.clearSequence.withUnsafeBytes { terminal.feed($0) }
+        let terminal = terminal
+        ioQueue.async { [weak self] in
+            Self.clearSequence.withUnsafeBytes { terminal.feed($0) }
+            self?.onOutput?()
+        }
         write([Self.formFeed])
-        onOutput?()
     }
 
     func reportFocus(_ focused: Bool) {
@@ -179,13 +236,23 @@ final class TerminalSession {
 
     func terminate() {
         isClosed = true
+        terminal.setWritePty(nil)
         pty?.close()
         pty = nil
+        cachedForeground = nil
     }
 
     func feedLocally(_ text: String) {
         Array(text.utf8).withUnsafeBytes { terminal.feed($0) }
         onOutput?()
+    }
+
+    static func pasteNeedsConfirmation(_ text: String, bracketed: Bool) -> Bool {
+        guard !bracketed else { return false }
+        var bytes = Array(text.utf8)
+        return !bytes.withUnsafeMutableBufferPointer { pointer in
+            pointer.withMemoryRebound(to: CChar.self) { ghostty_paste_is_safe($0.baseAddress, $0.count) }
+        }
     }
 
     static func pasteEncoded(_ text: String, bracketed: Bool) -> [UInt8]? {
@@ -217,11 +284,8 @@ final class TerminalSession {
     }
 
     private func wireTerminal() {
-        terminal.onWritePty = { [weak self] bytes in self?.pty?.write(bytes) }
         terminal.onRenderHoldEnded = { [weak self] in self?.onOutput?() }
-        terminal.onTitleChanged = { [weak self] title in
-            DispatchQueue.main.async { self?.delegate?.sessionDidChangeTitle(title) }
-        }
+        terminal.onTitleChanged = { [weak self] title in self?.enqueueTitle(title) }
         terminal.onWorkingDirectoryChanged = { [weak self] path in
             let resolved = Self.resolvedDirectory(path)
             DispatchQueue.main.async {
@@ -236,6 +300,24 @@ final class TerminalSession {
         terminal.onClipboardWrite = { [weak self] text in
             DispatchQueue.main.async { self?.clipboard?.write(text) }
         }
+    }
+
+    private func enqueueTitle(_ title: String) {
+        titleLock.lock()
+        let scheduled = pendingTitle != nil
+        pendingTitle = title
+        titleLock.unlock()
+        guard !scheduled else { return }
+        DispatchQueue.main.async { [weak self] in self?.deliverTitle() }
+    }
+
+    private func deliverTitle() {
+        titleLock.lock()
+        let title = pendingTitle
+        pendingTitle = nil
+        titleLock.unlock()
+        guard let title else { return }
+        delegate?.sessionDidChangeTitle(title)
     }
 
     static func resolvedDirectory(_ path: String) -> String {

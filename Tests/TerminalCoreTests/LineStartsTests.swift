@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import TerminalViewers
+@testable import TerminalCore
 
 struct LineStartsTests {
     @Test func indexesEveryLine() {
@@ -38,5 +38,14 @@ struct LineStartsTests {
             starts.update(editedRange: edited, changeInLength: edited.length - length, in: text)
             #expect(starts == LineStarts(text))
         }
+    }
+
+    @Test func deletionsAcrossLinesShiftTheRest() {
+        let text = NSMutableString(string: "uno\ndos\ntres\ncuatro\n")
+        var starts = LineStarts(text)
+        text.replaceCharacters(in: NSRange(location: 2, length: 7), with: "")
+        starts.update(editedRange: NSRange(location: 2, length: 0), changeInLength: -7, in: text)
+        #expect(starts == LineStarts(text))
+        #expect(starts.starts == [0, 6, 13])
     }
 }

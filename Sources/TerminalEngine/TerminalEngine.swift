@@ -22,6 +22,10 @@ public final class TerminalEngine {
         return surface
     }
 
+    public static func sweepStalePromptFiles() {
+        DispatchQueue.global(qos: .utility).async { TerminalSession.sweepStalePromptFiles() }
+    }
+
     public func apply(palette: ThemePalette) {
         self.palette = palette
         surfaces.allObjects.forEach { $0.apply(palette: palette) }

@@ -1,4 +1,5 @@
 import AppKit
+import SystemProbe
 
 @MainActor
 final class FileIconCache {

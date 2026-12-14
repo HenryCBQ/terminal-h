@@ -28,6 +28,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private var themeObserver: NSObjectProtocol?
     private var closeConfirmed = false
     private var branchCache: (directory: String, branch: String?)?
+    private var branchLookup: String?
+    private var chromeRefreshScheduled = false
+    private static let branchQueue = DispatchQueue(label: "terminal-h.git-branch", qos: .utility)
     private var lastCommandSeen: [ObjectIdentifier: Int] = [:]
 
     public var onClose: ((WorkspaceWindowController) -> Void)?
@@ -318,11 +321,17 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     private func discardTab(at index: Int) {
+        let wasSelected = index == selectedTab
         let tab = tabs.remove(at: index)
         tab.container.removeFromSuperview()
         guard !tabs.isEmpty else {
             closeConfirmed = true
             window?.close()
+            return
+        }
+        guard wasSelected else {
+            if index < selectedTab { selectedTab -= 1 }
+            refreshChrome()
             return
         }
         showTab(min(index, tabs.count - 1))
@@ -402,6 +411,16 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     private func refreshChrome() {
+        guard !chromeRefreshScheduled else { return }
+        chromeRefreshScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.chromeRefreshScheduled = false
+            self.performChromeRefresh()
+        }
+    }
+
+    private func performChromeRefresh() {
         tabBar.update(items: tabs.map(\.item), selected: selectedTab)
         let pane = activePane
         window?.title = pane?.title ?? "terminal-h"
@@ -416,9 +435,18 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private func branch(for directory: String?) -> String? {
         guard let directory else { return nil }
         if let branchCache, branchCache.directory == directory { return branchCache.branch }
-        let branch = GitHead.branch(at: directory)
-        branchCache = (directory, branch)
-        return branch
+        guard branchLookup != directory else { return nil }
+        branchLookup = directory
+        Self.branchQueue.async { [weak self] in
+            let branch = GitHead.branch(at: directory)
+            DispatchQueue.main.async {
+                guard let self, self.branchLookup == directory else { return }
+                self.branchLookup = nil
+                self.branchCache = (directory, branch)
+                self.refreshChrome()
+            }
+        }
+        return nil
     }
 
     private func refreshSidebar() {
@@ -434,6 +462,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         if let commandID = pane.activity.lastCommandID, lastCommandSeen[key] != commandID {
             lastCommandSeen[key] = commandID
             branchCache = nil
+            branchLookup = nil
         }
         refreshChrome()
     }

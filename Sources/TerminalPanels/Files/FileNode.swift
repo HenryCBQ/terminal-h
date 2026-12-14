@@ -1,26 +1,30 @@
 import Foundation
+import SystemProbe
 
 final class FileNode: NSObject {
     let entry: FileEntry
+    let resolvedPath: String
     var children: [FileNode]?
     var isUnreadable = false
+    var isLoading = false
 
-    init(_ entry: FileEntry) {
+    init(_ entry: FileEntry, resolvedPath: String) {
         self.entry = entry
+        self.resolvedPath = resolvedPath
         super.init()
+    }
+
+    convenience init(root entry: FileEntry) {
+        self.init(entry, resolvedPath: FileListing.resolvedPath(of: entry.url))
     }
 
     var url: URL { entry.url }
     var name: String { entry.name }
     var isExpandable: Bool { entry.isExpandable }
-
-    private(set) lazy var resolvedPath: String = FileNode.resolvedPath(of: entry.url)
-
-    static func resolvedPath(of url: URL) -> String {
-        url.resolvingSymlinksInPath().standardizedFileURL.path
-    }
+    var needsListing: Bool { children == nil && isExpandable && !isLoading }
 
     func merge(_ entries: [FileEntry]?) {
+        isLoading = false
         guard let entries else {
             children = []
             isUnreadable = true
@@ -30,12 +34,21 @@ final class FileNode: NSObject {
         let existing = Dictionary((children ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         children = entries.map { entry in
             if let node = existing[entry.name], node.entry == entry { return node }
-            return FileNode(entry)
+            return FileNode(entry, resolvedPath: FileListing.resolvedPath(of: entry, inResolvedParent: resolvedPath))
         }
     }
 
     func loadedDirectories() -> [FileNode] {
         guard let children else { return [] }
         return [self] + children.filter(\.isExpandable).flatMap { $0.loadedDirectories() }
+    }
+
+    func node(atResolvedPath path: String) -> FileNode? {
+        if resolvedPath == path { return self }
+        guard path.hasPrefix(resolvedPath == "/" ? "/" : resolvedPath + "/") else { return nil }
+        for child in children ?? [] where child.isExpandable {
+            if let found = child.node(atResolvedPath: path) { return found }
+        }
+        return nil
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import TerminalCore
 import Testing
 
 @testable import TerminalViewers
@@ -17,7 +18,7 @@ struct TableSourceTests {
         #expect(source.isEditable)
         let rows = try #require(source.sheets.first?.rows)
         #expect(rows == [["nombre", "edad"], ["Ana", "34"], ["Luis; hijo", "9"]])
-        #expect(source.serialized(rows: rows) == original)
+        #expect(try source.serialized(rows: rows) == original)
     }
 
     @Test func tsvFilesAreNamedTSV() throws {
@@ -38,5 +39,19 @@ struct TableSourceTests {
             url: file, delimiter: nil, plan: FileLoadPlan(readLength: 9, isTruncated: true))
         #expect(!source.isEditable)
         #expect(source.sheets.first?.rows == [["a", "b"], ["1", "2"]])
+    }
+
+    @Test func windows1252TablesRefuseCharactersTheyCannotHold() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let file = try directory.file("precios.csv", data: Data([0x61, 0x3B, 0x80, 0x0A]))
+        var source = try TableSource.csv(
+            url: file, delimiter: nil, plan: FileLoadPlan(readLength: nil, isTruncated: false))
+        #expect(source.encoding == .windows1252)
+        #expect(source.sheets.first?.rows == [["a", "€"]])
+        #expect(try source.serialized(rows: [["a", "€"]]) == Data([0x61, 0x3B, 0x80, 0x0A]))
+        #expect(throws: UnrepresentableTextError.self) { try source.serialized(rows: [["a", "😀"]]) }
+        source.encoding = .utf8(byteOrderMark: false)
+        #expect(try source.serialized(rows: [["a", "😀"]]) == Data("a;😀\n".utf8))
     }
 }

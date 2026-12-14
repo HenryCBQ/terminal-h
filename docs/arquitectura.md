@@ -40,7 +40,7 @@ La barra lateral (⌘B) se crea la primera vez que la abres, para no gastar nada
 
 ## El editor de comandos
 
-`CommandInputView` es un `NSTextView` debajo de la terminal que solo aparece cuando el shell espera un comando. Al pulsar ↵ llama a `TerminalSurface.execute`: borra lo que hubiera en la línea del shell (⌃E ⌃U), teclea el comando y un retorno de carro en una sola escritura. Solo los comandos de varias líneas van como pegado, con el retorno 50 ms después. El shell lo ejecuta y lo guarda en su historial como siempre. Mientras el editor está activo, la terminal oculta su cursor y un clic en ella devuelve el foco al editor. Mientras corre un programa se oculta, tras 150 ms para no parpadear con los comandos rápidos, y las teclas vuelven a ir a la terminal.
+`CommandInputView` es un `NSTextView` debajo de la terminal que solo aparece cuando el shell espera un comando. Al pulsar ↵ llama a `TerminalSurface.execute`: borra lo que hubiera en la línea del shell (⌃E ⌃U), teclea el comando y un retorno de carro en una sola escritura. Solo los comandos de varias líneas van como pegado, con el retorno 50 ms después. El shell lo ejecuta y lo guarda en su historial como siempre. Mientras el editor está activo, la terminal oculta su cursor y un clic en ella devuelve el foco al editor. Mientras corre un programa se oculta, tras 150 ms para no parpadear con los comandos rápidos; en esos 150 ms ya se ve atenuado y las teclas van al programa, no al editor.
 
 ### El prompt encima del editor
 
@@ -86,10 +86,11 @@ En `~/.config/terminal-h/`:
 ```
 Sources/
   TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/
-                  Highlight/ Formats/ Tabular/ History/ Input/
+                  Highlight/ Formats/ (JSON, enlaces Markdown, codificación de texto, líneas, sellos de archivo)
+                  Tabular/ History/ Input/ Processes/ (AppBundle)
   DataFormats/    ZipArchive, ZipWriter, XLSXWorkbook, XLSXEditor
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
-  SystemProbe/    procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
+  SystemProbe/    Files/ (listado y peso de carpetas), estado de git, procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
                   Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder)
                   Shell/ (ShellLaunch, PseudoTerminal)  Input/ (VTEncoders, VTKeymap)

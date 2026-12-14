@@ -60,7 +60,7 @@ make install    # ./install.sh: build and copy to /Applications, add `th`
 
 ## Gotchas
 
-- **`vendor/` is not in git.** A fresh clone needs `make engine` before anything builds. The pinned tag lives in `scripts/build-ghostty-vt.sh` (`VT_TAG`).
+- **`vendor/` is not in git.** A fresh clone needs `make engine` before anything builds. The pinned tag and commit live in `scripts/build-ghostty-vt.sh` (`VT_TAG`, `VT_COMMIT`).
 - **libghostty-vt is built outside the repo**, in `~/.cache/terminal-h/ghostty-vt-src`: the repo lives on an HFS+ volume with `noowners`, which breaks Zig's package hash checks ([decisions.md](.agents/decisions.md) § Ghostty is built in the user cache).
 - **libghostty-vt is only parser and state.** The PTY, the renderer, input, selection gestures, links and the scroll indicator are ours, in `TerminalEngine`. Bumping `VT_TAG` is a dependency upgrade ([conventions/supply-chain.md](.agents/conventions/supply-chain.md)).
 - **Never run `make run` against the user's config blindly.** The app reads and writes `~/.config/terminal-h/`; set `TERMINAL_H_CONFIG_DIR` to a temporary folder to launch it with another config. Tests use temporary directories; keep it that way.

@@ -10,6 +10,7 @@ final class SyntaxColorizer {
     private weak var storage: NSTextStorage?
     private var generation = 0
     private var colored = IndexSet()
+    private var applied: SyntaxRuns?
     private var fullPass: DispatchWorkItem?
     private let queue = DispatchQueue(label: "terminal-h.viewers.highlight", qos: .userInitiated)
 
@@ -27,22 +28,34 @@ final class SyntaxColorizer {
         generation += 1
         colored = IndexSet()
         fullPass?.cancel()
+        applied = nil
         guard let storage else { return }
         resetColor(NSRange(location: 0, length: storage.length))
         if !isLargeDocument {
+            applied = SyntaxRuns(length: storage.length)
             scheduleFullPass(after: 0)
         }
     }
 
-    func textDidChange(in editedRange: NSRange, lineStarts: LineStarts) {
+    func textDidChange(in editedRange: NSRange, changeInLength delta: Int?, lineStarts: LineStarts) {
         generation += 1
         guard let storage else { return }
         colored = IndexSet()
         let range = paragraphRange(around: editedRange, lineStarts: lineStarts, length: storage.length)
-        highlightSynchronously(range)
-        if !isLargeDocument {
-            scheduleFullPass(after: Self.fullPassDelay)
+        let painted = highlightSynchronously(range)
+        guard !isLargeDocument else {
+            applied = nil
+            return
         }
+        if var runs = applied, let delta, let painted, runs.length + delta == storage.length,
+            range.length - delta >= 0
+        {
+            runs.splice(replacingOld: range.location..<(NSMaxRange(range) - delta), with: painted)
+            applied = runs.length == storage.length ? runs : nil
+        } else {
+            applied = nil
+        }
+        scheduleFullPass(after: Self.fullPassDelay)
     }
 
     func highlightVisible(_ visible: NSRange, lineStarts: LineStarts) {
@@ -58,6 +71,7 @@ final class SyntaxColorizer {
     }
 
     func restyle(lineStarts: LineStarts, visible: NSRange) {
+        applied = nil
         if isLargeDocument {
             colored = IndexSet()
             highlightVisible(visible, lineStarts: lineStarts)
@@ -73,21 +87,40 @@ final class SyntaxColorizer {
         let text = storage.string
         let length = storage.length
         let language = language
+        let previous = applied
         let work = DispatchWorkItem { [weak self] in
-            let tokens = SyntaxHighlighter.tokens(in: text, language: language)
+            let fresh = SyntaxRuns(tokens: SyntaxHighlighter.tokens(in: text, language: language), length: length)
+            let changes = previous.map { SyntaxRuns.differences(from: $0, to: fresh) } ?? fresh.runs
             DispatchQueue.main.async {
                 guard let self, self.generation == expectedGeneration, self.storage?.length == length else { return }
-                self.apply(tokens, offset: 0, range: NSRange(location: 0, length: length))
+                self.paint(changes)
+                self.applied = fresh
             }
         }
         fullPass = work
         queue.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func highlightSynchronously(_ range: NSRange) {
-        guard let storage, range.length > 0 else { return }
+    @discardableResult
+    private func highlightSynchronously(_ range: NSRange) -> SyntaxRuns? {
+        guard let storage, range.length > 0 else { return range.length == 0 ? SyntaxRuns(length: 0) : nil }
         let text = (storage.string as NSString).substring(with: range)
-        apply(SyntaxHighlighter.tokens(in: text, language: language), offset: range.location, range: range)
+        let tokens = SyntaxHighlighter.tokens(in: text, language: language)
+        apply(tokens, offset: range.location, range: range)
+        return SyntaxRuns(tokens: tokens, length: range.length)
+    }
+
+    private func paint(_ changes: [SyntaxRuns.Run]) {
+        guard let storage, !changes.isEmpty else { return }
+        let length = storage.length
+        storage.beginEditing()
+        for change in changes where change.end <= length && change.end > change.start {
+            let color = change.kind.map { theme.color(for: $0) } ?? theme.foreground
+            storage.addAttribute(
+                .foregroundColor, value: color,
+                range: NSRange(location: change.start, length: change.end - change.start))
+        }
+        storage.endEditing()
     }
 
     private func resetColor(_ range: NSRange) {

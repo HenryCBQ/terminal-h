@@ -42,12 +42,14 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     var activity: ShellActivity { surface.activity }
     var shellProcessID: Int32? { surface.shellProcessID }
 
+    private var editorTakesInput: Bool { editorShown && !hidePending }
+
     func focus() {
-        if editorShown { input.focus() } else { surface.focus() }
+        if editorTakesInput { input.focus() } else { surface.focus() }
     }
 
     func type(_ text: String) {
-        if editorShown {
+        if editorTakesInput {
             input.text += text
             input.focus()
         } else {
@@ -64,7 +66,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
             NSSound.beep()
             return
         }
-        if editorShown { input.text = "" }
+        if editorTakesInput { input.text = "" }
         surface.execute(text)
     }
 
@@ -110,7 +112,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     }
 
     func showHistory() {
-        guard editorShown else {
+        guard editorTakesInput else {
             NSSound.beep()
             return
         }
@@ -151,14 +153,17 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private func wireInput() {
         input.workingDirectory = { [weak self] in self?.workingDirectory }
         input.onSubmit = { [weak self] command in
-            guard let self else { return }
+            guard let self, self.activity.isAtPrompt else {
+                NSSound.beep()
+                return
+            }
             self.surface.execute(command)
         }
         input.onSendControl = { [weak self] byte in self?.surface.sendControl(byte) }
         input.onHeightChange = { [weak self] in self?.updateHeights() }
         surface.keyInterceptor = { [weak self] event in self?.redirect(event) ?? false }
         surface.onInputEditorRequest = { [weak self] in
-            guard let self, self.editorShown else { return }
+            guard let self, self.editorTakesInput else { return }
             self.input.focus()
         }
     }
@@ -177,7 +182,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     }
 
     private func redirect(_ event: NSEvent) -> Bool {
-        guard editorShown else { return false }
+        guard editorTakesInput else { return false }
         let flags = event.modifierFlags.intersection([.command, .control])
         guard flags.isEmpty else { return false }
         input.forward(event)
@@ -193,6 +198,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         let hadFocus = input.isEditing || surface.isFocused
         editorShown = shown
         surface.inputEditorActive = shown
+        input.isInteractive = shown
         input.isHidden = !shown
         if !shown { input.closeList() }
         updateHeights()
@@ -203,8 +209,13 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private func updateEditorVisibility(immediately: Bool = false) {
         let wanted = editorEnabled && activity.isAtPrompt
         if wanted {
+            let wasPending = hidePending
             hidePending = false
-            if !editorShown { setEditorShown(true) }
+            if !editorShown {
+                setEditorShown(true)
+            } else if wasPending {
+                resumeEditorInput()
+            }
             return
         }
         guard editorShown else { return }
@@ -214,11 +225,26 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         }
         guard !hidePending else { return }
         hidePending = true
+        suspendEditorInput()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hideDelay) { [weak self] in
             guard let self, self.hidePending else { return }
             self.hidePending = false
             if !(self.editorEnabled && self.activity.isAtPrompt) { self.setEditorShown(false) }
         }
+    }
+
+    private func suspendEditorInput() {
+        let hadFocus = input.isEditing
+        surface.inputEditorActive = false
+        input.isInteractive = false
+        if hadFocus { surface.focus() }
+    }
+
+    private func resumeEditorInput() {
+        let hadFocus = surface.isFocused
+        surface.inputEditorActive = true
+        input.isInteractive = true
+        if hadFocus { input.focus() }
     }
 
     func terminalSurface(_ surface: TerminalSurface, didChangeTitle title: String) {

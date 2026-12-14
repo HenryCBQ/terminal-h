@@ -1,4 +1,5 @@
 import Foundation
+import TerminalCore
 
 enum BinarySniffer {
     static let sniffLength = 8 * 1024

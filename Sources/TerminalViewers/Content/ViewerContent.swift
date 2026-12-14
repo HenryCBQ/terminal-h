@@ -1,4 +1,7 @@
 import AppKit
+import TerminalCore
+
+typealias ViewerReload = () throws -> () -> Void
 
 protocol ViewerHost: AnyObject {
     func contentStateDidChange()
@@ -17,7 +20,8 @@ protocol ViewerContent: AnyObject {
     var focusView: NSView? { get }
     func serializedData() throws -> Data
     func didSave()
-    func reload(from url: URL) throws
+    func useUTF8Encoding()
+    func reloadTask(from url: URL) -> ViewerReload
     func reveal(line: Int?)
     func reveal(anchor: String)
     func apply(theme: ViewerTheme)
@@ -29,6 +33,7 @@ extension ViewerContent {
     var isEditable: Bool { false }
     func serializedData() throws -> Data { Data() }
     func didSave() {}
+    func useUTF8Encoding() {}
     func reveal(line: Int?) {}
     func reveal(anchor: String) {}
 }
@@ -37,6 +42,12 @@ struct ViewerError: LocalizedError {
     let message: String
 
     var errorDescription: String? { message }
+}
+
+struct UnrepresentableTextError: LocalizedError {
+    let encoding: TextEncoding
+
+    var errorDescription: String? { ViewerCopy.unrepresentableText(encoding) }
 }
 
 enum FindKeyEquivalent {

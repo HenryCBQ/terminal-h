@@ -54,4 +54,22 @@ struct ViewerKindTests {
         #expect(!BinarySniffer.isBinary(data))
         #expect(ViewerKind.detect(fileName: "notas.txt", sample: data) == .text(.plain))
     }
+
+    @Test func onlyTextualKindsAreTruncated() {
+        let large = FileLoadPlan.largeFileThreshold + 1
+        #expect(FileLoadPlan.plan(fileSize: large, kind: .text(.plain)).isTruncated)
+        #expect(FileLoadPlan.plan(fileSize: large, kind: .table(delimiter: nil)).isTruncated)
+        #expect(!FileLoadPlan.plan(fileSize: large, kind: .pdf).isTruncated)
+        #expect(!FileLoadPlan.plan(fileSize: large, kind: .spreadsheet).isTruncated)
+    }
+
+    @Test func tableHeadersFallBackToColumnLetters() {
+        var model = TableModel(rows: [["nombre", ""], ["Ana", "34"]], hasHeader: true)
+        #expect(model.headerTitle(0) == "nombre")
+        #expect(model.headerTitle(1) == "B")
+        model.setHeader(false)
+        #expect(model.headerTitle(0) == "A")
+        #expect(ViewerCopy.columnLetter(25) == "Z")
+        #expect(ViewerCopy.columnLetter(26) == "AA")
+    }
 }

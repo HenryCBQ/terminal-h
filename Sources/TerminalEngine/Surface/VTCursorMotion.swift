@@ -1,4 +1,6 @@
 enum VTCursorMotion {
+    static let maximumPresses = 1_000
+
     static func arrowPresses(in rows: [[VTCell]], columns: Int, from start: VTCellPosition, to end: VTCellPosition)
         -> Int
     {
@@ -16,6 +18,19 @@ enum VTCursorMotion {
             }
             if !rows[row][column].attributes.contains(.spacer) { characters += 1 }
         }
-        return startIndex < endIndex ? characters : -characters
+        let capped = min(characters, maximumPresses)
+        return startIndex < endIndex ? capped : -capped
+    }
+
+    static func inputRows(in rows: [[VTCell]], promptRow: Int?, cursorRow: Int) -> ClosedRange<Int>? {
+        guard rows.indices.contains(cursorRow) else { return nil }
+        let first = promptRow.map { min(max($0, 0), cursorRow) } ?? cursorRow
+        var last = cursorRow
+        while last + 1 < rows.count, !isBlank(rows[last + 1]) { last += 1 }
+        return first...last
+    }
+
+    private static func isBlank(_ row: [VTCell]) -> Bool {
+        row.allSatisfy { $0.text.isEmpty || $0.text == " " }
     }
 }

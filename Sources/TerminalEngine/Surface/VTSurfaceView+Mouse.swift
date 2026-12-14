@@ -1,8 +1,8 @@
 import AppKit
+import TerminalCore
 
 extension VTSurfaceView {
     private static let wheelLinesPerNotch: CGFloat = 3
-    private static let clickToMoveRowLimit = 20
     private static let leftArrowKeyCode: UInt16 = 0x7B
     private static let rightArrowKeyCode: UInt16 = 0x7C
 
@@ -171,7 +171,10 @@ extension VTSurfaceView {
     private func moveCursor(toColumn column: Int, row: Int) {
         let cursor = frameState.cursor
         guard config.shellIntegration, !terminal.isAlternateScreen, terminal.isCursorAtPrompt,
-            abs(row - cursor.row) <= Self.clickToMoveRowLimit
+            let inputRows = VTCursorMotion.inputRows(
+                in: frameState.rows, promptRow: blockSpans.last.map { viewportRow($0.firstRow) },
+                cursorRow: cursor.row),
+            inputRows.contains(row)
         else { return }
         let distance = VTCursorMotion.arrowPresses(
             in: frameState.rows, columns: frameState.columns,
@@ -298,15 +301,32 @@ extension VTSurfaceView {
             return true
         }
         guard let text = pasteboard.string(forType: .string) else { return false }
-        writePaste(text)
+        pasteFromUser(text)
         return true
     }
 
     static func shellEscaped(_ urls: [URL]) -> String {
-        let special = Set(" \\'\"()[]{}&;|<>*?$`!#~")
-        return urls.map { url in
-            url.path.map { special.contains($0) ? "\\\($0)" : String($0) }.joined()
-        }.joined(separator: " ")
+        urls.map { shellEscaped(path: $0.path) }.joined(separator: " ")
+    }
+
+    static func shellEscaped(path: String) -> String {
+        guard path.unicodeScalars.contains(where: isControl) else { return ShellQuoting.escape(path) }
+        let body = path.unicodeScalars.map { scalar -> String in
+            switch scalar {
+            case "\\": return "\\\\"
+            case "'": return "\\'"
+            case "\n": return "\\n"
+            case "\t": return "\\t"
+            case "\r": return "\\r"
+            case _ where isControl(scalar): return String(format: "\\x%02X", scalar.value)
+            default: return String(scalar)
+            }
+        }.joined()
+        return "$'" + body + "'"
+    }
+
+    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value < 0x20 || scalar.value == 0x7F
     }
 
     @objc func copy(_ sender: Any?) {
@@ -322,7 +342,7 @@ extension VTSurfaceView {
         {
             writePaste(Self.shellEscaped(urls))
         } else if let text = pasteboard.string(forType: .string) {
-            writePaste(text)
+            pasteFromUser(text)
         }
     }
 

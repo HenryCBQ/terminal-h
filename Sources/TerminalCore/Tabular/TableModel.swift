@@ -1,19 +1,24 @@
 import Foundation
 
-struct TableSort: Equatable {
-    let column: Int
-    let ascending: Bool
+public struct TableSort: Equatable, Sendable {
+    public let column: Int
+    public let ascending: Bool
+
+    public init(column: Int, ascending: Bool) {
+        self.column = column
+        self.ascending = ascending
+    }
 }
 
-struct TableModel {
-    var rows: [[String]]
-    var hasHeader: Bool
-    private(set) var order: [Int]
-    private(set) var columnCount: Int
-    var sort: TableSort?
-    var filterText = ""
+public struct TableModel {
+    public var rows: [[String]]
+    public var hasHeader: Bool
+    public private(set) var order: [Int]
+    public private(set) var columnCount: Int
+    public var sort: TableSort?
+    public var filterText = ""
 
-    init(rows: [[String]], hasHeader: Bool) {
+    public init(rows: [[String]], hasHeader: Bool) {
         self.rows = rows
         self.hasHeader = hasHeader && !rows.isEmpty
         columnCount = rows.reduce(0) { max($0, $1.count) }
@@ -21,50 +26,43 @@ struct TableModel {
         order = Array(dataRows)
     }
 
-    var dataRows: Range<Int> {
+    public var dataRows: Range<Int> {
         let first = hasHeader ? min(1, rows.count) : 0
         return first..<rows.count
     }
 
-    var dataRowCount: Int { dataRows.count }
+    public var dataRowCount: Int { dataRows.count }
 
-    var headerRow: [String]? {
+    public var headerRow: [String]? {
         hasHeader ? rows.first : nil
     }
 
-    func headerTitle(_ column: Int) -> String {
-        guard let header = headerRow, column < header.count, !header[column].isEmpty else {
-            return ViewerCopy.columnLetter(column)
-        }
-        return header[column]
-    }
-
-    func value(row: Int, column: Int) -> String {
+    public func value(row: Int, column: Int) -> String {
         Self.cell(rows[row], column)
     }
 
-    func displayValue(_ displayRow: Int, column: Int) -> String {
+    public func displayValue(_ displayRow: Int, column: Int) -> String {
         Self.cell(rows[order[displayRow]], column)
     }
 
-    func displayRow(of row: Int) -> Int? {
+    public func displayRow(of row: Int) -> Int? {
         order.firstIndex(of: row)
     }
 
-    mutating func setOrder(_ newOrder: [Int]) {
+    public mutating func setOrder(_ newOrder: [Int]) {
         order = newOrder
     }
 
-    mutating func setHeader(_ enabled: Bool) {
+    public mutating func setHeader(_ enabled: Bool) {
         hasHeader = enabled && !rows.isEmpty
         order = Array(dataRows)
     }
 
-    func isValid(displayRow: Int) -> Bool {
+    public func isValid(displayRow: Int) -> Bool {
         order.indices.contains(displayRow) && rows.indices.contains(order[displayRow])
     }
 
-    mutating func setValue(_ value: String, row: Int, column: Int) {
+    public mutating func setValue(_ value: String, row: Int, column: Int) {
         guard row < rows.count else { return }
         if rows[row].count <= column {
             rows[row].append(contentsOf: repeatElement("", count: column + 1 - rows[row].count))
@@ -73,7 +71,7 @@ struct TableModel {
         columnCount = max(columnCount, column + 1)
     }
 
-    mutating func insertRow(_ values: [String], at row: Int, displayPosition: Int) {
+    public mutating func insertRow(_ values: [String], at row: Int, displayPosition: Int) {
         let row = min(max(row, 0), rows.count)
         rows.insert(values, at: row)
         for index in order.indices where order[index] >= row {
@@ -84,7 +82,7 @@ struct TableModel {
     }
 
     @discardableResult
-    mutating func removeRow(_ row: Int) -> (values: [String], displayPosition: Int)? {
+    public mutating func removeRow(_ row: Int) -> (values: [String], displayPosition: Int)? {
         guard rows.indices.contains(row) else { return nil }
         let values = rows.remove(at: row)
         let position = order.firstIndex(of: row) ?? order.count
@@ -95,7 +93,7 @@ struct TableModel {
         return (values, position)
     }
 
-    mutating func insertColumn(_ values: [String]?, at column: Int) {
+    public mutating func insertColumn(_ values: [String]?, at column: Int) {
         let column = min(max(column, 0), columnCount)
         for row in rows.indices {
             if rows[row].count < column {
@@ -111,7 +109,7 @@ struct TableModel {
     }
 
     @discardableResult
-    mutating func removeColumn(_ column: Int) -> [String] {
+    public mutating func removeColumn(_ column: Int) -> [String] {
         guard column >= 0, column < columnCount else { return [] }
         var removed: [String] = []
         removed.reserveCapacity(rows.count)
@@ -129,16 +127,16 @@ struct TableModel {
         return removed
     }
 
-    func rowsInViewOrder() -> [[String]] {
+    public func rowsInViewOrder() -> [[String]] {
         let ordered = Self.order(rows: rows, dataRows: dataRows, sort: sort, filter: "")
         return (headerRow.map { [$0] } ?? []) + ordered.map { rows[$0] }
     }
 
-    static func cell(_ row: [String], _ column: Int) -> String {
+    public static func cell(_ row: [String], _ column: Int) -> String {
         column < row.count ? row[column] : ""
     }
 
-    static func order(rows: [[String]], dataRows: Range<Int>, sort: TableSort?, filter: String) -> [Int] {
+    public static func order(rows: [[String]], dataRows: Range<Int>, sort: TableSort?, filter: String) -> [Int] {
         var indices = Array(dataRows)
         if !filter.isEmpty {
             indices = filtered(rows: rows, indices: indices, text: filter)
@@ -149,7 +147,7 @@ struct TableModel {
         return indices
     }
 
-    static func filtered(rows: [[String]], indices: [Int], text: String) -> [Int] {
+    public static func filtered(rows: [[String]], indices: [Int], text: String) -> [Int] {
         let needle = text.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return indices }
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
@@ -158,7 +156,7 @@ struct TableModel {
         }
     }
 
-    static func sorted(rows: [[String]], indices: [Int], by sort: TableSort) -> [Int] {
+    public static func sorted(rows: [[String]], indices: [Int], by sort: TableSort) -> [Int] {
         let keys = indices.map { SortKey(text: cell(rows[$0], sort.column)) }
         let positions = Array(keys.indices).sorted { left, right in
             let leftKey = keys[left]
@@ -171,16 +169,16 @@ struct TableModel {
         return positions.map { indices[$0] }
     }
 
-    struct SortKey {
-        let text: String
-        let number: Double?
+    public struct SortKey {
+        public let text: String
+        public let number: Double?
 
-        init(text: String) {
+        public init(text: String) {
             self.text = text
             number = Self.number(from: text)
         }
 
-        func compare(to other: SortKey) -> ComparisonResult {
+        public func compare(to other: SortKey) -> ComparisonResult {
             switch (text.isEmpty, other.text.isEmpty) {
             case (true, true): return .orderedSame
             case (true, false): return .orderedDescending
@@ -197,7 +195,7 @@ struct TableModel {
             }
         }
 
-        static func number(from text: String) -> Double? {
+        public static func number(from text: String) -> Double? {
             let trimmed = text.trimmingCharacters(in: .whitespaces)
             guard let first = trimmed.utf8.first,
                 first == UInt8(ascii: "-") || first == UInt8(ascii: "+") || first == UInt8(ascii: ".")

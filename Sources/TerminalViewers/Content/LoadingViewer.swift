@@ -23,7 +23,9 @@ final class LoadingViewer: NSObject, ViewerContent {
 
     var focusView: NSView? { nil }
 
-    func reload(from url: URL) throws {}
+    func reloadTask(from url: URL) -> ViewerReload {
+        { {} }
+    }
 
     func apply(theme: ViewerTheme) {
         view.layer?.backgroundColor = theme.background.cgColor

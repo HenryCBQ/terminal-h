@@ -20,6 +20,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     private var theme: ViewerTheme
     private var isLoading = false
     private var pendingEdit: NSRange?
+    private var pendingDelta: Int?
     private var visibleHighlight: DispatchWorkItem?
     var onTextChange: (() -> Void)?
     var onSelectionChange: (() -> Void)?
@@ -162,13 +163,16 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     ) {
         guard !isLoading, editedMask.contains(.editedCharacters) else { return }
         lineStarts.update(editedRange: editedRange, changeInLength: delta, in: textStorage.string as NSString)
+        pendingDelta = pendingEdit == nil ? delta : nil
         pendingEdit = pendingEdit.map { NSUnionRange($0, editedRange) } ?? editedRange
     }
 
     func textDidChange(_ notification: Notification) {
         if let edit = pendingEdit {
+            let delta = pendingDelta
             pendingEdit = nil
-            colorizer.textDidChange(in: edit, lineStarts: lineStarts)
+            pendingDelta = nil
+            colorizer.textDidChange(in: edit, changeInLength: delta, lineStarts: lineStarts)
         }
         ruler.updateThickness(lineCount: lineStarts.count)
         ruler.needsDisplay = true

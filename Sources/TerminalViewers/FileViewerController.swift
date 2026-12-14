@@ -5,6 +5,18 @@ import TerminalCore
 public final class FileViewerController: NSViewController, ViewerHost {
     enum Layout {
         static let diskCheckDelay: TimeInterval = 0.15
+        static let reloadSpacing: TimeInterval = 0.5
+        static let loadingIndicatorDelay: TimeInterval = 0.12
+    }
+
+    private enum PreparedContent {
+        case missing
+        case text(ViewerKind, DecodedText, FileLoadPlan, fileSize: Int64)
+        case table(TableSource, FileLoadPlan, fileSize: Int64)
+        case image(DecodedImage)
+        case pdf
+        case binary(size: Int64)
+        case failure(title: String, detail: String, kind: String)
     }
 
     public let url: URL
@@ -21,6 +33,12 @@ public final class FileViewerController: NSViewController, ViewerHost {
     private var watcher: FileWatcher?
     private var diskCheck: DispatchWorkItem?
     private var loadGeneration = 0
+    private var diskGeneration = 0
+    private var isLoading = false
+    private var reloadInFlight = false
+    private var reloadPending = false
+    private var reloadPendingIsForced = false
+    private let workQueue = DispatchQueue(label: "terminal-h.viewers.load", qos: .userInitiated)
     private var pendingReveal: Int?
     private var pendingAnchor: String?
     private var wantsFocus = false
@@ -94,8 +112,9 @@ public final class FileViewerController: NSViewController, ViewerHost {
             return false
         }
         do {
-            let data = try content.serializedData()
-            try data.write(to: url)
+            guard let data = try serializedData(of: content) else { return false }
+            diskGeneration += 1
+            try AtomicFileWriter.write(data, to: url)
             content.didSave()
             loadedStamp = FileStamp.read(url)
             acknowledgedStamp = nil
@@ -106,6 +125,16 @@ public final class FileViewerController: NSViewController, ViewerHost {
         } catch {
             presentSaveError(error)
             return false
+        }
+    }
+
+    private func serializedData(of content: ViewerContent) throws -> Data? {
+        do {
+            return try content.serializedData()
+        } catch let error as UnrepresentableTextError {
+            guard confirmUTF8(error) else { return nil }
+            content.useUTF8Encoding()
+            return try content.serializedData()
         }
     }
 
@@ -134,7 +163,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
             wantsFocus = true
             return
         }
-        wantsFocus = false
+        wantsFocus = content == nil || content is LoadingViewer
         window.makeFirstResponder(content?.focusView ?? view)
     }
 
@@ -169,23 +198,69 @@ public final class FileViewerController: NSViewController, ViewerHost {
     }
 
     func reloadFromDisk() {
-        guard let content else { return }
-        if content is MessageViewer || content is LoadingViewer {
+        reloadFromDisk(force: true)
+    }
+
+    private func reloadFromDisk(force: Bool) {
+        if isLoading || reloadInFlight {
+            reloadPending = true
+            reloadPendingIsForced = reloadPendingIsForced || force
+            return
+        }
+        guard let content, !(content is MessageViewer), !(content is LoadingViewer) else {
             load()
             return
         }
-        let stamp = FileStamp.read(url)
-        do {
-            try content.reload(from: url)
+        reloadInFlight = true
+        let generation = diskGeneration
+        let task = content.reloadTask(from: url)
+        let url = url
+        workQueue.async { [weak self] in
+            let stamp = FileStamp.read(url)
+            let result = Result { try task() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.reloadInFlight = false
+                self.finishReload(result, stamp: stamp, content: content, generation: generation, force: force)
+                self.drainPendingReload()
+            }
+        }
+    }
+
+    private func finishReload(
+        _ result: Result<() -> Void, Error>, stamp: FileStamp?, content: ViewerContent, generation: Int, force: Bool
+    ) {
+        guard diskGeneration == generation, self.content === content else { return }
+        if !force && content.hasUnsavedChanges {
+            react(to: FileStamp.read(url))
+            return
+        }
+        switch result {
+        case .success(let apply):
+            apply()
             loadedStamp = stamp
             acknowledgedStamp = nil
             setBanner(nil, slot: .disk)
             contentStateDidChange()
-        } catch {
+        case .failure(let error):
             setBanner(
                 BannerModel(
                     style: .danger, message: "\(ViewerCopy.reloadFailed): \(error.localizedDescription)", actions: []),
                 slot: .disk)
+        }
+    }
+
+    private func drainPendingReload() {
+        guard reloadPending else { return }
+        let forced = reloadPendingIsForced
+        reloadPending = false
+        reloadPendingIsForced = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + Layout.reloadSpacing) { [weak self] in
+            if forced {
+                self?.reloadFromDisk(force: true)
+            } else {
+                self?.evaluateDiskChange()
+            }
         }
     }
 
@@ -199,81 +274,112 @@ public final class FileViewerController: NSViewController, ViewerHost {
 
     private func load() {
         loadGeneration += 1
+        diskGeneration += 1
+        isLoading = true
         let generation = loadGeneration
-        loadedStamp = FileStamp.read(url)
-        guard let stamp = loadedStamp else {
-            install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.missingDetail, kind: "—"))
-            return
+        let url = url
+        DispatchQueue.main.asyncAfter(deadline: .now() + Layout.loadingIndicatorDelay) { [weak self] in
+            guard let self, self.isLoading, self.loadGeneration == generation, !(self.content is LoadingViewer)
+            else { return }
+            self.install(LoadingViewer(theme: self.theme))
         }
-        let sample = FileLoadPlan.sample(of: url)
-        let kind = ViewerKind.detect(fileName: url.lastPathComponent, sample: sample)
+        workQueue.async { [weak self] in
+            let stamp = FileStamp.read(url)
+            let prepared = Self.prepare(url, stamp: stamp)
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation else { return }
+                self.isLoading = false
+                self.loadedStamp = stamp
+                self.present(prepared)
+                self.drainPendingReload()
+            }
+        }
+    }
+
+    private static func prepare(_ url: URL, stamp: FileStamp?) -> PreparedContent {
+        guard let stamp else { return .missing }
+        let kind = ViewerKind.detect(fileName: url.lastPathComponent, sample: FileLoadPlan.sample(of: url))
         let plan = FileLoadPlan.plan(fileSize: stamp.size, kind: kind)
-        setBanner(
-            plan.isTruncated
-                ? BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: stamp.size), actions: [])
-                : nil,
-            slot: .notice)
         switch kind {
         case .text, .json, .markdown:
-            loadText(kind: kind, plan: plan)
+            return prepareText(url, kind: kind, plan: plan, fileSize: stamp.size)
         case .table(let delimiter):
-            let url = url
-            loadAsync(generation: generation) { try TableSource.csv(url: url, delimiter: delimiter, plan: plan) }
-        case .spreadsheet:
-            let url = url
-            loadAsync(generation: generation) { try TableSource.spreadsheet(url: url) }
-        case .image:
-            if let viewer = ImageViewer(url: url, theme: theme) {
-                install(viewer)
-            } else if url.pathExtension.lowercased() == "svg" {
-                loadText(kind: .text(.xml), plan: plan)
-            } else {
-                install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.imageErrorDetail, kind: "Imagen"))
+            do {
+                return .table(
+                    try TableSource.csv(url: url, delimiter: delimiter, plan: plan), plan, fileSize: stamp.size)
+            } catch {
+                return .failure(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—")
             }
+        case .spreadsheet:
+            do {
+                return .table(try TableSource.spreadsheet(url: url), plan, fileSize: stamp.size)
+            } catch let error as XLSXError {
+                return .failure(title: ViewerCopy.spreadsheetErrorTitle, detail: error.message, kind: "XLSX")
+            } catch {
+                return .failure(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—")
+            }
+        case .image:
+            if let decoded = ImageViewer.decode(url) { return .image(decoded) }
+            if url.pathExtension.lowercased() == "svg" {
+                return prepareText(url, kind: .text(.xml), plan: plan, fileSize: stamp.size)
+            }
+            return .failure(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.imageErrorDetail, kind: "Imagen")
+        case .pdf:
+            return .pdf
+        case .binary:
+            return .binary(size: stamp.size)
+        }
+    }
+
+    private static func prepareText(_ url: URL, kind: ViewerKind, plan: FileLoadPlan, fileSize: Int64)
+        -> PreparedContent
+    {
+        do {
+            let decoded = TextFileCodec.decode(try FileLoadPlan.read(url, plan: plan))
+            return .text(kind, decoded, plan, fileSize: fileSize)
+        } catch {
+            return .failure(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—")
+        }
+    }
+
+    private func present(_ prepared: PreparedContent) {
+        var truncatedSize: Int64?
+        switch prepared {
+        case .text(_, _, let plan, let fileSize), .table(_, let plan, let fileSize):
+            truncatedSize = plan.isTruncated ? fileSize : nil
+        default:
+            truncatedSize = nil
+        }
+        setBanner(
+            truncatedSize.map {
+                BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: $0), actions: [])
+            },
+            slot: .notice)
+        switch prepared {
+        case .missing:
+            install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.missingDetail, kind: "—"))
+        case .text(let kind, let decoded, let plan, _):
+            install(
+                TextDocumentViewer(
+                    kind: kind, decoded: decoded, isTruncated: plan.isTruncated, theme: theme, host: self,
+                    documentURL: url))
+        case .table(let source, _, _):
+            install(TableViewer(source: source, theme: theme, host: self))
+        case .image(let decoded):
+            install(ImageViewer(decoded: decoded, theme: theme))
         case .pdf:
             if let viewer = PDFViewer(url: url, theme: theme) {
                 install(viewer)
             } else {
                 install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.pdfErrorDetail, kind: "PDF"))
             }
-        case .binary:
+        case .binary(let size):
             install(
                 message(
-                    title: ViewerCopy.binaryTitle, detail: CountFormat.byteSize(stamp.size),
-                    kind: ViewerCopy.binaryDescription(size: stamp.size), offersOpen: true))
-        }
-    }
-
-    private func loadText(kind: ViewerKind, plan: FileLoadPlan) {
-        do {
-            let data = try FileLoadPlan.read(url, plan: plan)
-            let decoded = TextFileCodec.decode(data)
-            install(
-                TextDocumentViewer(
-                    kind: kind, decoded: decoded, isTruncated: plan.isTruncated, theme: theme, host: self,
-                    documentURL: url))
-        } catch {
-            install(message(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—"))
-        }
-    }
-
-    private func loadAsync(generation: Int, _ work: @escaping () throws -> TableSource) {
-        install(LoadingViewer(theme: theme))
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try work() }
-            DispatchQueue.main.async {
-                guard let self, self.loadGeneration == generation else { return }
-                switch result {
-                case .success(let source):
-                    self.install(TableViewer(source: source, theme: self.theme, host: self))
-                case .failure(let error as XLSXError):
-                    self.install(
-                        self.message(title: ViewerCopy.spreadsheetErrorTitle, detail: error.message, kind: "XLSX"))
-                case .failure(let error):
-                    self.install(
-                        self.message(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—"))
-                }
-            }
+                    title: ViewerCopy.binaryTitle, detail: CountFormat.byteSize(size),
+                    kind: ViewerCopy.binaryDescription(size: size), offersOpen: true))
+        case .failure(let title, let detail, let kind):
+            install(message(title: title, detail: detail, kind: kind))
         }
     }
 
@@ -310,7 +416,14 @@ public final class FileViewerController: NSViewController, ViewerHost {
     }
 
     private func evaluateDiskChange() {
-        let current = FileStamp.read(url)
+        let url = url
+        workQueue.async { [weak self] in
+            let current = FileStamp.read(url)
+            DispatchQueue.main.async { self?.react(to: current) }
+        }
+    }
+
+    private func react(to current: FileStamp?) {
         let reaction = DiskChangePolicy.reaction(
             loaded: loadedStamp, current: current, acknowledged: acknowledgedStamp, hasLocalEdits: hasUnsavedChanges)
         switch reaction {
@@ -318,7 +431,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
             break
         case .reload:
             isMissing = false
-            reloadFromDisk()
+            reloadFromDisk(force: false)
         case .warn:
             isMissing = false
             let actions = [
@@ -344,6 +457,16 @@ public final class FileViewerController: NSViewController, ViewerHost {
         alert.messageText = ViewerCopy.overwriteTitle
         alert.informativeText = ViewerCopy.overwriteMessage
         alert.addButton(withTitle: ViewerCopy.overwrite)
+        alert.addButton(withTitle: ViewerCopy.cancel)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func confirmUTF8(_ error: UnrepresentableTextError) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = ViewerCopy.encodingTitle
+        alert.informativeText = error.errorDescription ?? ""
+        alert.addButton(withTitle: ViewerCopy.saveAsUTF8)
         alert.addButton(withTitle: ViewerCopy.cancel)
         return alert.runModal() == .alertFirstButtonReturn
     }

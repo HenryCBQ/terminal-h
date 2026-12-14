@@ -8,7 +8,7 @@ struct ZipWriter {
         let flags: UInt16
         let crc: UInt32
         let uncompressedSize: Int
-        let payload: ArraySlice<UInt8>
+        let payload: Data
     }
 
     private enum Layout {
@@ -54,12 +54,12 @@ struct ZipWriter {
             try add(
                 StoredEntry(
                     name: name, method: ZipArchive.Method.deflated, flags: 0, crc: crc, uncompressedSize: bytes.count,
-                    payload: deflated[...]))
+                    payload: Data(deflated)))
         } else {
             try add(
                 StoredEntry(
                     name: name, method: ZipArchive.Method.stored, flags: 0, crc: crc, uncompressedSize: bytes.count,
-                    payload: bytes[...]))
+                    payload: contents))
         }
     }
 

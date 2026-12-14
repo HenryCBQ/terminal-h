@@ -35,6 +35,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     public var onPreviewTheme: ((ThemePalette?) -> Void)?
     public var onChooseTheme: ((ThemePalette) -> Void)?
     private var previewing = false
+    private var selectingProgrammatically = false
     private let panel = PalettePanel(
         contentRect: NSRect(x: 0, y: 0, width: Layout.width, height: 400),
         styleMask: [.borderless], backing: .buffered, defer: true)
@@ -221,7 +222,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     private func updatePreview() {
         guard case .fill(let snippet, let placeholders, let index, var values) = mode else { return }
         values[placeholders[index].name] = field.stringValue
-        preview.stringValue = "$ " + snippet.render(values)
+        preview.stringValue = "$ " + snippet.render(snippet.resolvedValues(values))
     }
 
     private func updateResults() {
@@ -231,11 +232,14 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
             snippets: catalog.all,
             themes: ThemePalette.all,
             lastUsed: catalog.lastUsed)
+        selectingProgrammatically = true
         table.reloadData()
         if !results.isEmpty {
             table.selectRowIndexes([0], byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }
+        selectingProgrammatically = false
+        endPreview()
         heightConstraint.constant = Layout.rowHeight * CGFloat(min(max(results.count, 1), Layout.visibleRows))
         resizePanel()
     }
@@ -277,10 +281,12 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
                 enterFill(snippet, placeholders: placeholders, index: index + 1, values: values)
                 return
             }
-            for placeholder in placeholders where values[placeholder.name] == nil {
-                values[placeholder.name] = placeholder.defaultValue
+            if run, let missing = snippet.firstMissingPlaceholder(values) {
+                NSSound.beep()
+                enterFill(snippet, placeholders: placeholders, index: missing, values: values)
+                return
             }
-            deliver(snippet.render(values), run: run && !snippet.isDangerous)
+            deliver(snippet.render(snippet.resolvedValues(values)), run: run && !snippet.isDangerous)
         }
     }
 
@@ -325,7 +331,9 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     public func numberOfRows(in tableView: NSTableView) -> Int { results.count }
 
     public func tableViewSelectionDidChange(_ notification: Notification) {
-        guard case .search = mode, results.indices.contains(table.selectedRow) else { return }
+        guard !selectingProgrammatically, case .search = mode, results.indices.contains(table.selectedRow) else {
+            return
+        }
         if case .theme(let theme) = results[table.selectedRow] {
             previewing = true
             onPreviewTheme?(theme)

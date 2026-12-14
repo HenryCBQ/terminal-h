@@ -52,11 +52,12 @@ final class SystemPanelController: NSViewController, SidebarPanel {
         static let noData = "—"
     }
 
+    private static let feed = SharedSampler(
+        label: "terminal-h.sidebar.system",
+        schedule: .init(firstDelay: Layout.quickSecondSample, interval: Layout.interval, tolerance: Layout.tolerance),
+        makeSource: SystemSampler.init, sample: { $0.sample() })
+
     private var palette: ThemePalette
-    private let sampler = SystemSampler()
-    private let samplingQueue = DispatchQueue(label: "terminal-h.sidebar.system", qos: .utility)
-    private var timer: Timer?
-    private var isSampling = false
     private var isActive = false
     private var cpuHistory = SampleHistory(capacity: Layout.historyLength)
     private var gpuHistory = SampleHistory(capacity: Layout.historyLength)
@@ -213,51 +214,23 @@ final class SystemPanelController: NSViewController, SidebarPanel {
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
-        timer?.invalidate()
-        timer = nil
-        guard active else { return }
-        let timer = Timer(timeInterval: Layout.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.requestSample() }
-        }
-        timer.tolerance = Layout.tolerance
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-        requestSample()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Layout.quickSecondSample) { [weak self] in
-            self?.requestSample()
-        }
-    }
-
-    private func requestSample() {
-        guard isActive, !isSampling else { return }
-        isSampling = true
-        let sampler = sampler
-        samplingQueue.async { [weak self] in
-            let snapshot = sampler.sample()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isSampling = false
-                guard self.isActive else { return }
-                self.receive(snapshot)
-            }
+        if active {
+            Self.feed.subscribe(self) { [weak self] snapshot in self?.receive(snapshot) }
+        } else {
+            Self.feed.unsubscribe(self)
         }
     }
 
     private func receive(_ snapshot: SystemSnapshot) {
+        guard isActive else { return }
         if let cpu = snapshot.cpu { cpuHistory.append(cpu.total) }
         if let gpu = snapshot.gpu { gpuHistory.append(gpu.utilization) }
         if let network = snapshot.network {
             receivedHistory.append(network.receivedPerSecond)
             sentHistory.append(network.sentPerSecond)
         }
-        var merged = snapshot
-        if !snapshot.includesSlowProbes {
-            merged.disks = latest.disks
-            merged.battery = latest.battery
-            merged.summary = latest.summary
-        }
-        latest = merged
-        render(merged)
+        latest = snapshot
+        render(snapshot)
     }
 
     private var memoryColors: (app: NSColor, wired: NSColor, compressed: NSColor, cached: NSColor) {

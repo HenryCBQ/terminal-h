@@ -53,6 +53,16 @@ final class VTFont {
         }
     }
 
+    func columns(for text: String) -> Int {
+        guard !text.isEmpty else { return 0 }
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(
+                string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): regular])
+        )
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return max(Int((width / cellWidth - 0.05).rounded(.up)), 1)
+    }
+
     private static func variant(of font: CTFont, traits: CTFontSymbolicTraits) -> CTFont {
         CTFontCreateCopyWithSymbolicTraits(font, 0, nil, traits, traits) ?? font
     }

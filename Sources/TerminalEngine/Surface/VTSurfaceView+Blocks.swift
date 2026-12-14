@@ -33,6 +33,7 @@ extension VTSurfaceView {
         guard force || version != lastBlockVersion else { return }
         let blocks = terminal.blocks()
         lastBlockVersion = version
+        lastBlockResolve = Date()
         reportActivity(blocks)
         let spans = terminal.isAlternateScreen ? [] : Self.spans(for: blocks, total: scrollbar.total)
         guard spans != blockSpans else { return }
@@ -50,6 +51,7 @@ extension VTSurfaceView {
             atPrompt: config.shellIntegration && !terminal.isAlternateScreen && terminal.isCursorAtPrompt)
         guard activity != shellActivity else { return }
         shellActivity = activity
+        session.invalidateForegroundProcess()
         delegate?.terminalSurface(self, didChangeActivity: activity)
     }
 

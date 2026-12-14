@@ -429,8 +429,9 @@ extension MarkdownRenderer {
         guard let file = Self.localFile(reference, relativeTo: documentURL), Self.isSafeImagePath(file),
             let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .volumeIsLocalKey]),
             values.isRegularFile == true, values.volumeIsLocal != false, let size = values.fileSize,
-            size <= MarkdownStyle.maximumImageBytes, let image = NSImage(contentsOf: file), image.size.width > 0,
-            image.size.height > 0
+            size <= MarkdownStyle.maximumImageBytes,
+            let image = ImageDecoder.decode(file, maximumPixelSize: MarkdownStyle.maximumImagePixelSize)?.image,
+            image.size.width > 0, image.size.height > 0
         else { return nil }
         let limit = MarkdownStyle.maximumImageSize
         let scale = min(1, limit.width / image.size.width, limit.height / image.size.height)

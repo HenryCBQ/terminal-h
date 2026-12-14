@@ -34,15 +34,23 @@ public final class SidebarViewController: NSViewController {
     private let divider = NSBox()
     private var panels: [SidebarSection: SidebarPanelController] = [:]
     private var isOnScreen = false
+    private var appliedScale: CGFloat
+    private var observedWindow: NSWindow?
+    private var observers: [NSObjectProtocol] = []
 
     public init(palette: ThemePalette, scale: CGFloat = 1) {
         self.palette = palette
+        appliedScale = scale
         PanelStyle.scale = scale
         tabBar = SidebarTabBar(palette: palette)
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { nil }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     public override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: Layout.initialHeight))
@@ -81,13 +89,38 @@ public final class SidebarViewController: NSViewController {
     public override func viewDidAppear() {
         super.viewDidAppear()
         isOnScreen = true
+        observeVisibility(of: view.window)
         refreshActivity()
     }
 
     public override func viewDidDisappear() {
         super.viewDidDisappear()
         isOnScreen = false
+        observeVisibility(of: nil)
         refreshActivity()
+    }
+
+    private var isWindowVisible: Bool {
+        guard let window = view.window, !NSApp.isHidden else { return false }
+        return window.occlusionState.contains(.visible)
+    }
+
+    private func observeVisibility(of window: NSWindow?) {
+        guard window !== observedWindow else { return }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        observedWindow = window
+        guard let window else { return }
+        let center = NotificationCenter.default
+        let refresh: (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshActivity() }
+        }
+        observers = [
+            center.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: refresh),
+            center.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main, using: refresh),
+            center.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main, using: refresh),
+        ]
     }
 
     public func update(_ newContext: SidebarContext) {
@@ -106,7 +139,8 @@ public final class SidebarViewController: NSViewController {
     }
 
     public func apply(scale: CGFloat) {
-        guard abs(scale - PanelStyle.scale) > 0.001 else { return }
+        guard abs(scale - appliedScale) > 0.001 else { return }
+        appliedScale = scale
         PanelStyle.scale = scale
         guard isViewLoaded else { return }
         titleLabel.font = PanelStyle.font(PanelStyle.titleFontSize, weight: .semibold)
@@ -163,7 +197,7 @@ public final class SidebarViewController: NSViewController {
     }
 
     private func refreshActivity() {
-        let active = isVisible && isOnScreen
+        let active = isVisible && isOnScreen && isWindowVisible
         for (key, panel) in panels {
             panel.setActive(active && key == section)
         }

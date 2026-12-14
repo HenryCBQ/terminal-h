@@ -63,7 +63,7 @@
   {"category": "sistema", "title": "Probar conexión a un host", "command": "ping -c 4 {{host:8.8.8.8}}", "keywords": "ping red"},
   {"category": "sistema", "title": "Información del sistema", "command": "sw_vers && sysctl -n machdep.cpu.brand_string && sysctl -n hw.memsize | awk '{print $1/1073741824 \" GB\"}'", "keywords": "version macos hardware"},
   {"category": "sistema", "title": "Batería", "command": "pmset -g batt", "keywords": "bateria energia"},
-  {"category": "sistema", "title": "Evitar que el Mac duerma mientras corre algo", "command": "caffeinate -dimsu {{comando}}", "keywords": "sleep dormir"},
+  {"category": "sistema", "title": "Evitar que el Mac duerma mientras corre algo", "command": "caffeinate -dimsu {{comando*}}", "keywords": "sleep dormir"},
   {"category": "sistema", "title": "Variables de entorno", "command": "env | sort", "keywords": "env variables"},
   {"category": "sistema", "title": "Ver PATH (una ruta por línea)", "command": "echo $PATH | tr ':' '\\n'", "keywords": "path"},
   {"category": "sistema", "title": "Dónde está un comando", "command": "which -a {{comando}}", "keywords": "which ruta"},

@@ -96,10 +96,32 @@ struct VTTerminalTests {
         var title = ""
         var replies: [UInt8] = []
         terminal.onTitleChanged = { title = $0 }
-        terminal.onWritePty = { replies.append(contentsOf: $0) }
+        terminal.setWritePty { replies.append(contentsOf: $0) }
         feed(terminal, "\u{1B}]2;mi título\u{07}\u{1B}[6n")
         #expect(title == "mi título")
         #expect(String(decoding: replies, as: UTF8.self) == "\u{1B}[1;1R")
+    }
+
+    @Test func repeatedTitlesAreReportedOnce() throws {
+        let terminal = try makeTerminal()
+        var titles: [String] = []
+        terminal.onTitleChanged = { titles.append($0) }
+        feed(terminal, "\u{1B}]2;vim\u{07}\u{1B}]2;vim\u{07}\u{1B}]2;vim\u{07}\u{1B}]2;htop\u{07}\u{1B}]2;vim\u{07}")
+        #expect(titles == ["vim", "htop", "vim"])
+    }
+
+    @Test func keyEncoderKeepsTextLongerThanItsInitialBuffer() throws {
+        let terminal = try makeTerminal()
+        let encoder = try #require(VTKeyEncoder())
+        let long = String(repeating: "ñandú ", count: 60)
+        let input = VTKeyInput(
+            action: .press, keyCode: 0x00, modifiers: [], consumedModifiers: [], text: long, unshiftedCodepoint: 0x61,
+            composing: false)
+        #expect(String(decoding: encoder.encode(input, terminal: terminal, optionAsAlt: false), as: UTF8.self) == long)
+        let short = VTKeyInput(
+            action: .press, keyCode: 0x00, modifiers: [], consumedModifiers: [], text: "a", unshiftedCodepoint: 0x61,
+            composing: false)
+        #expect(encoder.encode(short, terminal: terminal, optionAsAlt: false) == [0x61])
     }
 
     @Test func keyEncoderHonoursOptionAsMeta() throws {
@@ -129,7 +151,7 @@ struct VTTerminalTests {
     @Test func clipboardReadsAnswerWithBase64() throws {
         let terminal = try makeTerminal()
         var replies: [UInt8] = []
-        terminal.onWritePty = { replies.append(contentsOf: $0) }
+        terminal.setWritePty { replies.append(contentsOf: $0) }
         terminal.onClipboardRead = { "ñ" }
         feed(terminal, "\u{1B}]52;c;?\u{07}")
         #expect(String(decoding: replies, as: UTF8.self).contains(Data("ñ".utf8).base64EncodedString()))

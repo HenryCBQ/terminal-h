@@ -42,5 +42,6 @@ Tus propios comandos para la paleta. Si uno tiene la misma categoría y comando 
 ]
 ```
 
-- `{{nombre}}` o `{{nombre:valor}}` abren un hueco que la paleta te pide rellenar.
+- `{{nombre}}` o `{{nombre:valor}}` abren un hueco que la paleta te pide rellenar. Lo que escribes se entrecomilla solo según dónde esté el hueco: `mv {{origen}} {{destino}}` con `mi archivo.txt` queda `mv 'mi archivo.txt' …`, y dentro de `"…"` se escapan `"`, `$` y las comillas invertidas. `{{nombre*}}` lo pega tal cual, para huecos que son varias palabras (un comando entero).
+- ⌘↵ no ejecuta mientras quede un hueco sin valor ni valor por defecto: te lleva a él.
 - `"danger": true` hace que el comando se escriba pero nunca se ejecute desde la paleta.
