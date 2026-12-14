@@ -96,13 +96,14 @@ public final class SidebarViewController: NSViewController {
     public override func viewDidDisappear() {
         super.viewDidDisappear()
         isOnScreen = false
-        observeVisibility(of: nil)
         refreshActivity()
     }
 
     private var isWindowVisible: Bool {
-        guard let window = view.window, !NSApp.isHidden else { return false }
-        return window.occlusionState.contains(.visible)
+        guard let window = view.window, !NSApp.isHidden, window.isVisible, !window.isMiniaturized else {
+            return false
+        }
+        return window.occlusionState.contains(.visible) && !view.isHiddenOrHasHiddenAncestor
     }
 
     private func observeVisibility(of window: NSWindow?) {
@@ -115,11 +116,23 @@ public final class SidebarViewController: NSViewController {
         let refresh: (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshActivity() }
         }
+        let reappear: (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.view.window != nil, !self.view.isHiddenOrHasHiddenAncestor { self.isOnScreen = true }
+                self.refreshActivity()
+            }
+        }
         observers = [
             center.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: refresh),
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: reappear),
+            center.addObserver(
+                forName: NSWindow.didMiniaturizeNotification, object: window, queue: .main, using: refresh),
+            center.addObserver(
+                forName: NSWindow.didDeminiaturizeNotification, object: window, queue: .main, using: reappear),
             center.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main, using: refresh),
-            center.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main, using: refresh),
+            center.addObserver(
+                forName: NSApplication.didUnhideNotification, object: nil, queue: .main, using: reappear),
         ]
     }
 

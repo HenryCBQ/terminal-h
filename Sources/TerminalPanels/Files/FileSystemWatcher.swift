@@ -21,7 +21,11 @@ final class FileSystemWatcher {
     private let onChange: (Change) -> Void
     private(set) var lastEventID: FSEventStreamEventId
 
-    init?(path: String, since eventID: FSEventStreamEventId? = nil, onChange: @escaping (Change) -> Void) {
+    convenience init?(path: String, since eventID: FSEventStreamEventId? = nil, onChange: @escaping (Change) -> Void) {
+        self.init(paths: [path], since: eventID, onChange: onChange)
+    }
+
+    init?(paths: [String], since eventID: FSEventStreamEventId? = nil, onChange: @escaping (Change) -> Void) {
         self.onChange = onChange
         lastEventID = eventID ?? FSEventsGetCurrentEventId()
         var context = FSEventStreamContext(
@@ -30,7 +34,7 @@ final class FileSystemWatcher {
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot)
         guard
             let stream = FSEventStreamCreate(
-                kCFAllocatorDefault, FileSystemWatcher.callback, &context, [path] as CFArray,
+                kCFAllocatorDefault, FileSystemWatcher.callback, &context, paths as CFArray,
                 eventID ?? FSEventStreamEventId(kFSEventStreamEventIdSinceNow), Self.latency, flags)
         else { return nil }
         self.stream = stream

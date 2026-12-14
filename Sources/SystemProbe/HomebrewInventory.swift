@@ -21,6 +21,17 @@ public enum HomebrewInventory {
         candidates.first(where: fileExists)
     }
 
+    public static func installDirectories(
+        executable: String,
+        directoryExists: (String) -> Bool = { path in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+    ) -> [String] {
+        let prefix = URL(fileURLWithPath: executable).deletingLastPathComponent().deletingLastPathComponent()
+        return ["Cellar", "Caskroom"].map { prefix.appendingPathComponent($0).path }.filter(directoryExists)
+    }
+
     public static func parse(versionsOutput: String, isCask: Bool) -> [BrewPackage] {
         versionsOutput.split(whereSeparator: \.isNewline).compactMap { line in
             let fields = line.split(whereSeparator: \.isWhitespace)

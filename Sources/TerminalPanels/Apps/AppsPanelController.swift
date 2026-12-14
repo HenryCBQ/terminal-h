@@ -12,6 +12,11 @@ final class AppsPanelController: NSViewController, SidebarPanel {
         static let horizontalInset: CGFloat = 10
     }
 
+    private enum Timing {
+        static let rescanDelay: TimeInterval = 1
+        static let minimumRescanInterval: TimeInterval = 5
+    }
+
     private enum Copy {
         static let filter = "Filtrar apps y paquetes"
         static let loading = "Buscando apps…"
@@ -42,6 +47,11 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     private var rows: [AppListRow] = []
     private var pendingScans = 0
     private var didStartScan = false
+    private var isActive = false
+    private var scanGeneration = 0
+    private var lastScan: Date?
+    private var watcher: FileSystemWatcher?
+    private var rescanWork: DispatchWorkItem?
     private var sizes: [String: UInt64] = [:]
     private var pendingSizes = Set<String>()
     private var icons: [String: NSImage] = [:]
@@ -101,21 +111,64 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     }
 
     func setActive(_ active: Bool) {
-        guard active, !didStartScan else { return }
+        guard active != isActive else { return }
+        isActive = active
+        guard active else {
+            watcher?.stop()
+            watcher = nil
+            rescanWork?.cancel()
+            rescanWork = nil
+            return
+        }
+        startWatching()
+        if let lastScan, Date().timeIntervalSince(lastScan) < Timing.minimumRescanInterval { return }
+        scan()
+    }
+
+    private static var watchedDirectories: [String] {
+        let applications = AppInventory.defaultDirectories.map(\.path).filter {
+            FileManager.default.fileExists(atPath: $0)
+        }
+        let brew = HomebrewInventory.executable().map { HomebrewInventory.installDirectories(executable: $0) } ?? []
+        return applications + brew
+    }
+
+    private func startWatching() {
+        guard watcher == nil else { return }
+        watcher = FileSystemWatcher(paths: Self.watchedDirectories) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleRescan() }
+        }
+    }
+
+    private func scheduleRescan() {
+        rescanWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isActive else { return }
+            self.scan()
+        }
+        rescanWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Timing.rescanDelay, execute: work)
+    }
+
+    private func scan() {
         didStartScan = true
+        scanGeneration += 1
+        let generation = scanGeneration
+        lastScan = Date()
         pendingScans = 2
         renderStatus()
         scanQueue.async { [weak self] in
             let found = AppInventory.scan(AppInventory.defaultDirectories)
-            DispatchQueue.main.async { self?.finishScan { $0.apps = found } }
+            DispatchQueue.main.async { self?.finishScan(generation) { $0.apps = found } }
         }
         scanQueue.async { [weak self] in
             let found = HomebrewInventory.executable() == nil ? [] : HomebrewInventory.list()
-            DispatchQueue.main.async { self?.finishScan { $0.packages = found } }
+            DispatchQueue.main.async { self?.finishScan(generation) { $0.packages = found } }
         }
     }
 
-    private func finishScan(_ store: (AppsPanelController) -> Void) {
+    private func finishScan(_ generation: Int, _ store: (AppsPanelController) -> Void) {
+        guard generation == scanGeneration else { return }
         store(self)
         pendingScans -= 1
         rebuildRows()

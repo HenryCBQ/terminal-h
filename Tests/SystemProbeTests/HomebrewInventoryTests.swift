@@ -11,6 +11,17 @@ struct HomebrewInventoryTests {
             ])
     }
 
+    @Test func watchesTheCellarAndCaskroomNextToBrew() {
+        let existing: Set<String> = ["/opt/homebrew/Cellar", "/opt/homebrew/Caskroom"]
+        #expect(
+            HomebrewInventory.installDirectories(
+                executable: "/opt/homebrew/bin/brew", directoryExists: existing.contains)
+                == ["/opt/homebrew/Cellar", "/opt/homebrew/Caskroom"])
+        #expect(
+            HomebrewInventory.installDirectories(executable: "/usr/local/bin/brew", directoryExists: { _ in false })
+                .isEmpty)
+    }
+
     @Test func marksCasks() {
         #expect(
             HomebrewInventory.parse(versionsOutput: "firefox 133.0", isCask: true) == [

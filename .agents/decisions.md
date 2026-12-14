@@ -215,3 +215,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** a ZIP/XLSX gets a 512 MB decompression budget for everything it inflates, streamed in 64 KB chunks and checked against the declared sizes; a sheet stops at 4 million cells; images are downsampled from their header (4 096 px in the viewer, 1 520 px in Markdown).
 - **Why:** a few hundred KB of crafted file could otherwise ask for gigabytes, and a crash takes every terminal tab with it.
+
+## Sidebar sections catch up when they become visible again
+
+- **Decision:** a sidebar section is active only while its window is visible (not minimized, not occluded, app not hidden) and keeps observing the window across those states, so it resumes on deminiaturize, unhide and occlusion changes. The explorer replays FSEvents since its last event and relists loaded folders on resume. The Apps section watches the application folders and Homebrew's `Cellar` and `Caskroom` with FSEvents while active, rescans one second after a change, and rescans on show when the last scan is older than five seconds; the old list stays on screen meanwhile.
+- **Why:** the user saw a `brew uninstall` and a finished download not show up: the Apps list was scanned once per launch, and a minimized window left the sidebar inactive for good.
