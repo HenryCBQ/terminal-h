@@ -14,7 +14,7 @@
 
 ## Project snapshot
 
-terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free by building from source (`./install.sh`, which creates a local self-signed signing certificate on first run and signs with it; ad hoc if that fails); there is no paid Apple Developer account and there will not be one.
+terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free: prebuilt from GitHub Releases with `curl … get.sh | sh` (a DMG built and signed by `.github/workflows/release.yml` with one shared self-signed certificate), or from source with `./install.sh` (which creates a local self-signed certificate on first run; ad hoc if that fails). There is no paid Apple Developer account and there will not be one, so nothing is notarized.
 
 - Stack: Swift 6 toolchain in Swift 5 language mode, AppKit, SwiftPM (no Xcode project), swift-testing, swift-format. Terminal emulation comes from libghostty-vt (Ghostty's parser and state library, MIT), built from a pinned tag with Zig; the renderer is ours, on CoreText.
 - Architecture: SwiftPM modules — `TerminalCore`, `TerminalPty` (C), `SystemProbe` and `DataFormats` at the bottom, then `TerminalEngine`, `TerminalPanels` and `TerminalViewers`, then `TerminalUI`, then `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md); the phase plan is [docs/plan-por-fases.md](docs/plan-por-fases.md).
@@ -54,8 +54,10 @@ make run        # debug .app in build/ and open it
 make bench      # release .app: startup, idle and peak memory, 25 MB cat (median of 3)
 make icon       # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 make app        # release .app in build/
+make dmg        # release .app packaged as build/terminal-h-<version>.dmg
 make cert       # only the signing identity step of install.sh (idempotent)
 make install    # ./install.sh: create the signing identity if missing, build, copy to /Applications, add `th`
+make release    # tag v<VERSION> and push it; .github/workflows/release.yml publishes the DMG (needs authorization: it pushes)
 make clean      # remove .build/, build/, the engine build cache and temp leftovers (keeps vendor/)
 ```
 

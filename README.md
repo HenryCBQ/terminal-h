@@ -13,15 +13,29 @@ Terminal personal para macOS: nativa (Swift + AppKit), rápida y ligera.
 - Barra lateral con explorador de archivos (estado de git, peso de archivos y carpetas, ocultos, discos), salud del sistema (CPU, GPU, memoria, discos, red), procesos agrupados por app con colores de uso, puertos TCP y UDP y red, y apps instaladas.
 - Uso diario explicado en [docs/uso.md](docs/uso.md).
 
-## Instalar (gratis, sin cuenta de Apple)
+## Instalar
 
-Requisitos: Apple Silicon, macOS 14+, **Xcode** (App Store) y Homebrew. El instalador se encarga de Zig.
+Necesitas un Mac con Apple Silicon (M1 o posterior) y macOS 14 o superior. Nada más: ni Xcode, ni Homebrew, ni cuenta de Apple.
+
+Abre la app **Terminal** del Mac, pega esto y pulsa ↵:
 
 ```bash
-git clone https://github.com/HenryCBQ/terminal-h.git && cd terminal-h && ./install.sh
+curl -fsSL https://raw.githubusercontent.com/HenryCBQ/terminal-h/main/get.sh | sh
 ```
 
-Un solo comando: compila, firma y copia la app a `/Applications`, y crea el comando `th`. La primera vez también crea en tu llavero un certificado de firma propio y gratuito («terminal-h firma local»), para que macOS recuerde los permisos de la app entre actualizaciones; no hace falta cuenta de desarrollador de Apple. Para actualizar: `git pull && ./install.sh`.
+Descarga la última versión, la copia a `/Applications`, crea el comando `th` y la abre. Para **actualizar**, vuelve a ejecutar el mismo comando.
+
+<details>
+<summary>Otras formas de instalar</summary>
+
+- **Descargar el `.dmg`** desde [Releases](https://github.com/HenryCBQ/terminal-h/releases/latest) y arrastrar terminal-h a Aplicaciones. Como la app no está notarizada por Apple, la primera vez macOS la bloquea: abre **Ajustes del Sistema › Privacidad y seguridad** y pulsa **Abrir de todos modos**. Solo hace falta una vez.
+- **Compilar desde el código** (necesita Xcode y Homebrew):
+
+  ```bash
+  git clone https://github.com/HenryCBQ/terminal-h.git && cd terminal-h && ./install.sh
+  ```
+
+</details>
 
 Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion.md).
 

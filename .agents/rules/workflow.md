@@ -36,4 +36,4 @@ If a command cannot be run, say which one and what risk that leaves. Do not pres
 
 ## Leftovers
 
-Every command cleans up after itself: build and test targets remove SwiftPM's empty `TemporaryDirectory.*` folders (`scripts/clean.sh temp`), scripts use `mktemp` with an `EXIT` trap, `make engine` deletes the engine source tree, and `install.sh` deletes `build/`. A new script or target that writes outside `.build/`, `build/` or `vendor/` must do the same. Only `.build/` (the incremental cache) is kept on purpose; `make clean` removes it.
+Every command cleans up after itself: build and test targets remove SwiftPM's empty `TemporaryDirectory.*` folders (`scripts/clean.sh temp`), scripts use `mktemp` with an `EXIT` trap, `make engine` deletes the engine source tree, `install.sh` deletes `build/`, `make dmg` replaces the previous DMG, and `get.sh` deletes its download and detaches the image. A new script or target that writes outside `.build/`, `build/` or `vendor/` must do the same. Only `.build/` (the incremental cache) is kept on purpose; `make clean` removes it.

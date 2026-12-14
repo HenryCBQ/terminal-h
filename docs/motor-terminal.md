@@ -89,7 +89,7 @@ El precio es escribir el dibujo del texto. Para reducir el riesgo:
 
 1. **Sin romper nada**: GhosttyKit sigue funcionando detrás de `TerminalSurface` mientras se construye la versión nueva al lado, como un segundo motor que se puede activar en la configuración.
 2. **Prototipo**: PTY + libghostty-vt + dibujo con CoreText por filas sucias. CoreText ya hace emoji y fuentes de respaldo. Objetivo: usar `vim`, `htop` y Claude Code con normalidad, y medir arranque, memoria y latencia contra A.
-3. **Si el prototipo convence**, se retira GhosttyKit, y con él el Metal Toolchain de la instalación. Zig sigue haciendo falta: libghostty-vt se compila desde el código fuente en cada Mac (no se usan binarios descargados). Si hace falta más velocidad al hacer scroll, se pasa el dibujo a Metal con un atlas de glifos.
+3. **Si el prototipo convence**, se retira GhosttyKit, y con él el Metal Toolchain de la instalación. Zig sigue haciendo falta: libghostty-vt se compila desde el código fuente (en cada Mac o, para las versiones publicadas, en GitHub); no se usan binarios de terceros. Si hace falta más velocidad al hacer scroll, se pasa el dibujo a Metal con un atlas de glifos.
 4. **Bloques y editor de entrada** se construyen encima, usando las marcas de prompt.
 
 Si el prototipo no alcanza a GhosttyKit en fluidez, la vuelta atrás es gratis: GhosttyKit sigue ahí.

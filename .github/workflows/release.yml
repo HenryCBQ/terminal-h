@@ -1,0 +1,77 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dmg:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      KEYCHAIN: ${{ runner.temp }}/release.keychain-db
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches VERSION
+        run: |
+          VERSION="$(cat VERSION)"
+          [[ "$GITHUB_REF_NAME" == "v$VERSION" ]] || {
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION ($VERSION)"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Select the newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select --switch "$XCODE"
+          xcodebuild -version
+          swift --version
+
+      - name: Install Zig
+        run: brew install zig && zig version
+
+      - name: Build libghostty-vt
+        run: make engine
+
+      - name: Verify
+        run: make verify
+
+      - name: Import the signing certificate
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          [[ -n "$SIGNING_CERT_P12" && -n "$SIGNING_CERT_PASSWORD" ]] || {
+            echo "::error::Missing SIGNING_CERT_P12 / SIGNING_CERT_PASSWORD: run scripts/make-signing-cert.sh --for-releases"; exit 1; }
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          P12="$RUNNER_TEMP/identity.p12"
+          printf '%s' "$SIGNING_CERT_P12" | base64 --decode > "$P12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$P12" -k "$KEYCHAIN" -f pkcs12 -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$P12"
+          security find-identity -p codesigning "$KEYCHAIN" | grep -q '"terminal-h firma local"'
+
+      - name: Build the app and the DMG
+        run: make dmg
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "build/terminal-h-$VERSION.dmg" \
+            --title "terminal-h $VERSION" --generate-notes --verify-tag
+
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$KEYCHAIN" 2>/dev/null || true

@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SWIFT_SOURCES := Sources Tests
 
-.PHONY: help engine build test lint format arch verify icon app run bench install cert clean
+.PHONY: help engine build test lint format arch verify icon app dmg run bench install cert release clean
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -36,6 +36,9 @@ app: ## Release build packaged as build/terminal-h.app
 	./scripts/build-app.sh release
 	@./scripts/clean.sh temp
 
+dmg: app ## Release app packaged as build/terminal-h-<version>.dmg
+	./scripts/make-dmg.sh
+
 run: ## Debug build packaged and launched
 	./scripts/build-app.sh debug
 	@./scripts/clean.sh temp
@@ -49,6 +52,9 @@ cert: ## Create the free self-signed signing certificate in the login keychain (
 
 install: ## Build and install into /Applications
 	./install.sh
+
+release: ## Tag v<VERSION> and push it: GitHub builds the DMG and publishes the release
+	./scripts/release.sh
 
 clean: ## Remove .build/, build/, the engine build cache and temporary leftovers (keeps vendor/)
 	./scripts/clean.sh all
