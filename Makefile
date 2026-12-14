@@ -53,7 +53,7 @@ cert: ## Create the free self-signed signing certificate in the login keychain (
 install: ## Build and install into /Applications
 	./install.sh
 
-release: ## Tag v<VERSION> and push it: GitHub builds the DMG and publishes the release
+release: ## Verify, build and sign the DMG here, tag v<VERSION> and publish it on GitHub Releases
 	./scripts/release.sh
 
 clean: ## Remove .build/, build/, the engine build cache and temporary leftovers (keeps vendor/)

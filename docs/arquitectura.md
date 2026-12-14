@@ -107,7 +107,6 @@ Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  Term
 Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/{zsh,bash,fish}/ (prompt encima del editor)  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
                   make-signing-cert.sh  make-dmg.sh  release.sh  clean.sh
-.github/workflows/ release.yml (compila, firma y publica el .dmg al subir una etiqueta v<versión>)
 get.sh            instalador de un comando: descarga la última versión publicada
 install.sh        instalador desde el código
 vendor/           GhosttyVt.xcframework y shell-integration/ (no están en git; los crea `make engine`)

@@ -34,7 +34,7 @@ mkdir -p "$STAGE/Headers/GhosttyVt"
 cp -R "$SLICE/Headers/ghostty" "$STAGE/Headers/"
 printf 'module GhosttyVt {\n    umbrella header "../ghostty/vt.h"\n    export *\n}\n' > "$STAGE/Headers/GhosttyVt/module.modulemap"
 lipo "$SLICE/libghostty-vt.a" -thin arm64 -output "$STAGE/thin.a"
-nm -gU "$STAGE/thin.a" 2>/dev/null | awk '$3 ~ /^_ghostty_/ {print $3}' | sort -u > "$STAGE/exports.txt"
+nm -gUm "$STAGE/thin.a" 2>/dev/null | awk '$NF ~ /^_ghostty_/ && $0 !~ /private external/ {print $NF}' | sort -u > "$STAGE/exports.txt"
 ld -r -arch arm64 -platform_version macos 14.0 14.0 -all_load "$STAGE/thin.a" -exported_symbols_list "$STAGE/exports.txt" -o "$STAGE/ghostty-vt.o"
 libtool -static -o "$STAGE/libghostty-vt.a" "$STAGE/ghostty-vt.o"
 

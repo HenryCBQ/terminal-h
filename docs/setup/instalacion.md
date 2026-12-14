@@ -82,9 +82,8 @@ La app se firma con un certificado autofirmado, «terminal-h firma local». Es g
 
 Para qué sirve: con firma ad hoc, cada versión es una app «nueva» para macOS y vuelve a pedir los permisos (carpetas, accesibilidad…). Firmada siempre con el mismo certificado, macOS la reconoce como la misma app y los recuerda.
 
-- **Las versiones publicadas** (comando único y `.dmg`) se firman todas con el mismo certificado. Su clave está guardada cifrada en los *secrets* del repositorio en GitHub; nunca aparece en el código ni en los registros. No tienes que hacer nada.
-- **Al compilar desde el código**, `install.sh` crea el certificado en tu llavero la primera vez. Si es otro certificado distinto del de las versiones publicadas, al pasar de una forma de instalar a la otra macOS pide los permisos una vez más.
-- En el Mac desde el que publicas versiones, `scripts/make-signing-cert.sh --for-releases` crea el certificado, lo guarda en los *secrets* de GitHub y lo pone también en tu llavero, para que lo que compilas y lo que publicas compartan permisos ([desarrollo.md](desarrollo.md#publicar-una-versión)).
+- **Las versiones publicadas** (comando único y `.dmg`) se compilan y firman en el Mac desde el que se publican, con el certificado de su llavero. Todas llevan el mismo, así que no tienes que hacer nada.
+- **Al compilar desde el código**, `install.sh` crea el certificado en tu llavero la primera vez. En el Mac que publica es el mismo de las versiones; en otro Mac es uno distinto, y al pasar de una forma de instalar a la otra macOS pide los permisos una vez más.
 - La primera firma puede preguntar si `codesign` puede usar la clave del llavero: elige «Permitir siempre».
 - `make cert` crea solo el certificado local, sin compilar.
 - `TERMINAL_H_SKIP_CERT=1 ./install.sh` instala sin crearlo; la app se firma ad hoc.

@@ -35,23 +35,17 @@ Ningún comando acumula basura:
 
 ## Publicar una versión
 
-Las versiones se compilan y publican solas en GitHub ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)) cuando se sube una etiqueta `v<versión>`. Una Mac de GitHub compila el motor, pasa `make verify`, firma la app con el certificado de las versiones, arma el `.dmg` y lo publica en [Releases](https://github.com/HenryCBQ/terminal-h/releases). Es gratis en repositorios públicos y tarda unos minutos.
-
-**Una sola vez**, en el Mac desde el que publicas:
-
-```bash
-scripts/make-signing-cert.sh --for-releases
-```
-
-Crea el certificado de las versiones, lo sube cifrado a los *secrets* del repositorio (`SIGNING_CERT_P12` y `SIGNING_CERT_PASSWORD`, con `gh`) y lo pone en tu llavero en lugar del certificado local, para que lo que compilas aquí y lo que publicas sean la misma app para macOS. Volver a ejecutarlo crea un certificado nuevo: las instalaciones existentes pedirán los permisos una vez más.
-
-**Cada versión:**
+Las versiones se compilan, firman y publican desde tu Mac, con `make release`. No hay compilación en GitHub: el motor ya está compilado en `vendor/`, así que tarda unos pocos minutos.
 
 1. Sube el número en `VERSION` (por ejemplo `0.2.0`), haz commit y push a `main`.
-2. Ejecuta `make release`. Comprueba que `main` está limpio y subido, crea la etiqueta `v0.2.0` y la sube.
-3. Sigue la compilación en la pestaña **Actions** del repositorio. Al terminar, `get.sh` ya instala la versión nueva.
+2. Ejecuta `make release`. Hace, en orden:
+   - Comprueba que tienes `gh` con sesión iniciada y el certificado «terminal-h firma local» en el llavero, que `main` está limpio y subido, y que la versión no existe.
+   - Ejecuta `make verify` y `make dmg`, y comprueba que la app quedó firmada con ese certificado.
+   - Crea la etiqueta `v0.2.0`, la sube y publica `terminal-h-0.2.0.dmg` en [Releases](https://github.com/HenryCBQ/terminal-h/releases) con `gh`.
+   - Borra `build/`.
+3. Desde ese momento, `get.sh` instala la versión nueva.
 
-Si la compilación falla, corrige, sube el arreglo y publica con un número nuevo: una etiqueta publicada no se reutiliza.
+**El certificado es el del Mac que publica.** Todas las versiones deben firmarse con el mismo para que macOS conserve los permisos de la app al actualizar. Por eso publica siempre desde el mismo Mac. Si lo pierdes o lo borras, `make cert` crea otro, y cada instalación pedirá los permisos una vez más. Para tener una copia de seguridad, exporta «terminal-h firma local» desde **Acceso a Llaveros** (Archivo › Exportar ítems, formato `.p12`, con contraseña) y guárdala en un lugar seguro, nunca en el repositorio.
 
 ## Añadir una acción nueva
 

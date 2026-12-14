@@ -55,4 +55,4 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 
 ## Shell scripts
 
-Scripts run under macOS's `/bin/bash` 3.2 (and `get.sh` under `/bin/sh`), often with `LC_ALL=C` on GitHub runners. Write `${NAME}` whenever a variable is followed by a non-ASCII character (`${VERSION}…`, `«${NAME}»`): bash 3.2 in the C locale reads those bytes as part of the name and `set -u` aborts.
+Scripts run under macOS's `/bin/bash` 3.2 (and `get.sh` under `/bin/sh`), sometimes with `LC_ALL=C`. Write `${NAME}` whenever a variable is followed by a non-ASCII character (`${VERSION}…`, `«${NAME}»`): bash 3.2 in the C locale reads those bytes as part of the name and `set -u` aborts.
