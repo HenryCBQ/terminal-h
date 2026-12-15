@@ -96,6 +96,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var root: FileNode?
     private var rootPath: String?
     private var terminalDirectory: String?
+    private var followedPane: Int?
     private var needsRootLoad = false
     private var showsHidden = UserDefaults.standard.bool(forKey: FilesPanelController.showsHiddenKey)
     private var isActive = false
@@ -197,9 +198,35 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     }
 
     func update(_ context: SidebarContext) {
-        guard context.workingDirectory != terminalDirectory else { return }
+        let paneChanged = context.paneID != followedPane
+        guard paneChanged || context.workingDirectory != terminalDirectory else { return }
+        followedPane = context.paneID
         terminalDirectory = context.workingDirectory
+        if let document = context.documentPath, let rootPath, Self.path(document, isInside: rootPath) {
+            reveal(document)
+            return
+        }
+        guard Self.standardized(context.workingDirectory) != rootPath || root == nil && !needsRootLoad else { return }
         setRoot(context.workingDirectory)
+    }
+
+    static func standardized(_ path: String?) -> String? {
+        path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
+    }
+
+    static func path(_ path: String, isInside folder: String) -> Bool {
+        let file = URL(fileURLWithPath: path).standardizedFileURL.path
+        return file.hasPrefix(folder == "/" ? "/" : folder + "/")
+    }
+
+    private func reveal(_ path: String) {
+        guard isViewLoaded, let root else { return }
+        let resolved = FileListing.resolvedPath(of: URL(fileURLWithPath: path))
+        guard let node = root.node(atResolvedPath: resolved) else { return }
+        let row = outline.row(forItem: node)
+        guard row >= 0 else { return }
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        outline.scrollRowToVisible(row)
     }
 
     func apply(palette: ThemePalette) {
@@ -239,7 +266,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         folderSizes.reset()
         resumeEventID = nil
         gitStatus = nil
-        rootPath = path.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path }
+        rootPath = Self.standardized(path)
         root = nil
         needsRootLoad = true
         invalidateSearchIndex()
@@ -705,6 +732,10 @@ extension FilesPanelController: NSSearchFieldDelegate {
     private var isSearching: Bool { isViewLoaded && !searchQuery.isEmpty }
 
     var outlineForTesting: NSOutlineView? { isViewLoaded ? outline : nil }
+
+    var rootPathForTesting: String? { rootPath }
+
+    func goUpForTesting() { goUp() }
 
     func searchForTesting(_ query: String) {
         searchField.stringValue = query

@@ -389,11 +389,20 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    private func makeTerminalPane(workingDirectory: String?) -> TerminalPane {
+    private func makeTerminalPane(workingDirectory requested: String?) -> TerminalPane {
+        let workingDirectory = Self.launchDirectory(requested)
         let surface = engine.makeSurface(workingDirectory: workingDirectory)
         let pane = TerminalPane(surface: surface, workingDirectory: workingDirectory, services: services)
         pane.paneDelegate = self
         return pane
+    }
+
+    static func launchDirectory(_ requested: String?, home: String = NSHomeDirectory()) -> String {
+        var isDirectory: ObjCBool = false
+        guard let requested, FileManager.default.fileExists(atPath: requested, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return home }
+        return URL(fileURLWithPath: requested, isDirectory: true).standardizedFileURL.path
     }
 
     private func tab(containing pane: any WorkspacePane) -> WorkspaceTab? {
@@ -486,7 +495,8 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         sidebar.update(
             SidebarContext(
                 title: pane.title, workingDirectory: pane.workingDirectory, runningProcess: pane.runningProcessName,
-                terminalProcessIDs: tabs.flatMap(\.panes).compactMap(\.shellProcessID)))
+                terminalProcessIDs: tabs.flatMap(\.panes).compactMap(\.shellProcessID),
+                paneID: ObjectIdentifier(pane).hashValue, documentPath: (pane as? FileViewerPane)?.url.path))
     }
 
     func paneDidChange(_ pane: any WorkspacePane) {

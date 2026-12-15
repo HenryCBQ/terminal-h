@@ -247,3 +247,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** `TabBarView` lays tabs out with `TabStripLayout` (`TerminalCore`, tested): tabs share the bar between 64 and 220 points; past that they stay at 64 inside a clipped strip that scrolls with the wheel or trackpad, the selected tab is always scrolled into view, and a ⌄ button lists every tab in a menu.
 - **Why:** with about ten tabs the old minimum of 96 points pushed tabs under the sidebar button and out of the window, where they could not be clicked.
+
+## The files panel follows the active pane, not only its folder
+
+- **Decision:** `SidebarContext` carries the active pane's identity (`paneID`) and, for a file viewer, its `documentPath`. `FilesPanelController` re-roots when the pane changes, even if the folder string is the same, and skips the reload when it already shows that folder; within the same pane it keeps a manual navigation until the shell reports a new folder. A file inside the shown folder does not re-root the tree; it selects the file if its row is visible. New terminal panes start in a checked, standardized folder (home if the requested one is gone), so the sidebar has a folder before the shell's first OSC 7.
+- **Why:** the panel only compared folder strings, so after going up or opening a place from the sidebar, a new tab or a tab switch in the same folder left the sidebar somewhere else; opening a file from the tree also threw the expanded tree away by re-rooting at the file's folder.
