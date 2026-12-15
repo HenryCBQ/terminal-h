@@ -5,6 +5,7 @@ struct CloseWarningTests {
     @Test func noRunningProcessNeedsNoWarning() {
         #expect(CloseWarning(scope: .pane, runningProcesses: []) == nil)
         #expect(CloseWarning(scope: .window, runningProcesses: [""]) == nil)
+        #expect(CloseWarning(scope: .tab, runningProcesses: ["vim"])?.title == "¿Cerrar esta pestaña?")
     }
 
     @Test func oneProcessIsNamed() throws {

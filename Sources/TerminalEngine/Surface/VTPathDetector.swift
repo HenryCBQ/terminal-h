@@ -24,14 +24,8 @@ enum VTPathDetector {
     private static let trailingPunctuation = Set(".,;:!?'\")]")
 
     static func candidate(in cells: [VTCell], column: Int) -> VTPathCandidate? {
-        var text = ""
-        var columns: [Int] = []
-        for (index, cell) in cells.enumerated() where !cell.attributes.contains(.spacer) {
-            let piece = cell.text.isEmpty ? " " : cell.text
-            for _ in piece.utf16 { columns.append(index) }
-            text += piece
-        }
-        return candidate(in: text, columns: columns, column: column)
+        let row = VTRowText(cells: cells)
+        return candidate(in: row.text, columns: row.cellOfUnit, column: column)
     }
 
     static func candidate(in text: String, columns: [Int], column: Int) -> VTPathCandidate? {

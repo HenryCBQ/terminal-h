@@ -3,7 +3,10 @@ import TerminalCore
 
 extension FileLoadPlan {
     static func plan(fileSize: Int64, kind: ViewerKind) -> FileLoadPlan {
-        plan(fileSize: fileSize, isTextual: kind.isTextual)
+        if case .table = kind {
+            return plan(fileSize: fileSize, isTextual: kind.isTextual, truncatedLength: truncatedTableLength)
+        }
+        return plan(fileSize: fileSize, isTextual: kind.isTextual)
     }
 
     static func sample(of url: URL) -> Data {

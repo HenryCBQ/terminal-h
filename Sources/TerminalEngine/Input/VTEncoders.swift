@@ -90,8 +90,6 @@ enum VTMouseButton {
     case middle
     case wheelUp
     case wheelDown
-    case wheelLeft
-    case wheelRight
 
     var ghostty: GhosttyMouseButton {
         switch self {
@@ -100,8 +98,6 @@ enum VTMouseButton {
         case .middle: return GHOSTTY_MOUSE_BUTTON_MIDDLE
         case .wheelUp: return GHOSTTY_MOUSE_BUTTON_FOUR
         case .wheelDown: return GHOSTTY_MOUSE_BUTTON_FIVE
-        case .wheelLeft: return GHOSTTY_MOUSE_BUTTON_SIX
-        case .wheelRight: return GHOSTTY_MOUSE_BUTTON_SEVEN
         }
     }
 }
@@ -265,6 +261,13 @@ extension VTTerminal {
 
     func clearSelection() {
         withLock { _ = ghostty_terminal_set($0, GHOSTTY_TERMINAL_OPT_SELECTION, nil) }
+    }
+
+    var hasSelection: Bool {
+        withLock { handle in
+            var selection = GhosttySelection()
+            return ghostty_terminal_get(handle, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS
+        }
     }
 
     func selectedText() -> String? {

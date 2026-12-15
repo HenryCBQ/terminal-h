@@ -108,4 +108,30 @@ struct XLSXEditorTests {
                 "<x:sheetData><x:row r=\"1\"><x:c r=\"A1\"><x:v>1</x:v></x:c><x:c r=\"B1\" t=\"inlineStr\">"))
         #expect(!patched.contains("dimension"))
     }
+
+    @Test func styledBlankCellsAndRowsSurviveASave() throws {
+        let original = book(
+            "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"C1\" s=\"2\"/></row>"
+                + "<row r=\"5\" s=\"3\"><c r=\"A5\" s=\"2\"/></row>")
+        let saved = try XLSXEditor.save([0: [["9"]]], into: original)
+        let sheet = try part("xl/worksheets/sheet1.xml", of: saved)
+        #expect(sheet.contains("<c r=\"A1\"><v>9</v></c><c r=\"C1\" s=\"2\"/>"))
+        #expect(sheet.contains("<row r=\"5\" s=\"3\"><c r=\"A5\" s=\"2\"/></row>"))
+    }
+
+    @Test func longDigitStringsAreStoredAsText() throws {
+        #expect(SheetPatcher.isPlainNumber("411111111111111"))
+        #expect(!SheetPatcher.isPlainNumber("41111111111111117"))
+        let original = book("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>")
+        let saved = try XLSXEditor.save([0: [["41111111111111117"]]], into: original)
+        #expect(try XLSXWorkbook(data: saved).sheets[0].rows == [["41111111111111117"]])
+        #expect(NumberText.format(4_111_111_111_111_111) == "4111111111111111")
+    }
+
+    @Test func anyFullCalcOnLoadValueIsTurnedOn() {
+        let xml = "<workbook><calcPr calcId=\"1\" fullCalcOnLoad=\"false\"/></workbook>"
+        #expect(
+            WorkbookPatcher.requestFullCalculation(xml)
+                == "<workbook><calcPr calcId=\"1\" fullCalcOnLoad=\"1\"/></workbook>")
+    }
 }

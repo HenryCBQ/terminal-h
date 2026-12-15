@@ -73,4 +73,22 @@ struct SnippetTests {
         catalog.reload()
         #expect(catalog.all.map(\.title) == ["Mío"])
     }
+
+    @Test func valuesInsideCommandSubstitutionAreQuotedAsWords() {
+        let snippet = Snippet(category: "x", title: "x", command: "echo \"n: $(wc -l {{f}})\" `cat {{f}}`")
+        #expect(
+            snippet.render(["f": "mi archivo.txt; id"])
+                == "echo \"n: $(wc -l 'mi archivo.txt; id')\" `cat 'mi archivo.txt; id'`")
+    }
+
+    @Test func valuesInsideAnsiCQuotesEscapeBackslashes() {
+        let snippet = Snippet(category: "x", title: "x", command: "printf $'{{t}}\\n'")
+        #expect(snippet.render(["t": "a\\'b"]) == "printf $'a\\\\\\'b\\n'")
+    }
+
+    @Test func templateBracesOfOtherToolsAreNotPlaceholders() {
+        let snippet = Snippet(
+            category: "x", title: "x", command: "docker ps --format '{{.Names}} {{json .}}' {{nombre}}")
+        #expect(snippet.placeholders.map(\.name) == ["nombre"])
+    }
 }

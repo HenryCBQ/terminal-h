@@ -28,13 +28,8 @@ final class PaletteCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        title.font = .systemFont(ofSize: 13.5, weight: .medium)
-        title.textColor = AppTheme.foreground
         title.lineBreakMode = .byTruncatingTail
-        detail.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        detail.textColor = AppTheme.muted
         detail.lineBreakMode = .byTruncatingTail
-        badge.font = .systemFont(ofSize: 11, weight: .medium)
         badge.alignment = .right
         badge.setContentCompressionResistancePriority(.required, for: .horizontal)
         badge.setContentHuggingPriority(.required, for: .horizontal)
@@ -57,7 +52,12 @@ final class PaletteCell: NSTableCellView {
     required init?(coder: NSCoder) { nil }
 
     func configure(_ entry: PaletteEntry) {
+        title.font = .systemFont(ofSize: AppTheme.zoomed(13.5), weight: .medium)
+        detail.font = .monospacedSystemFont(ofSize: AppTheme.zoomed(11.5), weight: .regular)
+        badge.font = .systemFont(ofSize: AppTheme.zoomed(11), weight: .medium)
         title.stringValue = entry.title
+        title.textColor = AppTheme.foreground
+        detail.textColor = AppTheme.muted
         detail.stringValue = entry.detail
         detail.isHidden = entry.detail.isEmpty
         badge.stringValue = entry.isDangerous ? Self.dangerMark + entry.badge : entry.badge

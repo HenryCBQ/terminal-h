@@ -57,9 +57,8 @@ struct VTCursor: Equatable {
     var visible: Bool
     var blinking: Bool
     var shape: VTCursorShape
-    var wide: Bool
 
-    static let hidden = VTCursor(column: 0, row: 0, visible: false, blinking: false, shape: .bar, wide: false)
+    static let hidden = VTCursor(column: 0, row: 0, visible: false, blinking: false, shape: .bar)
 }
 
 enum VTDirtyRows: Equatable {
@@ -71,6 +70,7 @@ enum VTDirtyRows: Equatable {
 struct VTFrame {
     var columns = 0
     var rows: [[VTCell]] = []
+    var wrapsIntoNextRow: [Bool] = []
     var cursor = VTCursor.hidden
     var foreground = VTColor(red: 0xD8, green: 0xDC, blue: 0xE4)
     var background = VTColor(red: 0x15, green: 0x17, blue: 0x1C)
@@ -116,6 +116,7 @@ final class VTFrameReader {
             frame.columns = Int(columns)
             frame.rows = Array(
                 repeating: Array(repeating: VTCell.blank(frame.foreground), count: Int(columns)), count: Int(rowCount))
+            frame.wrapsIntoNextRow = Array(repeating: false, count: Int(rowCount))
         }
 
         let readAll = geometryChanged || colorsChanged || dirty == GHOSTTY_RENDER_STATE_DIRTY_FULL
@@ -128,6 +129,7 @@ final class VTFrameReader {
             var y = 0
             while ghostty_render_state_row_iterator_next(rowIterator), y < frame.rows.count {
                 frame.rows[y] = readRow(columns: Int(columns), frame: frame)
+                frame.wrapsIntoNextRow[y] = readWrap()
                 y += 1
             }
         } else {
@@ -135,6 +137,7 @@ final class VTFrameReader {
             while ghostty_render_state_row_iterator_next_dirty(rowIterator, &y) {
                 guard Int(y) < frame.rows.count else { continue }
                 frame.rows[Int(y)] = readRow(columns: Int(columns), frame: frame)
+                frame.wrapsIntoNextRow[Int(y)] = readWrap()
                 changed.append(Int(y))
             }
         }
@@ -174,7 +177,16 @@ final class VTFrameReader {
         let column = Int(cursor.viewport_x) - (cursor.wide_tail ? 1 : 0)
         return VTCursor(
             column: max(column, 0), row: Int(cursor.viewport_y), visible: cursor.visible, blinking: cursor.blinking,
-            shape: shape, wide: cursor.wide_tail)
+            shape: shape)
+    }
+
+    private func readWrap() -> Bool {
+        var raw: GhosttyRow = 0
+        guard ghostty_render_state_row_get(rowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_RAW, &raw) == GHOSTTY_SUCCESS
+        else { return false }
+        var wraps = false
+        _ = ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wraps)
+        return wraps
     }
 
     private func readRow(columns: Int, frame: VTFrame) -> [VTCell] {

@@ -35,7 +35,8 @@ public enum CommandDuration {
 
     public static func text(_ seconds: TimeInterval) -> String {
         let value = max(seconds, 0)
-        if value < 1 { return "\(Int((value * 1000).rounded())) ms" }
+        let milliseconds = Int((value * 1000).rounded())
+        if milliseconds < 1000 { return "\(milliseconds) ms" }
         if value < 60 {
             let tenths = Int((value * 10).rounded())
             if tenths >= 600 { return "1 min 00 s" }

@@ -2,18 +2,12 @@ import Foundation
 
 enum VTLinkDetector {
     private static let pattern = try? NSRegularExpression(
-        pattern: #"(?:https?|ftp|file)://[^\s<>"'`]+|mailto:[^\s<>"'`]+|www\.[A-Za-z0-9-]+\.[^\s<>"'`]+"#)
+        pattern: #"(?:https?|file)://[^\s<>"'`]+|mailto:[^\s<>"'`]+|www\.[A-Za-z0-9-]+\.[^\s<>"'`]+"#)
     private static let trailingPunctuation = Set(".,;:!?'\"")
 
     static func url(in cells: [VTCell], column: Int) -> URL? {
-        var text = ""
-        var columns: [Int] = []
-        for (index, cell) in cells.enumerated() where !cell.attributes.contains(.spacer) {
-            let piece = cell.text.isEmpty ? " " : cell.text
-            for _ in piece.utf16 { columns.append(index) }
-            text += piece
-        }
-        return url(in: text, columns: columns, column: column)
+        let row = VTRowText(cells: cells)
+        return url(in: row.text, columns: row.cellOfUnit, column: column)
     }
 
     static func url(in text: String, columns: [Int], column: Int) -> URL? {

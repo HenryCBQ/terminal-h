@@ -43,7 +43,9 @@ public enum FileSearchIndex {
                 complete = false
                 return .stop
             }
-            let hidden = entry.name.hasPrefix(".")
+            let hidden =
+                entry.name.hasPrefix(".")
+                || (entry.level == 1 && entry.kind == .directory && !showsHidden && hasHiddenFlag(entry.path))
             if entry.kind == .directory, skippedFolders.contains(entry.name) || (hidden && !showsHidden) {
                 return .skipChildren
             }
@@ -57,5 +59,16 @@ public enum FileSearchIndex {
             return entry.kind == .directory && entry.name.hasSuffix(".app") ? .skipChildren : .proceed
         }
         return FileSearchSnapshot(files: files, isComplete: complete)
+    }
+
+    public static func isSkipped(_ path: String, under root: String) -> Bool {
+        let prefix = root == "/" ? root : root + "/"
+        guard path.hasPrefix(prefix) else { return false }
+        return path.dropFirst(prefix.count).split(separator: "/").contains { skippedFolders.contains(String($0)) }
+    }
+
+    private static func hasHiddenFlag(_ path: String) -> Bool {
+        var information = stat()
+        return lstat(path, &information) == 0 && information.st_flags & UInt32(UF_HIDDEN) != 0
     }
 }

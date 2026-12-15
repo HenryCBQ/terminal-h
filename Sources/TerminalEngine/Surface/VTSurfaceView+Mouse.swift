@@ -3,6 +3,7 @@ import TerminalCore
 
 extension VTSurfaceView {
     private static let wheelLinesPerNotch: CGFloat = 3
+    private static let alternateScrollMode: UInt16 = 1007
     private static let leftArrowKeyCode: UInt16 = 0x7B
     private static let rightArrowKeyCode: UInt16 = 0x7C
 
@@ -103,7 +104,10 @@ extension VTSurfaceView {
             return
         }
         if !event.modifierFlags.contains(.command) { deselectBlock() }
-        if event.modifierFlags.contains(.command), link(at: position.column, row: position.row) != nil { return }
+        if event.modifierFlags.contains(.command), link(at: position.column, row: position.row) != nil {
+            linkPressSwallowed = true
+            return
+        }
         if reportsMouse(event) {
             sendMouse(.press, button: .left, event: event, pressed: true)
         } else {
@@ -118,6 +122,7 @@ extension VTSurfaceView {
         }
         let position = location(of: event)
         if pressedCell != VTCellPosition(column: position.column, row: position.row) { pressedCell = nil }
+        if linkPressSwallowed { return }
         if reportsMouse(event) {
             sendMouse(.motion, button: .left, event: event, pressed: true)
         } else {
@@ -135,10 +140,13 @@ extension VTSurfaceView {
         let position = location(of: event)
         let clicked = pressedCell == VTCellPosition(column: position.column, row: position.row)
         pressedCell = nil
+        let pressWasSwallowed = linkPressSwallowed
+        linkPressSwallowed = false
         if clicked, event.modifierFlags.contains(.command), let url = link(at: position.column, row: position.row) {
             follow(url)
             return
         }
+        if pressWasSwallowed { return }
         if reportsMouse(event) {
             sendMouse(.release, button: .left, event: event, pressed: false)
             return
@@ -173,8 +181,11 @@ extension VTSurfaceView {
     func link(at column: Int, row: Int) -> URL? {
         guard row < frameState.rows.count else { return nil }
         if let uri = terminal.hyperlink(column: column, row: row), let url = URL(string: uri) { return url }
-        if let url = VTLinkDetector.url(in: frameState.rows[row], column: column) { return url }
-        guard let candidate = VTPathDetector.candidate(in: frameState.rows[row], column: column) else { return nil }
+        guard let line = VTRowText.logicalLine(in: frameState, row: row, column: column) else { return nil }
+        let text = line.text
+        if let url = VTLinkDetector.url(in: text.text, columns: text.cellOfUnit, column: line.cell) { return url }
+        guard let candidate = VTPathDetector.candidate(in: text.text, columns: text.cellOfUnit, column: line.cell)
+        else { return nil }
         return VTPathDetector.resolve(candidate, workingDirectory: workingDirectory)
     }
 
@@ -187,7 +198,7 @@ extension VTSurfaceView {
             inputRows.contains(row)
         else { return }
         let distance = VTCursorMotion.arrowPresses(
-            in: frameState.rows, columns: frameState.columns,
+            in: frameState.rows, columns: frameState.columns, wraps: frameState.wrapsIntoNextRow,
             from: VTCellPosition(column: cursor.column, row: cursor.row), to: VTCellPosition(column: column, row: row))
         guard distance != 0 else { return }
         let arrow = VTKeyInput(
@@ -287,7 +298,7 @@ extension VTSurfaceView {
             for _ in 0..<min(abs(lines), 10) { sendMouse(.press, button: button, event: event, pressed: false) }
             return
         }
-        if terminal.isAlternateScreen {
+        if terminal.isAlternateScreen, terminal.mode(Self.alternateScrollMode) {
             let arrow: [UInt8] =
                 terminal.mode(1)
                 ? (lines > 0 ? [0x1B, 0x4F, 0x41] : [0x1B, 0x4F, 0x42])

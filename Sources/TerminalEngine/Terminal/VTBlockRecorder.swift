@@ -85,8 +85,9 @@ final class VTBlockRecorder {
     func resolve(terminal: GhosttyTerminal) -> [VTBlock] {
         var blocks: [VTBlock] = []
         var kept: [Entry] = []
+        let latestStarted = entries.last(where: { $0.started != nil })
         for entry in entries {
-            guard let prompt = Self.screenRow(entry.prompt) else {
+            guard let prompt = Self.screenRow(entry.prompt) ?? (entry === latestStarted ? 0 : nil) else {
                 entry.free()
                 continue
             }
@@ -223,9 +224,11 @@ final class VTBlockRecorder {
     private static func retrack(_ ref: GhosttyTrackedGridRef?, terminal: GhosttyTerminal) -> GhosttyTrackedGridRef? {
         let point = cursorPoint(terminal)
         if let ref, ghostty_tracked_grid_ref_set(ref, terminal, point) == GHOSTTY_SUCCESS { return ref }
-        ghostty_tracked_grid_ref_free(ref)
         var tracked: GhosttyTrackedGridRef?
-        guard ghostty_terminal_grid_ref_track(terminal, point, &tracked) == GHOSTTY_SUCCESS else { return nil }
+        guard ghostty_terminal_grid_ref_track(terminal, point, &tracked) == GHOSTTY_SUCCESS, let tracked else {
+            return ref
+        }
+        ghostty_tracked_grid_ref_free(ref)
         return tracked
     }
 

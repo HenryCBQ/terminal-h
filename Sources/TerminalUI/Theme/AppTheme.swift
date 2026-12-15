@@ -21,6 +21,8 @@ public enum AppTheme {
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
+    static func zoomed(_ points: CGFloat) -> CGFloat { (points * scale * 2).rounded() / 2 }
+
     static func size(_ points: CGFloat) -> CGFloat { (points * baseScale * scale * 2).rounded() / 2 }
 
     static func font(_ points: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
@@ -62,7 +64,6 @@ public enum AppTheme {
     static var muted: NSColor { NSColor(palette.muted) }
     static var danger: NSColor { NSColor(palette.danger) }
     static var success: NSColor { NSColor(palette.success) }
-    static var warning: NSColor { NSColor(palette.warning) }
 }
 
 extension NSColor {

@@ -24,6 +24,55 @@ final class MarkdownTextView: NSTextView {
         super.setFrameSize(newSize)
     }
 
+    var onToggleTask: ((_ ordinal: Int, _ total: Int) -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        if let task = task(at: convert(event.locationInWindow, from: nil)) {
+            onToggleTask?(task.ordinal, task.total)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let storage = textStorage, let layoutManager, let textContainer else { return }
+        let origin = textContainerOrigin
+        let visible = layoutManager.characterRange(
+            forGlyphRange: layoutManager.glyphRange(
+                forBoundingRect: visibleRect.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer),
+            actualGlyphRange: nil)
+        storage.enumerateAttribute(.markdownTask, in: visible) { value, range, _ in
+            guard value != nil else { return }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+            addCursorRect(rect.offsetBy(dx: origin.x, dy: origin.y), cursor: .pointingHand)
+        }
+    }
+
+    private func task(at point: NSPoint) -> (ordinal: Int, total: Int)? {
+        guard let storage = textStorage, let layoutManager, let textContainer, storage.length > 0 else { return nil }
+        let origin = textContainerOrigin
+        let location = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        let glyph = layoutManager.glyphIndex(for: location, in: textContainer)
+        guard
+            layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+                .contains(location)
+        else { return nil }
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        guard index < storage.length, storage.attribute(.markdownTask, at: index, effectiveRange: nil) != nil else {
+            return nil
+        }
+        var ordinal = 0
+        var total = 0
+        storage.enumerateAttribute(.markdownTask, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard value != nil else { return }
+            if range.upperBound <= index { ordinal += 1 }
+            total += 1
+        }
+        return (ordinal, total)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if FindKeyEquivalent.handle(event, in: self) { return true }
         return super.performKeyEquivalent(with: event)

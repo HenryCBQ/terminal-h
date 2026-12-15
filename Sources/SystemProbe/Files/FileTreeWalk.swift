@@ -26,7 +26,7 @@ enum FileTreeWalk {
         guard let rootCopy = strdup(root) else { return false }
         defer { free(rootCopy) }
         var arguments: [UnsafeMutablePointer<CChar>?] = [rootCopy, nil]
-        let options = FTS_PHYSICAL | FTS_NOCHDIR | (readsSizes ? 0 : FTS_NOSTAT)
+        let options = FTS_PHYSICAL | FTS_COMFOLLOW | FTS_NOCHDIR | (readsSizes ? 0 : FTS_NOSTAT)
         guard let stream = fts_open(&arguments, options, nil) else { return false }
         defer { fts_close(stream) }
         while let pointer = fts_read(stream) {

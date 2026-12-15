@@ -77,11 +77,68 @@ extension CodeTextView {
         return true
     }
 
+    func typingPair(_ body: () -> Void) {
+        let wasTyping = isTypingPair
+        isTypingPair = true
+        body()
+        isTypingPair = wasTyping
+    }
+
+    func performLineCommand(_ selector: Selector) -> Bool {
+        let text = string as NSString
+        switch NSStringFromSelector(selector) {
+        case "insertTab:":
+            applyMultiCursor(LineEditing.tab(activeCursors, style: indentStyle, in: text))
+        case "insertBacktab:":
+            applyMultiCursor(LineEditing.outdent(activeCursors, style: indentStyle, in: text))
+        case "insertNewline:":
+            applyMultiCursor(LineEditing.newline(activeCursors, style: indentStyle, in: text))
+        case "deleteBackward:":
+            guard !hasMultipleCursors,
+                let result = LineEditing.pairDeletion(
+                    at: TextCursor(selecting: selectedRange()), pendingClosers: pendingClosers, in: text)
+            else { return false }
+            let remaining = pendingClosers - 1
+            typingPair { applyMultiCursor(result) }
+            pendingClosers = remaining
+        default:
+            return false
+        }
+        return true
+    }
+
+    func moveLines(down: Bool) {
+        guard let result = LineEditing.moveLines(activeCursors, down: down, in: string as NSString) else {
+            NSSound.beep()
+            return
+        }
+        applyMultiCursor(result)
+    }
+
+    func duplicateLines(keepingCursor: Bool) {
+        applyMultiCursor(
+            LineEditing.duplicateLines(activeCursors, movingCursors: !keepingCursor, in: string as NSString))
+    }
+
+    func toggleComment() {
+        guard let lineCommentPrefix else {
+            NSSound.beep()
+            return
+        }
+        applyMultiCursor(LineEditing.toggleComment(activeCursors, prefix: lineCommentPrefix, in: string as NSString))
+    }
+
     func handleEditingKeyEquivalent(_ event: NSEvent) -> Bool {
-        guard window?.firstResponder === self, isEditable else { return false }
+        guard window?.firstResponder === self else { return false }
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         guard let key = event.charactersIgnoringModifiers?.lowercased().unicodeScalars.first else { return false }
+        if flags == .control, key == "g", let onGoToLine {
+            onGoToLine()
+            return true
+        }
+        guard isEditable else { return false }
         switch (flags, key) {
+        case (.command, "/"), ([.command, .shift], "/"): toggleComment()
         case (.command, "d"): selectNextOccurrence()
         case ([.command, .shift], "l"): selectAllOccurrences()
         case ([.command, .shift], "k"): deleteLines()

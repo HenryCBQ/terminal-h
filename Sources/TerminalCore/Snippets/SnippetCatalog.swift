@@ -42,6 +42,7 @@ public final class SnippetCatalog {
     public func recordUse(_ snippet: Snippet) {
         var table = usageTable
         table[snippet.id] = Date().timeIntervalSince1970
+        cachedUsage = table
         usage.set(table, forKey: usageKey)
     }
 
@@ -49,8 +50,13 @@ public final class SnippetCatalog {
         usageTable[snippet.id] ?? 0
     }
 
+    private var cachedUsage: [String: TimeInterval]?
+
     private var usageTable: [String: TimeInterval] {
-        usage.dictionary(forKey: usageKey) as? [String: TimeInterval] ?? [:]
+        if let cachedUsage { return cachedUsage }
+        let table = usage.dictionary(forKey: usageKey) as? [String: TimeInterval] ?? [:]
+        cachedUsage = table
+        return table
     }
 
     private func decode(_ url: URL) -> [Snippet] {

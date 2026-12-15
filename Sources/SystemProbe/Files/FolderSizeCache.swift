@@ -86,7 +86,9 @@ public final class FolderSizeCache {
         for key in dropped {
             staleSizes[key] = sizes.removeValue(forKey: key)
         }
-        for job in running where Self.isRelated(job.path, to: path) { job.cancel() }
+        for job in running where Self.isRelated(job.path, to: path) || Self.isAncestor(path, of: job.path) {
+            job.cancel()
+        }
         return dropped
     }
 
@@ -101,7 +103,7 @@ public final class FolderSizeCache {
     }
 
     static func isRelated(_ key: String, to path: String) -> Bool {
-        key == path || isAncestor(path, of: key) || isAncestor(key, of: path)
+        key == path || isAncestor(key, of: path)
     }
 
     private static func isAncestor(_ ancestor: String, of path: String) -> Bool {

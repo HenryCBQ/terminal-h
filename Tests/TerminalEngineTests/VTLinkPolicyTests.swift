@@ -56,6 +56,14 @@ struct VTCursorMotionTests {
         #expect(presses == -8)
     }
 
+    @Test func hardLineBreaksCountAsOneArrow() {
+        let rows = [row("$ echo a", columns: 20), row("b", columns: 20)]
+        let presses = VTCursorMotion.arrowPresses(
+            in: rows, columns: 20, wraps: [false, false], from: VTCellPosition(column: 1, row: 1),
+            to: VTCellPosition(column: 7, row: 0))
+        #expect(presses == -3)
+    }
+
     @Test func pressesAreCappedForFarClicks() {
         let rows = (0..<40).map { _ in row(String(repeating: "x", count: 80), columns: 80) }
         let presses = VTCursorMotion.arrowPresses(

@@ -2,7 +2,7 @@ import Foundation
 import SystemProbe
 
 final class FileNode: NSObject {
-    let entry: FileEntry
+    private(set) var entry: FileEntry
     let resolvedPath: String
     var children: [FileNode]?
     var isUnreadable = false
@@ -34,7 +34,10 @@ final class FileNode: NSObject {
         isUnreadable = false
         let existing = Dictionary((children ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         children = entries.map { entry in
-            if let node = existing[entry.name], node.entry == entry { return node }
+            if let node = existing[entry.name], node.entry.describesSameItem(as: entry) {
+                node.entry = entry
+                return node
+            }
             return FileNode(entry, resolvedPath: FileListing.resolvedPath(of: entry, inResolvedParent: resolvedPath))
         }
     }

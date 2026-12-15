@@ -20,4 +20,19 @@ struct ShellQuotingTests {
         #expect(CommandCompletion.escaped("a\nb") == "'a\nb'")
         #expect(CommandCompletion.escaped("a b") == "a\\ b")
     }
+
+    @Test func quotesFollowedByCombiningMarksAreStillEscaped() {
+        let hostile = "a'\u{301}; touch /tmp/x; '.txt"
+        #expect(ShellQuoting.escape(hostile) == "'a'\\''\u{301}; touch /tmp/x; '\\''.txt'")
+        #expect(ShellQuoting.insideDoubleQuotes("a\"\u{301}$b") == "a\\\"\u{301}\\$b")
+        #expect(CommandCompletion.escaped("a(\u{301}b") == "a\\(\u{301}b")
+    }
+
+    @Test func historyExpansionIsNeutralizedInsideDoubleQuotes() {
+        #expect(ShellQuoting.insideDoubleQuotes("abc!def") == "abc\"'!'\"def")
+    }
+
+    @Test func completionKeepsALeadingTildeOnly() {
+        #expect(CommandCompletion.escaped("~/a~b") == "~/a\\~b")
+    }
 }

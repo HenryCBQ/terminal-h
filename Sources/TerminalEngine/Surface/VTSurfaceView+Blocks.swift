@@ -36,13 +36,12 @@ extension VTSurfaceView {
     }
 
     func updateBlocks(force: Bool) {
-        let version = terminal.blockVersion
-        guard force || version != lastBlockVersion else { return }
-        let blocks = terminal.blocks()
-        lastBlockVersion = version
+        guard let state = terminal.blockState(unlessVersion: force ? nil : lastBlockVersion) else { return }
+        let blocks = state.blocks
+        lastBlockVersion = state.version
         lastBlockResolve = Date()
-        reportActivity(blocks)
-        let spans = terminal.isAlternateScreen ? [] : Self.spans(for: blocks, total: scrollbar.total)
+        reportActivity(blocks, isAlternateScreen: state.isAlternateScreen, isCursorAtPrompt: state.isCursorAtPrompt)
+        let spans = state.isAlternateScreen ? [] : Self.spans(for: blocks, total: scrollbar.total)
         guard spans != blockSpans else { return }
         let changes = Self.changedRows(from: blockSpans, to: spans)
         blockSpans = spans
@@ -52,10 +51,9 @@ extension VTSurfaceView {
         invalidate(changes)
     }
 
-    private func reportActivity(_ blocks: [VTBlock]) {
+    private func reportActivity(_ blocks: [VTBlock], isAlternateScreen: Bool, isCursorAtPrompt: Bool) {
         let activity = Self.activity(
-            blocks: blocks,
-            atPrompt: config.shellIntegration && !terminal.isAlternateScreen && terminal.isCursorAtPrompt)
+            blocks: blocks, atPrompt: config.shellIntegration && !isAlternateScreen && isCursorAtPrompt)
         guard activity != shellActivity else { return }
         shellActivity = activity
         session.invalidateForegroundProcess()
@@ -358,7 +356,7 @@ extension VTSurfaceView {
             }
             menu.addItem(.separator())
         }
-        if terminal.selectedText() != nil {
+        if terminal.hasSelection {
             menu.addItem(BlockMenuItem(title: BlockCopy.copy) { [weak self] in self?.copy(nil) })
         }
         if let span = span(atViewportRow: row), span.block.ran {

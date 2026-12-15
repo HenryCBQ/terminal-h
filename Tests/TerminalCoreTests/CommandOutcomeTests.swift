@@ -30,4 +30,9 @@ struct CommandOutcomeTests {
         #expect(AppCommand.previousBlock.shortcut?.symbol == "⌘↑")
         #expect(AppCommand.copyBlockCommand.shortcut?.symbol == "⇧⌘C")
     }
+
+    @Test func durationsJustUnderASecondRollOverToSeconds() {
+        #expect(CommandDuration.text(0.9996) == "1,0 s")
+        #expect(CommandDuration.text(0.9994) == "999 ms")
+    }
 }

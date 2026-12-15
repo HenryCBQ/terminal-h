@@ -143,8 +143,12 @@ public enum ShellHistory {
 
     private static func parseAutodetected(_ data: Data, url: URL) -> [HistoryEntry] {
         if url.lastPathComponent.contains("fish") { return parseFish(data) }
-        let bytes = [UInt8](data)
-        let looksLikeBash = lines(of: bytes).contains { line in
+        let name = url.lastPathComponent
+        if name.contains("zsh") { return parseZsh(data) }
+        if name.contains("bash") { return parseBash(data) }
+        let historyLines = lines(of: [UInt8](data))
+        if historyLines.contains(where: { extendedHeader($0) != nil }) { return parseZsh(data) }
+        let looksLikeBash = historyLines.contains { line in
             line.first == Byte.hash && line.count > 1 && decimal(line.dropFirst()) != nil
         }
         return looksLikeBash ? parseBash(data) : parseZsh(data)
@@ -205,7 +209,9 @@ public enum ShellHistory {
             guard byte >= Byte.zero && byte <= Byte.nine else { return nil }
             let (product, overflow) = value.multipliedReportingOverflow(by: Byte.decimalBase)
             guard !overflow else { return nil }
-            value = product + Int(byte - Byte.zero)
+            let (sum, sumOverflow) = product.addingReportingOverflow(Int(byte - Byte.zero))
+            guard !sumOverflow else { return nil }
+            value = sum
         }
         return value
     }

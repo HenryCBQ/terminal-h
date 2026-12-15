@@ -121,7 +121,7 @@ final class TabBarView: NSView {
         }
         while buttons.count > items.count { buttons.removeLast().removeFromSuperview() }
         for (index, item) in items.enumerated() {
-            buttons[index].configure(item: item, selected: index == selected, number: index + 1)
+            buttons[index].configure(item: item, selected: index == selected)
         }
         if selectionChanged { revealSelected = true }
         needsLayout = true
@@ -242,6 +242,7 @@ final class TabStripView: NSView {
 }
 
 final class TabButton: NSView {
+    private static let middleButton = 2
     enum DragPhase {
         case began
         case moved
@@ -254,7 +255,6 @@ final class TabButton: NSView {
 
     private var item: TabItem?
     private var isSelected = false
-    private var number = 0
     private var hovering = false
     private var hoveringClose = false
     private var pressLocation: CGFloat?
@@ -269,13 +269,27 @@ final class TabButton: NSView {
 
     override var mouseDownCanMoveWindow: Bool { false }
 
-    func configure(item: TabItem, selected: Bool, number: Int) {
-        guard item != self.item || selected != isSelected || number != self.number else { return }
+    func configure(item: TabItem, selected: Bool) {
+        guard item != self.item || selected != isSelected else { return }
         self.item = item
         isSelected = selected
-        self.number = number
         toolTip = item.label.detail.isEmpty ? item.label.title : item.label.detail
         needsDisplay = true
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
+
+    override func accessibilityLabel() -> String? { item?.label.title }
+
+    override func accessibilityHelp() -> String? { item?.label.detail }
+
+    override func accessibilityValue() -> Any? { isSelected }
+
+    override func accessibilityPerformPress() -> Bool {
+        onSelect?()
+        return true
     }
 
     override func updateTrackingAreas() {
@@ -334,7 +348,9 @@ final class TabButton: NSView {
         pressLocation = nil
     }
 
-    override func otherMouseUp(with event: NSEvent) { onClose?() }
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == Self.middleButton { onClose?() }
+    }
 
     private var showsClose: Bool { hovering }
 

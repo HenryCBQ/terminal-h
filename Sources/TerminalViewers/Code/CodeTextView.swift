@@ -9,6 +9,7 @@ final class CodeTextView: NSTextView {
 
     enum Layout {
         static let caretWidth: CGFloat = 2
+        static let wholeLineLimit = 20_000
     }
 
     var currentLineColor: NSColor = .clear
@@ -20,6 +21,12 @@ final class CodeTextView: NSTextView {
         didSet { needsDisplay = true }
     }
     var onToggleWrap: (() -> Void)?
+    var onGoToLine: (() -> Void)?
+    var indentStyle = IndentStyle.spaces(IndentStyle.fallbackWidth)
+    var lineCommentPrefix: String?
+    var pairsQuotes = false
+    var pendingClosers = 0
+    var isTypingPair = false
     private var lastCaretRect: NSRect?
     var cursors: [TextCursor] = []
     var primaryIndex = 0
@@ -63,10 +70,22 @@ final class CodeTextView: NSTextView {
             onToggleWrap()
             return
         }
+        if isEditable, !hasMarkedText(), event.keyCode == KeyCode.up || event.keyCode == KeyCode.down {
+            let down = event.keyCode == KeyCode.down
+            if flags == .option {
+                moveLines(down: down)
+                return
+            }
+            if flags == [.option, .shift] {
+                duplicateLines(keepingCursor: !down)
+                return
+            }
+        }
         super.keyDown(with: event)
     }
 
     override func doCommand(by selector: Selector) {
+        if isEditable, !hasMarkedText(), performLineCommand(selector) { return }
         if hasMultipleCursors {
             if performMultiCursorCommand(selector) { return }
             collapseCursors()
@@ -75,12 +94,21 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
-        guard hasMultipleCursors else {
-            super.insertText(string, replacementRange: replacementRange)
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        if hasMultipleCursors {
+            applyMultiCursor(MultiCursor.insert(text, at: cursors))
             return
         }
-        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
-        applyMultiCursor(MultiCursor.insert(text, at: cursors))
+        if isEditable, !hasMarkedText(), replacementRange.location == NSNotFound,
+            let paired = LineEditing.pairing(
+                typing: text, at: TextCursor(selecting: selectedRange()), pendingClosers: pendingClosers,
+                pairsQuotes: pairsQuotes, in: self.string as NSString)
+        {
+            typingPair { applyMultiCursor(paired.result) }
+            pendingClosers = paired.pendingClosers
+            return
+        }
+        typingPair { super.insertText(string, replacementRange: replacementRange) }
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -92,6 +120,7 @@ final class CodeTextView: NSTextView {
         _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool
     ) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if !isTypingPair { pendingClosers = 0 }
         guard !isApplyingCursors, !stillSelectingFlag else { return }
         let selected = selectedRanges.map(\.rangeValue)
         if selected.count > 1 {
@@ -159,6 +188,12 @@ final class CodeTextView: NSTextView {
             location = length - 1
         }
         let paragraph = (storage.string as NSString).lineRange(for: NSRange(location: location, length: 0))
+        guard paragraph.length <= Layout.wholeLineLimit else {
+            let glyph = layoutManager.glyphIndexForCharacter(at: location)
+            let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            return NSRect(
+                x: 0, y: fragment.minY + textContainerOrigin.y, width: bounds.width, height: fragment.height)
+        }
         let glyphs = layoutManager.glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
         let first = layoutManager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
@@ -169,5 +204,7 @@ final class CodeTextView: NSTextView {
 
     private enum KeyCode {
         static let z: UInt16 = 6
+        static let down: UInt16 = 125
+        static let up: UInt16 = 126
     }
 }

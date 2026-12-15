@@ -27,8 +27,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private var focusObservation: NSKeyValueObservation?
     private var themeObserver: NSObjectProtocol?
     private var closeConfirmed = false
-    private var branchCache: (directory: String, branch: String?)?
-    private var branchLookup: String?
+    private var branches: [String: String?] = [:]
+    private var staleBranches: Set<String> = []
+    private var branchLookups: Set<String> = []
     private var chromeRefreshScheduled = false
     private static let branchQueue = DispatchQueue(label: "terminal-h.git-branch", qos: .utility)
     private var lastCommandSeen: [ObjectIdentifier: Int] = [:]
@@ -88,6 +89,8 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
             return activeTerminal != nil
         case .previousBlock, .nextBlock:
             return activeTerminal.map { !$0.isEditingMultilineCommand } ?? false
+        case .saveFile:
+            return activePane is FileViewerPane
         default:
             return true
         }
@@ -95,9 +98,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     public func focusActivePane() { activePane?.focus() }
 
-    public func newTab() { addTab(workingDirectory: activeWorkingDirectory) }
-
-    public func newTab(at directory: String) { addTab(workingDirectory: directory) }
+    public func newTab() { addTab(workingDirectory: NSHomeDirectory()) }
 
     public func selectTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
@@ -177,15 +178,26 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     public func perform(_ action: TerminalAction) { activeTerminal?.perform(action) }
     public func type(_ text: String) {
-        guard let terminal = targetTerminal else { return NSSound.beep() }
+        guard let terminal = terminalForDelivery() else { return NSSound.beep() }
         terminal.focus()
         terminal.type(text)
     }
 
     public func run(_ text: String) {
-        guard let terminal = targetTerminal else { return NSSound.beep() }
+        guard let terminal = terminalForDelivery() else { return NSSound.beep() }
         terminal.focus()
         terminal.run(text)
+    }
+
+    private func terminalForDelivery() -> TerminalPane? {
+        if let targetTerminal { return targetTerminal }
+        let candidates = tabs.indices.sorted { abs($0 - selectedTab) < abs($1 - selectedTab) }
+        for index in candidates {
+            guard let terminal = tabs[index].panes.lazy.compactMap({ $0 as? TerminalPane }).first else { continue }
+            showTab(index)
+            return terminal
+        }
+        return nil
     }
 
     public func saveActiveDocument() { (activePane as? FileViewerPane)?.save() }
@@ -275,7 +287,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
             self?.activeTerminal?.type(text)
             self?.focusActivePane()
         }
-        controller.onChangeDirectory = { [weak self] path in self?.activeTerminal?.changeDirectory(to: path) }
+        controller.onChangeDirectory = { [weak self] path in
+            self?.activeTerminal?.changeDirectory(to: path) ?? false
+        }
         return controller
     }
 
@@ -345,7 +359,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private func closeTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         let tab = tabs[index]
-        confirmClose(of: tab.panes, scope: tabs.count == 1 ? .window : .pane) { [weak self] in
+        confirmClose(of: tab.panes, scope: tabs.count == 1 ? .window : .tab) { [weak self] in
             guard let self, let position = self.tabs.firstIndex(where: { $0 === tab }) else { return }
             tab.panes.forEach { $0.terminate() }
             self.discardTab(at: position)
@@ -412,15 +426,18 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private func remove(_ pane: any WorkspacePane) {
         guard let tab = tab(containing: pane), let tabIndex = tabs.firstIndex(where: { $0 === tab }) else { return }
         let index = tab.panes.firstIndex { $0 === pane } ?? 0
+        let wasActive = tab.activePane === pane
         lastCommandSeen[ObjectIdentifier(pane)] = nil
         if tab.container.remove(pane) {
             discardTab(at: tabIndex)
             return
         }
-        let remaining = tab.panes
-        let next = remaining[min(index, remaining.count - 1)]
-        tab.activePane = next
-        if tab === currentTab { next.focus() }
+        if wasActive {
+            let remaining = tab.panes
+            let next = remaining[min(index, remaining.count - 1)]
+            tab.activePane = next
+            if tab === currentTab { next.focus() }
+        }
         refreshChrome()
     }
 
@@ -475,26 +492,29 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     private func branch(for directory: String?) -> String? {
         guard let directory else { return nil }
-        if let branchCache, branchCache.directory == directory { return branchCache.branch }
-        guard branchLookup != directory else { return nil }
-        branchLookup = directory
-        Self.branchQueue.async { [weak self] in
-            let branch = GitHead.branch(at: directory)
-            DispatchQueue.main.async {
-                guard let self, self.branchLookup == directory else { return }
-                self.branchLookup = nil
-                self.branchCache = (directory, branch)
-                self.refreshChrome()
+        let known = branches[directory]
+        if known != nil, !staleBranches.contains(directory) { return known ?? nil }
+        if branchLookups.insert(directory).inserted {
+            Self.branchQueue.async { [weak self] in
+                let branch = GitHead.branch(at: directory)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.branchLookups.remove(directory)
+                    self.staleBranches.remove(directory)
+                    let changed = self.branches[directory] != .some(branch)
+                    self.branches[directory] = .some(branch)
+                    if changed { self.refreshChrome() }
+                }
             }
         }
-        return nil
+        return known ?? nil
     }
 
     private func refreshSidebar() {
         guard split != nil, sidebar.isVisible, let pane = activePane else { return }
         sidebar.update(
             SidebarContext(
-                title: pane.title, workingDirectory: pane.workingDirectory, runningProcess: pane.runningProcessName,
+                workingDirectory: pane.workingDirectory,
                 terminalProcessIDs: tabs.flatMap(\.panes).compactMap(\.shellProcessID),
                 paneID: ObjectIdentifier(pane).hashValue, documentPath: (pane as? FileViewerPane)?.url.path))
     }
@@ -503,8 +523,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         let key = ObjectIdentifier(pane)
         if let commandID = pane.activity.lastCommandID, lastCommandSeen[key] != commandID {
             lastCommandSeen[key] = commandID
-            branchCache = nil
-            branchLookup = nil
+            staleBranches = Set(branches.keys)
         }
         refreshChrome()
     }

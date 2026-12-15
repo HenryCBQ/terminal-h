@@ -46,7 +46,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | Atajo | Acción |
 |---|---|
 | ⌘P / ⇧⌘P | Paleta de comandos (acciones, snippets y temas) |
-| ⌘T / ⌘N | Nueva pestaña / ventana (heredan el directorio actual) |
+| ⌘T / ⌘N | Nueva pestaña (siempre en tu carpeta de inicio, `~`) / ventana (hereda el directorio actual) |
 | ⇧⌘] / ⇧⌘[ · ⌘1…8 · ⌘9 | Pestaña siguiente / anterior · ir a esa pestaña · a la última (también se arrastran para reordenarlas) |
 | ⇧⌘W | Cerrar pestaña |
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |

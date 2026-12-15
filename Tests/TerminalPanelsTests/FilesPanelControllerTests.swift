@@ -15,9 +15,9 @@ struct FilesPanelControllerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let panel = FilesPanelController(
             palette: .midnight,
-            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in }))
+            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
         panel.view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
-        panel.update(SidebarContext(title: "", workingDirectory: root.path, runningProcess: nil))
+        panel.update(SidebarContext(workingDirectory: root.path))
         panel.setActive(true)
         let outline = try #require(panel.outlineForTesting)
         let deadline = Date().addingTimeInterval(5)
@@ -46,14 +46,14 @@ struct FilesPanelControllerTests {
     private func makePanel() -> FilesPanelController {
         let panel = FilesPanelController(
             palette: .midnight,
-            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in }))
+            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
         panel.view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
         return panel
     }
 
     private func context(_ directory: URL, pane: Int, document: URL? = nil) -> SidebarContext {
         SidebarContext(
-            title: "", workingDirectory: directory.path, runningProcess: nil, paneID: pane,
+            workingDirectory: directory.path, paneID: pane,
             documentPath: document?.path)
     }
 

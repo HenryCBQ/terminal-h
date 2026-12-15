@@ -11,7 +11,6 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         static let filterMinimumWidth: CGFloat = 90
         static let rowNumberPadding: CGFloat = 20
         static let minimumRowNumberDigits = 2
-        static let stripeAlpha: CGFloat = 0.025
     }
 
     private static let cellIdentifier = NSUserInterfaceItemIdentifier("cell")
@@ -41,7 +40,34 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     private let optionsButton = NSPopUpButton(frame: .zero, pullsDown: true)
     private let sheetPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private var headerItem: NSMenuItem?
-    private var stripeColor = NSColor.clear
+    private var activeColumn: Int?
+    private var orderCancellation: CancellationFlag?
+
+    private final class CancellationFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+    }
+
+    private enum KeyCode {
+        static let returnKey: UInt16 = 36
+        static let tab: UInt16 = 48
+        static let enter: UInt16 = 76
+        static let f2: UInt16 = 120
+        static let left: UInt16 = 123
+        static let right: UInt16 = 124
+    }
 
     init(source: TableSource, theme: ViewerTheme, host: ViewerHost) {
         self.source = source
@@ -75,6 +101,8 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     var hasUnsavedChanges: Bool { editBalance != 0 || editing != nil }
 
     var isEditable: Bool { source.isEditable }
+
+    private var allowsStructuralEdits: Bool { source.isEditable && !source.isWorkbook }
 
     var focusView: NSView? { tableView }
 
@@ -115,7 +143,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
             if isWorkbook {
                 fresh = try TableSource.spreadsheet(url: url)
             } else {
-                let plan = FileLoadPlan.plan(fileSize: FileStamp.read(url)?.size ?? 0, kind: .table(delimiter: nil))
+                let plan = FileLoadPlan.plan(fileSize: FileStamp.size(of: url) ?? 0, kind: .table(delimiter: nil))
                 fresh = try TableSource.csv(url: url, delimiter: delimiter, plan: plan)
             }
             return { self?.replaceSource(with: fresh) }
@@ -142,7 +170,6 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     func apply(theme: ViewerTheme) {
         self.theme = theme
         styleGeneration += 1
-        stripeColor = theme.foreground.withAlphaComponent(Layout.stripeAlpha)
         tableView.backgroundColor = theme.background
         tableView.gridColor = theme.divider
         scrollView.backgroundColor = theme.background
@@ -182,6 +209,8 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         } else {
             cell.field.stringValue = model.displayValue(row, column: column.dataIndex)
         }
+        cell.activeColor = theme.accent
+        cell.isActive = isActiveCell(row: row, column: column)
         return cell
     }
 
@@ -201,6 +230,72 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         styleRowView(rowView, row: row)
     }
 
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        refreshActiveCell()
+    }
+
+    private func isActiveCell(row: Int, column: DataColumn) -> Bool {
+        !column.isRowNumber && column.dataIndex == activeColumn && tableView.selectedRow == row
+            && tableView.selectedRowIndexes.count == 1
+    }
+
+    private func refreshActiveCell() {
+        let rows = tableView.rows(in: tableView.visibleRect)
+        guard rows.length > 0 else { return }
+        for row in rows.location..<NSMaxRange(rows) {
+            for (index, column) in tableView.tableColumns.enumerated() {
+                guard let column = column as? DataColumn,
+                    let cell = tableView.view(atColumn: index, row: row, makeIfNecessary: false) as? DataCellView
+                else { continue }
+                cell.isActive = isActiveCell(row: row, column: column)
+            }
+        }
+    }
+
+    private func tableColumnIndex(of dataColumn: Int) -> Int? {
+        tableView.tableColumns.firstIndex { ($0 as? DataColumn)?.dataIndex == dataColumn }
+    }
+
+    private func activate(column: Int?) {
+        activeColumn = column
+        if let column, let index = tableColumnIndex(of: column) { tableView.scrollColumnToVisible(index) }
+        refreshActiveCell()
+    }
+
+    private func moveActiveColumn(by step: Int, wrapping: Bool) {
+        guard model.columnCount > 0, tableView.selectedRow >= 0 else { return }
+        var column = (activeColumn ?? (step > 0 ? -1 : model.columnCount)) + step
+        var row = tableView.selectedRow
+        if wrapping, column >= model.columnCount, row + 1 < model.order.count {
+            column = 0
+            row += 1
+        } else if wrapping, column < 0, row > 0 {
+            column = model.columnCount - 1
+            row -= 1
+        }
+        if row != tableView.selectedRow {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            tableView.scrollRowToVisible(row)
+        }
+        activate(column: min(max(column, 0), model.columnCount - 1))
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard editing == nil else { return false }
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        switch (event.keyCode, flags) {
+        case (KeyCode.left, []): moveActiveColumn(by: -1, wrapping: false)
+        case (KeyCode.right, []): moveActiveColumn(by: 1, wrapping: false)
+        case (KeyCode.tab, []): moveActiveColumn(by: 1, wrapping: true)
+        case (KeyCode.tab, .shift): moveActiveColumn(by: -1, wrapping: true)
+        case (KeyCode.returnKey, []), (KeyCode.enter, []), (KeyCode.f2, []):
+            guard tableView.selectedRowIndexes.count == 1 else { return false }
+            beginEditing(displayRow: tableView.selectedRow, dataColumn: activeColumn ?? 0)
+        default: return false
+        }
+        return true
+    }
+
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
         if let descriptor = tableView.sortDescriptors.first, let key = descriptor.key, let column = Int(key) {
             model.sort = TableSort(column: column, ascending: descriptor.ascending)
@@ -217,22 +312,38 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         for item in menu.items {
             switch item.action {
             case #selector(copyRow): item.isEnabled = row >= 0
-            case #selector(insertRowFromMenu), #selector(deleteRowFromMenu):
-                item.isEnabled = source.isEditable && row >= 0
-            case #selector(insertColumnFromMenu): item.isEnabled = source.isEditable
+            case #selector(copyCellFromMenu): item.isEnabled = row >= 0 && column != nil
+            case #selector(insertRowFromMenu): item.isEnabled = allowsStructuralEdits
+            case #selector(deleteRowFromMenu): item.isEnabled = allowsStructuralEdits && row >= 0
+            case #selector(insertColumnFromMenu): item.isEnabled = allowsStructuralEdits
             case #selector(deleteColumnFromMenu):
-                item.isEnabled = source.isEditable && column != nil && model.columnCount > 1
+                item.isEnabled = allowsStructuralEdits && column != nil && model.columnCount > 1
             default: break
             }
         }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard commandSelector == #selector(NSResponder.cancelOperation(_:)), let editing,
-            let field = control as? NSTextField
-        else { return false }
-        field.stringValue = editing.original
-        tableView.window?.makeFirstResponder(tableView)
+        guard let editing, let field = control as? NSTextField, field !== filterField else { return false }
+        switch commandSelector {
+        case #selector(NSResponder.cancelOperation(_:)):
+            field.stringValue = editing.original
+            tableView.window?.makeFirstResponder(tableView)
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            let forward = commandSelector == #selector(NSResponder.insertTab(_:))
+            tableView.window?.makeFirstResponder(tableView)
+            moveActiveColumn(by: forward ? 1 : -1, wrapping: true)
+            beginEditing(displayRow: tableView.selectedRow, dataColumn: activeColumn ?? 0)
+        case #selector(NSResponder.insertNewline(_:)):
+            tableView.window?.makeFirstResponder(tableView)
+            let next = tableView.selectedRow + 1
+            if next < model.order.count {
+                tableView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+                tableView.scrollRowToVisible(next)
+            }
+        default:
+            return false
+        }
         return true
     }
 
@@ -265,7 +376,22 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         tableView.target = self
         tableView.onCopy = { [weak self] in
             guard let self else { return false }
+            if let column = self.activeColumn, self.tableView.selectedRowIndexes.count == 1 {
+                return self.copyCell(displayRow: self.tableView.selectedRow, column: column)
+            }
             return self.copy(rows: Array(self.tableView.selectedRowIndexes))
+        }
+        tableView.onPaste = { [weak self] in self?.pasteAtActiveCell() ?? false }
+        tableView.canPaste = { [weak self] in
+            guard let self else { return false }
+            return self.source.isEditable && self.tableView.selectedRowIndexes.count == 1
+                && NSPasteboard.general.string(forType: .string) != nil
+        }
+        tableView.onKey = { [weak self] event in self?.handleKey(event) ?? false }
+        tableView.onPress = { [weak self] row, column in
+            guard let self, row >= 0 else { return }
+            self.activeColumn = self.dataColumn(at: column)
+            DispatchQueue.main.async { [weak self] in self?.refreshActiveCell() }
         }
         tableView.doubleAction = #selector(editClickedCell)
         headerView.frame.size.height = Layout.headerHeight
@@ -275,11 +401,12 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         let items: [(String, Selector)] = [
             (ViewerCopy.insertRowBelow, #selector(insertRowFromMenu)),
             (ViewerCopy.deleteRow, #selector(deleteRowFromMenu)),
-            (ViewerCopy.copyRow, #selector(copyRow)), (ViewerCopy.insertColumn, #selector(insertColumnFromMenu)),
+            (ViewerCopy.copyRow, #selector(copyRow)), (ViewerCopy.copyCell, #selector(copyCellFromMenu)),
+            (ViewerCopy.insertColumn, #selector(insertColumnFromMenu)),
             (ViewerCopy.deleteColumn, #selector(deleteColumnFromMenu)),
         ]
         for (index, (title, action)) in items.enumerated() {
-            if index == 3 { menu.addItem(.separator()) }
+            if index == 4 { menu.addItem(.separator()) }
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             menu.addItem(item)
@@ -320,7 +447,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         header.state = model.hasHeader ? .on : .off
         optionsButton.menu?.addItem(header)
         headerItem = header
-        if source.isEditable {
+        if allowsStructuralEdits {
             let ordered = NSMenuItem(
                 title: ViewerCopy.saveInViewOrder, action: #selector(saveInViewOrder), keyEquivalent: "")
             ordered.target = self
@@ -340,10 +467,17 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         sheetPopup.selectItem(at: sheetIndex)
     }
 
-    private func rebuildColumns() {
+    private func rebuildColumns(keepingWidths: Bool = true) {
+        var keptWidths: [Int: CGFloat] = [:]
+        if keepingWidths, tableView.tableColumns.count - 1 == model.columnCount {
+            for case let column as DataColumn in tableView.tableColumns where !column.isRowNumber {
+                keptWidths[column.dataIndex] = column.width
+            }
+        }
         for column in tableView.tableColumns.reversed() {
             tableView.removeTableColumn(column)
         }
+        if let active = activeColumn, active >= model.columnCount { activeColumn = nil }
         let characterWidth = ("0" as NSString).size(withAttributes: [.font: theme.font]).width
         let rowNumberColumn = DataColumn(dataIndex: -1)
         let digits = max(Layout.minimumRowNumberDigits, String(model.rows.count).count)
@@ -357,7 +491,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
             header: model.headerRow, sample: sample, columnCount: model.columnCount, characterWidth: characterWidth)
         for index in 0..<model.columnCount {
             let column = DataColumn(dataIndex: index)
-            column.width = widths[index]
+            column.width = keptWidths[index] ?? widths[index]
             column.minWidth = ColumnWidthEstimator.minimumWidth / 2
             column.maxWidth = ColumnWidthEstimator.maximumWidth * 4
             column.headerCell = DataHeaderCell(textCell: model.headerTitle(index))
@@ -398,7 +532,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         return column.dataIndex
     }
 
-    private func replaceModel(rows: [[String]]) {
+    private func replaceModel(rows: [[String]], keepingWidths: Bool = true) {
         let hasHeader = model.hasHeader
         let sort = model.sort
         let filter = model.filterText
@@ -406,13 +540,15 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         model.sort = sort.flatMap { $0.column < model.columnCount ? $0 : nil }
         model.filterText = filter
         orderGeneration += 1
-        rebuildColumns()
+        rebuildColumns(keepingWidths: keepingWidths)
         recomputeOrder()
     }
 
     private func recomputeOrder() {
         orderGeneration += 1
         let generation = orderGeneration
+        orderCancellation?.cancel()
+        orderCancellation = nil
         guard model.sort != nil || !model.filterText.isEmpty else {
             model.setOrder(Array(model.dataRows))
             reloadAfterOrderChange()
@@ -422,8 +558,14 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         let dataRows = model.dataRows
         let sort = model.sort
         let filter = model.filterText
+        let cancellation = CancellationFlag()
+        orderCancellation = cancellation
         queue.async { [weak self] in
-            let order = TableModel.order(rows: rows, dataRows: dataRows, sort: sort, filter: filter)
+            guard
+                let order = TableModel.order(
+                    rows: rows, dataRows: dataRows, sort: sort, filter: filter,
+                    isCancelled: { cancellation.isCancelled })
+            else { return }
             DispatchQueue.main.async {
                 guard let self, self.orderGeneration == generation else { return }
                 self.model.setOrder(order)
@@ -510,29 +652,80 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     }
 
     @objc private func editClickedCell() {
-        let row = tableView.clickedRow
-        guard source.isEditable, row >= 0, model.isValid(displayRow: row),
-            let column = dataColumn(at: tableView.clickedColumn),
-            let cell = tableView.view(atColumn: tableView.clickedColumn, row: row, makeIfNecessary: true)
-                as? DataCellView
+        guard let column = dataColumn(at: tableView.clickedColumn) else { return }
+        beginEditing(displayRow: tableView.clickedRow, dataColumn: column)
+    }
+
+    private func beginEditing(displayRow row: Int, dataColumn column: Int) {
+        guard source.isEditable, row >= 0, model.isValid(displayRow: row), column < model.columnCount,
+            let index = tableColumnIndex(of: column)
         else { return }
+        tableView.scrollRowToVisible(row)
+        tableView.scrollColumnToVisible(index)
+        guard let cell = tableView.view(atColumn: index, row: row, makeIfNecessary: true) as? DataCellView else {
+            return
+        }
+        activeColumn = column
+        refreshActiveCell()
         let physical = model.order[row]
         editing = (physical, column, model.value(row: physical, column: column))
+        cell.field.stringValue = model.value(row: physical, column: column)
         cell.field.isEditable = true
         cell.field.delegate = self
         tableView.window?.makeFirstResponder(cell.field)
     }
 
+    @objc private func copyCellFromMenu() {
+        guard let column = dataColumn(at: tableView.clickedColumn) else { return }
+        copyCell(displayRow: tableView.clickedRow, column: column)
+    }
+
+    @discardableResult
+    private func copyCell(displayRow row: Int, column: Int) -> Bool {
+        guard model.isValid(displayRow: row), column < model.columnCount else { return false }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(model.value(row: model.order[row], column: column), forType: .string)
+        return true
+    }
+
+    private func pasteAtActiveCell() -> Bool {
+        guard source.isEditable, tableView.selectedRowIndexes.count == 1,
+            let pasted = NSPasteboard.general.string(forType: .string), !pasted.isEmpty
+        else { return false }
+        let firstRow = tableView.selectedRow
+        let firstColumn = activeColumn ?? 0
+        var lines = pasted.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
+        undo.beginUndoGrouping()
+        for (rowOffset, line) in lines.enumerated() where model.isValid(displayRow: firstRow + rowOffset) {
+            let physical = model.order[firstRow + rowOffset]
+            for (columnOffset, value) in line.components(separatedBy: "\t").enumerated()
+            where firstColumn + columnOffset < model.columnCount {
+                let column = firstColumn + columnOffset
+                if model.value(row: physical, column: column) != value {
+                    setCell(row: physical, column: column, value: value)
+                }
+            }
+        }
+        undo.endUndoGrouping()
+        undo.setActionName(ViewerCopy.pasteAction)
+        return true
+    }
+
     @objc private func insertRowFromMenu() {
+        guard allowsStructuralEdits else { return }
         let row = tableView.clickedRow
-        guard source.isEditable, model.isValid(displayRow: row) else { return }
-        let values = [String](repeating: "", count: model.columnCount)
+        let values = [String](repeating: "", count: max(model.columnCount, 1))
+        guard model.isValid(displayRow: row) else {
+            insertRow(values, at: model.rows.count, displayPosition: model.order.count)
+            return
+        }
         insertRow(values, at: model.order[row] + 1, displayPosition: row + 1)
     }
 
     @objc private func deleteRowFromMenu() {
         let row = tableView.clickedRow
-        guard source.isEditable, model.isValid(displayRow: row) else { return }
+        guard allowsStructuralEdits, model.isValid(displayRow: row) else { return }
         removeRow(model.order[row])
     }
 
@@ -562,13 +755,13 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     }
 
     @objc private func insertColumnFromMenu() {
-        guard source.isEditable else { return }
+        guard allowsStructuralEdits else { return }
         let column = dataColumn(at: tableView.clickedColumn).map { $0 + 1 } ?? model.columnCount
         insertColumn(nil, at: column)
     }
 
     @objc private func deleteColumnFromMenu() {
-        guard source.isEditable, let column = dataColumn(at: tableView.clickedColumn), model.columnCount > 1 else {
+        guard allowsStructuralEdits, let column = dataColumn(at: tableView.clickedColumn), model.columnCount > 1 else {
             return
         }
         removeColumn(column)
@@ -587,7 +780,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     }
 
     @objc private func saveInViewOrder() {
-        guard source.isEditable else { return }
+        guard allowsStructuralEdits else { return }
         replaceRows(model.rowsInViewOrder())
         host?.saveRequested()
     }
@@ -602,7 +795,8 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         undo.removeAllActions()
         sheetIndex = index
         model.sort = nil
-        replaceModel(rows: sheetRows[index] ?? source.sheets[index].rows)
+        activeColumn = nil
+        replaceModel(rows: sheetRows[index] ?? source.sheets[index].rows, keepingWidths: false)
         host?.contentStateDidChange()
     }
 }

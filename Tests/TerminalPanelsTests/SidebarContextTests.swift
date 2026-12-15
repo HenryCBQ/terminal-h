@@ -4,11 +4,11 @@ import Testing
 
 struct SidebarContextTests {
     @Test func defaultsToNoTerminalProcesses() {
-        let context = SidebarContext(title: "zsh", workingDirectory: "/tmp", runningProcess: nil)
+        let context = SidebarContext(workingDirectory: "/tmp")
         #expect(context.terminalProcessIDs.isEmpty)
         #expect(
             context
-                != SidebarContext(title: "zsh", workingDirectory: "/tmp", runningProcess: nil, terminalProcessIDs: [42])
+                != SidebarContext(workingDirectory: "/tmp", terminalProcessIDs: [42])
         )
     }
 

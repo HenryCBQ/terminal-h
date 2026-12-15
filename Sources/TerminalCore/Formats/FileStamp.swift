@@ -30,6 +30,11 @@ public struct FileStamp: Equatable, Sendable {
             modificationDate: attributes[.modificationDate] as? Date, size: size, inode: inode, contentHash: hash)
     }
 
+    public static func size(of url: URL) -> Int64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)
+        return (attributes?[.size] as? NSNumber)?.int64Value
+    }
+
     public static func fingerprint(_ data: Data) -> UInt64 {
         var hash: UInt64 = 0xCBF2_9CE4_8422_2325
         for byte in data {

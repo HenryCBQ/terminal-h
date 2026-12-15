@@ -68,8 +68,6 @@ struct TextFileCodecTests {
     @Test func textThatNoLongerFitsItsEncodingIsNotSilentlyConverted() {
         #expect(TextFileCodec.encode("€ y 😀", encoding: .windows1252, lineEnding: .lf) == nil)
         #expect(TextFileCodec.encode("€", encoding: .latin1, lineEnding: .lf) == nil)
-        #expect(!TextFileCodec.canEncode("😀", as: .windows1252))
-        #expect(TextFileCodec.canEncode("😀", as: .utf8(byteOrderMark: false)))
         #expect(TextFileCodec.encode("café", encoding: .latin1, lineEnding: .lf) == Data([0x63, 0x61, 0x66, 0xE9]))
     }
 

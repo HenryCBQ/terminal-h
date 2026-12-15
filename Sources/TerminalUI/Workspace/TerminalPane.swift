@@ -11,11 +11,13 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private let services: WorkspaceServices
     private let input: CommandInputView
     private let findBar = FindBarView()
+    private var findBarSize: (width: NSLayoutConstraint, height: NSLayoutConstraint)?
     private var inputHeight: NSLayoutConstraint?
     private var listHeight: NSLayoutConstraint?
     private var editorEnabled: Bool
     private var editorShown = false
     private var hidePending = false
+    private var hideGeneration = 0
     private var recordedCommandID: Int?
     private(set) var title = TerminalPane.defaultTitle
     private(set) var workingDirectory: String?
@@ -70,13 +72,12 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         surface.execute(text)
     }
 
-    func changeDirectory(to path: String) {
-        guard shellIsWaiting else {
-            NSSound.beep()
-            return
-        }
+    @discardableResult
+    func changeDirectory(to path: String) -> Bool {
+        guard shellIsWaiting else { return false }
         surface.execute("cd " + ShellQuoting.escape(path))
         focus()
+        return true
     }
 
     func perform(_ action: TerminalAction) { surface.perform(action) }
@@ -87,6 +88,8 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         layer?.backgroundColor = AppTheme.background.cgColor
         input.applyTheme()
         findBar.applyTheme()
+        findBarSize?.width.constant = FindBarView.size.width
+        findBarSize?.height.constant = FindBarView.size.height
     }
 
     func applyConfig(_ config: AppConfig) {
@@ -125,6 +128,9 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        let findWidth = findBar.widthAnchor.constraint(equalToConstant: FindBarView.size.width)
+        let findHeight = findBar.heightAnchor.constraint(equalToConstant: FindBarView.size.height)
+        findBarSize = (findWidth, findHeight)
         let inputHeight = input.heightAnchor.constraint(equalToConstant: 0)
         let listHeight = input.list.heightAnchor.constraint(equalToConstant: 0)
         self.inputHeight = inputHeight
@@ -144,8 +150,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
             listHeight,
             findBar.topAnchor.constraint(equalTo: topAnchor, constant: 8),
             findBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            findBar.widthAnchor.constraint(equalToConstant: FindBarView.size.width),
-            findBar.heightAnchor.constraint(equalToConstant: FindBarView.size.height),
+            findWidth, findHeight,
         ])
         findBar.isHidden = true
     }
@@ -161,6 +166,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         }
         input.onSendControl = { [weak self] byte in self?.surface.sendControl(byte) }
         input.onHeightChange = { [weak self] in self?.updateHeights() }
+        input.onCopyWithoutSelection = { [weak self] in self?.surface.perform(.copy) }
         surface.keyInterceptor = { [weak self] event in self?.redirect(event) ?? false }
         surface.onInputEditorRequest = { [weak self] in
             guard let self, self.editorTakesInput else { return }
@@ -188,6 +194,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private func redirect(_ event: NSEvent) -> Bool {
         guard editorTakesInput else { return false }
         let flags = event.modifierFlags.intersection([.command, .control])
+        if flags == .control { return input.handleControlKey(event) }
         guard flags.isEmpty else { return false }
         input.forward(event)
         return true
@@ -229,9 +236,11 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         }
         guard !hidePending else { return }
         hidePending = true
+        hideGeneration += 1
+        let generation = hideGeneration
         suspendEditorInput()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hideDelay) { [weak self] in
-            guard let self, self.hidePending else { return }
+            guard let self, self.hidePending, self.hideGeneration == generation else { return }
             self.hidePending = false
             if !(self.editorEnabled && self.activity.isAtPrompt) { self.setEditorShown(false) }
         }

@@ -226,9 +226,39 @@ struct VTTerminalTests {
 
     @Test func workingDirectoryURLsBecomePaths() {
         #expect(TerminalSession.resolvedDirectory("file://mac.local/Users/h/Proyectos") == "/Users/h/Proyectos")
+        #expect(TerminalSession.resolvedDirectory("file://mac.local/Users/h/Mis%20Datos") == "/Users/h/Mis Datos")
         #expect(TerminalSession.resolvedDirectory("/tmp") == "/tmp")
+    }
+
+    @Test func shellReportedDirectoriesAreTakenVerbatim() {
+        let prefix = "kitty-shell-cwd://mac.local"
+        #expect(TerminalSession.resolvedDirectory(prefix + "/Users/h/C# demos") == "/Users/h/C# demos")
+        #expect(TerminalSession.resolvedDirectory(prefix + "/Users/h/a?b") == "/Users/h/a?b")
+        #expect(TerminalSession.resolvedDirectory(prefix + "/Users/h/100%20real") == "/Users/h/100%20real")
+        #expect(TerminalSession.resolvedDirectory(prefix + "/Users/h/año nuevo") == "/Users/h/año nuevo")
+    }
+
+    @Test func alternateScrollIsOnUnlessAProgramTurnsItOff() throws {
+        let terminal = try makeTerminal()
+        #expect(terminal.mode(1007))
+        feed(terminal, "\u{1B}[?1007l")
+        #expect(!terminal.mode(1007))
+    }
+
+    @Test func softWrappedRowsAreFlaggedAndJoinedForLinks() throws {
+        let terminal = try makeTerminal(columns: 20, rows: 4)
+        feed(terminal, "ver https://example.com/una/ruta/larga fin\r\nx")
+        let (frame, _) = try read(terminal)
+        #expect(frame.wrapsIntoNextRow == [true, true, false, false])
+        let first = try #require(VTRowText.logicalLine(in: frame, row: 0, column: 6))
         #expect(
-            TerminalSession.resolvedDirectory("kitty-shell-cwd://mac.local/Users/h/Mis%20Datos") == "/Users/h/Mis Datos"
-        )
+            VTLinkDetector.url(in: first.text.text, columns: first.text.cellOfUnit, column: first.cell)?.absoluteString
+                == "https://example.com/una/ruta/larga")
+        let second = try #require(VTRowText.logicalLine(in: frame, row: 1, column: 2))
+        #expect(
+            VTLinkDetector.url(in: second.text.text, columns: second.text.cellOfUnit, column: second.cell)?
+                .absoluteString == "https://example.com/una/ruta/larga")
+        let third = try #require(VTRowText.logicalLine(in: frame, row: 3, column: 0))
+        #expect(third.text.text.hasPrefix("x"))
     }
 }

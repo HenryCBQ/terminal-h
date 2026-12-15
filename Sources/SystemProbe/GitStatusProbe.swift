@@ -64,7 +64,6 @@ public struct GitStatusSnapshot: Equatable, Sendable {
 
 public enum GitStatusProbe {
     static let timeout: TimeInterval = 3
-    static let killGrace: TimeInterval = 0.5
     private static let candidates = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
     private static let developerDirectories = ["/Library/Developer/CommandLineTools", "/Applications/Xcode.app"]
 
@@ -86,11 +85,23 @@ public enum GitStatusProbe {
         }
     }
 
+    public enum Reading: Equatable, Sendable {
+        case notARepository
+        case unavailable
+        case snapshot(GitStatusSnapshot)
+    }
+
     public static func status(of directory: String) -> GitStatusSnapshot? {
-        guard let repository = repository(containing: directory), let git = executable(),
-            let output = run(git, arguments: arguments(directory: directory))
-        else { return nil }
-        return GitStatusSnapshot(repository: repository, changes: parse(output))
+        guard case .snapshot(let snapshot) = read(directory) else { return nil }
+        return snapshot
+    }
+
+    public static func read(_ directory: String) -> Reading {
+        guard let repository = repository(containing: directory) else { return .notARepository }
+        guard let git = executable(), let output = run(git, arguments: arguments(directory: directory)) else {
+            return .unavailable
+        }
+        return .snapshot(GitStatusSnapshot(repository: repository, changes: parse(output)))
     }
 
     static func arguments(directory: String) -> [String] {
@@ -146,54 +157,14 @@ public enum GitStatusProbe {
         return path.hasPrefix("/") ? path : base.appendingPathComponent(path).standardizedFileURL.path
     }
 
-    private final class OutputBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-
-        func set(_ value: Data) {
-            lock.lock()
-            data = value
-            lock.unlock()
-        }
-
-        func get() -> Data {
-            lock.lock()
-            defer { lock.unlock() }
-            return data
-        }
-    }
-
     private static func run(_ executable: String, arguments: [String]) -> Data? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        var environment = ["GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-        environment["HOME"] = NSHomeDirectory()
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let handle = output.fileHandleForReading
-        let box = OutputBox()
-        let reading = DispatchGroup()
-        reading.enter()
-        DispatchQueue.global(qos: .utility).async {
-            box.set(handle.readDataToEndOfFile())
-            reading.leave()
-        }
-        guard reading.wait(timeout: .now() + timeout) == .success else {
-            kill(process.processIdentifier, SIGKILL)
-            _ = reading.wait(timeout: .now() + killGrace)
-            return nil
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return box.get()
+        let environment = [
+            "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOME": NSHomeDirectory(),
+        ]
+        let outcome = BoundedCommand.run(
+            executable, arguments, environment: environment, until: Date().addingTimeInterval(timeout))
+        guard case .finished(status: 0, let output) = outcome else { return nil }
+        return output
     }
 }

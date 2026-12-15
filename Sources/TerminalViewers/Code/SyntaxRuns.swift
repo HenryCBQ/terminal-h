@@ -28,6 +28,23 @@ struct SyntaxRuns: Equatable {
         }
     }
 
+    func run(containing offset: Int) -> Run? {
+        var low = 0
+        var high = runs.count - 1
+        while low <= high {
+            let middle = (low + high) / 2
+            let candidate = runs[middle]
+            if offset < candidate.start {
+                high = middle - 1
+            } else if offset >= candidate.end {
+                low = middle + 1
+            } else {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     static func differences(from old: SyntaxRuns, to new: SyntaxRuns) -> [Run] {
         guard old.length == new.length else { return new.runs }
         var changes: [Run] = []

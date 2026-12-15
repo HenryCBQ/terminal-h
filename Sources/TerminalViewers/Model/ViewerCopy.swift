@@ -23,6 +23,9 @@ enum ViewerCopy {
     static let applyFormat = "Aplicar formato"
     static let preview = "Vista"
     static let source = "Fuente"
+    static let split = "Dividir"
+    static let outline = "Índice"
+    static let outlineEmpty = "Sin títulos"
     static let filterPlaceholder = "Filtrar filas"
     static let tableOptions = "Opciones de la tabla"
     static let firstRowIsHeader = "Primera fila como cabecera"
@@ -30,6 +33,8 @@ enum ViewerCopy {
     static let insertRowBelow = "Insertar fila debajo"
     static let deleteRow = "Eliminar fila"
     static let copyRow = "Copiar fila"
+    static let copyCell = "Copiar celda"
+    static let pasteAction = "Pegar"
     static let insertColumn = "Insertar columna"
     static let deleteColumn = "Eliminar columna"
     static let overwriteTitle = "El archivo cambió en el disco desde que lo abriste"
@@ -39,13 +44,37 @@ enum ViewerCopy {
     static let saveFailedTitle = "No se pudo guardar el archivo"
     static let ok = "Aceptar"
     static let applyFormatAction = "Aplicar formato JSON"
+    static let toggleTaskAction = "Marcar tarea"
     static let editCellAction = "Editar celda"
     static let goToLine = "Ir a la línea"
     static let rowNumberTitle = "#"
+    static let go = "Ir"
+    static let copyPath = "Copiar ruta"
+    static let zoomIn = "Acercar"
+    static let zoomOut = "Alejar"
+    static let zoomToFit = "Ajustar"
+    static let actualSize = "100 %"
+    static let pdfSearchPlaceholder = "Buscar en el PDF"
 
-    static func truncatedNotice(fileSize: Int64) -> String {
+    static func zoomPercent(_ magnification: CGFloat) -> String {
+        "\(Int((magnification * 100).rounded())) %"
+    }
+
+    static func pdfPage(_ page: Int, of total: Int) -> String {
+        "Pág. \(CountFormat.grouped(page)) de \(CountFormat.grouped(total))"
+    }
+
+    static func pdfMatches(_ current: Int, of total: Int) -> String {
+        total == 0 ? "Sin resultados" : "\(CountFormat.grouped(current)) de \(CountFormat.grouped(total))"
+    }
+
+    static func goToLineHint(lineCount: Int) -> String {
+        "Escribe un número de línea entre 1 y \(CountFormat.grouped(lineCount)), o línea:columna."
+    }
+
+    static func truncatedNotice(fileSize: Int64, shown: Int = FileLoadPlan.truncatedLength) -> String {
         "Archivo de \(CountFormat.byteSize(fileSize)): se muestran solo los primeros "
-            + "\(CountFormat.byteSize(Int64(FileLoadPlan.truncatedLength))), en solo lectura."
+            + "\(CountFormat.byteSize(Int64(shown))), en solo lectura."
     }
 
     static func unrepresentableText(_ encoding: TextEncoding) -> String {

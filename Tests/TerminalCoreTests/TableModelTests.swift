@@ -112,4 +112,10 @@ struct TableModelTests {
         let ordered = model.rowsInViewOrder()
         #expect(ordered.map { $0[0] } == ["nombre", "Ana", "Bea", "luis", "Óscar"])
     }
+
+    @Test func aCancelledOrderReturnsNothing() {
+        let rows = [["a"], ["b"], ["c"]]
+        #expect(TableModel.order(rows: rows, dataRows: 0..<3, sort: nil, filter: "a", isCancelled: { true }) == nil)
+        #expect(TableModel.order(rows: rows, dataRows: 0..<3, sort: nil, filter: "a") == [0])
+    }
 }

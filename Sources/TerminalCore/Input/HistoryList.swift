@@ -37,7 +37,8 @@ public struct HistoryList: Sendable {
 
     public func suggestion(for prefix: String) -> String? {
         guard !prefix.isEmpty, !prefix.contains("\n") else { return nil }
-        return commands.last { $0.count > prefix.count && $0.hasPrefix(prefix) }
+        let length = prefix.utf8.count
+        return commands.last { $0.utf8.count > length && $0.hasPrefix(prefix) }
     }
 
     public func step(from index: Int?, prefix: String, older: Bool) -> (index: Int, command: String)? {

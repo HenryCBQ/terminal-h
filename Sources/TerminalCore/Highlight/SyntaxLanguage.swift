@@ -18,6 +18,23 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         return .plain
     }
 
+    public var lineCommentPrefix: String? {
+        switch self {
+        case .swift, .javascript, .typescript, .go, .rust, .c, .cpp, .java, .kotlin, .csharp, .php: return "//"
+        case .python, .ruby, .shell, .yaml, .toml, .dotenv, .dockerfile, .makefile: return "#"
+        case .sql, .lua: return "--"
+        case .ini: return ";"
+        case .html, .xml, .css, .json, .markdown, .diff, .plain: return nil
+        }
+    }
+
+    public var pairsQuotes: Bool {
+        switch self {
+        case .markdown, .diff, .plain: return false
+        default: return true
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .swift: return "Swift"

@@ -22,7 +22,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engine: TerminalEngine!
     private var services: WorkspaceServices!
     private var catalog: SnippetCatalog!
-    private var palette: CommandPalette!
+    private lazy var palette: CommandPalette = {
+        let palette = CommandPalette(catalog: catalog, onCommand: { [weak self] command in self?.perform(command) })
+        palette.onPreviewTheme = { [weak self] theme in self?.show(theme ?? self?.chosenTheme ?? .midnight) }
+        palette.onChooseTheme = { [weak self] theme in self?.choose(theme) }
+        isPaletteBuilt = true
+        return palette
+    }()
+    private var isPaletteBuilt = false
     private var controllers: [WorkspaceWindowController] = []
     private weak var lastActiveController: WorkspaceWindowController?
     private var pendingFiles: [URL] = []
@@ -42,9 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         catalog = SnippetCatalog(bundledFile: AppBundle.bundledSnippets, userFile: location.snippetsFile)
         catalog.reload()
         logDiagnostics(catalog.loadErrors)
-        palette = CommandPalette(catalog: catalog, onCommand: { [weak self] command in self?.perform(command) })
-        palette.onPreviewTheme = { [weak self] theme in self?.show(theme ?? self?.chosenTheme ?? .midnight) }
-        palette.onChooseTheme = { [weak self] theme in self?.choose(theme) }
 
         NSApp.mainMenu = MainMenu.build(target: self)
         launched = true
@@ -202,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ theme: ThemePalette) {
         AppTheme.apply(theme)
         engine.apply(palette: theme)
-        palette.applyTheme()
+        if isPaletteBuilt { palette.applyTheme() }
     }
 
     private func choose(_ theme: ThemePalette) {
@@ -234,18 +238,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func reload() {
-        config = loadConfig()
-        chosenTheme = ThemePalette.named(config.theme)
-        show(chosenTheme)
-        applyEffectiveConfig()
+        let result = configStore.load()
+        if case .invalid(_, let reason) = result {
+            logDiagnostics(["config.json: \(reason)"])
+            presentConfigError(reason, detail: ConfigCopy.keptPrevious)
+        } else {
+            config = result.config
+            chosenTheme = ThemePalette.named(config.theme)
+            show(chosenTheme)
+            applyEffectiveConfig()
+        }
         catalog.reload()
         logDiagnostics(catalog.loadErrors)
     }
 
     private func loadConfig() -> AppConfig {
         let result = configStore.load()
-        if case .invalid(_, let reason) = result { logDiagnostics(["config.json: \(reason)"]) }
+        if case .invalid(_, let reason) = result {
+            logDiagnostics(["config.json: \(reason)"])
+            DispatchQueue.main.async { [weak self] in
+                self?.presentConfigError(reason, detail: ConfigCopy.usingDefaults)
+            }
+        }
         return result.config
+    }
+
+    private enum ConfigCopy {
+        static let title = "No se pudo leer config.json"
+        static let keptPrevious = "Se mantiene la configuración anterior hasta que lo corrijas."
+        static let usingDefaults = "Se usan los valores por defecto hasta que lo corrijas."
+        static let accept = "Aceptar"
+    }
+
+    private func presentConfigError(_ reason: String, detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = ConfigCopy.title
+        alert.informativeText = detail + "\n\n" + reason
+        alert.addButton(withTitle: ConfigCopy.accept)
+        alert.runModal()
     }
 
     private func logDiagnostics(_ messages: [String]) {
@@ -255,6 +286,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(chooseTheme(_:)) {
+            menuItem.state = (menuItem.representedObject as? String) == AppTheme.palette.id ? .on : .off
+            return true
+        }
         guard menuItem.action == #selector(performMenuCommand(_:)), let raw = menuItem.representedObject as? String,
             let command = AppCommand(rawValue: raw)
         else { return true }

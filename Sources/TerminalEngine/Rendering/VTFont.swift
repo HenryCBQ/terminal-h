@@ -2,7 +2,6 @@ import AppKit
 import CoreText
 
 final class VTFont {
-    static let defaultSize: CGFloat = 13
     static let minimumSize: CGFloat = 6
     static let maximumSize: CGFloat = 72
 

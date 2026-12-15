@@ -15,7 +15,7 @@ public final class SidebarViewController: NSViewController {
 
     public var onOpenFile: ((URL) -> Void)?
     public var onInsertText: ((String) -> Void)?
-    public var onChangeDirectory: ((String) -> Void)?
+    public var onChangeDirectory: ((String) -> Bool)?
 
     public var isVisible = true {
         didSet {
@@ -201,7 +201,7 @@ public final class SidebarViewController: NSViewController {
         let actions = SidebarActions(
             openFile: { [weak self] url in self?.onOpenFile?(url) },
             insertText: { [weak self] text in self?.onInsertText?(text) },
-            changeDirectory: { [weak self] path in self?.onChangeDirectory?(path) })
+            changeDirectory: { [weak self] path in self?.onChangeDirectory?(path) ?? false })
         let panel: SidebarPanelController =
             switch section {
             case .files: FilesPanelController(palette: palette, actions: actions)

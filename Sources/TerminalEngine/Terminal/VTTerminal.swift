@@ -136,7 +136,24 @@ final class VTTerminal {
         }
     }
 
-    var blockVersion: Int { withLock { _ in blockRecorder.version } }
+    struct BlockState {
+        let version: Int
+        let blocks: [VTBlock]
+        let isAlternateScreen: Bool
+        let isCursorAtPrompt: Bool
+    }
+
+    func blockState(unlessVersion known: Int?) -> BlockState? {
+        withLock { terminal -> BlockState? in
+            if let known, known == blockRecorder.version { return nil }
+            let blocks = blockRecorder.resolve(terminal: terminal)
+            var atPrompt = false
+            _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &atPrompt)
+            return BlockState(
+                version: blockRecorder.version, blocks: blocks,
+                isAlternateScreen: VTBlockRecorder.isAlternateScreen(terminal), isCursorAtPrompt: atPrompt)
+        }
+    }
 
     func blocks() -> [VTBlock] {
         withLock { blockRecorder.resolve(terminal: $0) }

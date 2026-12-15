@@ -96,7 +96,6 @@ struct ZipArchiveTests {
         let archive = try ZipArchive(data: fixture.data(), decompressedBudget: size * 2)
         #expect(try archive.data(for: "a.txt").count == size)
         #expect(try archive.data(for: "b.txt").count == size)
-        #expect(archive.remainingBudget == 0)
         #expect(throws: ZipError.tooLarge) { try archive.data(for: "c.txt") }
         #expect(throws: ZipError.tooLarge) { try archive.data(for: "a.txt") }
     }

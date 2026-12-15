@@ -46,9 +46,19 @@ public enum CSVParser {
     }
 
     private static func quotedIfNeeded(_ field: String, delimiter: Character) -> String {
-        let needsQuotes = field.contains { $0 == delimiter || $0 == "\"" || $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
+        let delimiterByte = delimiter.asciiValue ?? comma
+        let needsQuotes = field.utf8.contains {
+            $0 == delimiterByte || $0 == quote || $0 == lineFeed || $0 == carriageReturn
+        }
         guard needsQuotes else { return field }
-        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        var bytes: [UInt8] = [quote]
+        bytes.reserveCapacity(field.utf8.count + 2)
+        for byte in field.utf8 {
+            if byte == quote { bytes.append(quote) }
+            bytes.append(byte)
+        }
+        bytes.append(quote)
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     private static func bodyStart(of buffer: UnsafeBufferPointer<UInt8>) -> Int {
@@ -68,14 +78,21 @@ public enum CSVParser {
         var best: (delimiter: UInt8, consistent: Int, perLine: Int)?
         for (index, delimiter) in candidateDelimiters.enumerated() {
             let lineCounts = counts.map { $0[index] }
-            guard let first = lineCounts.first, first > 0 else { continue }
-            let consistent = lineCounts.filter { $0 == first }.count
-            if let current = best, (current.consistent, current.perLine) >= (consistent, first) {
+            guard let typical = mostFrequentPositive(lineCounts) else { continue }
+            if let current = best, (current.consistent, current.perLine) >= (typical.lines, typical.count) {
                 continue
             }
-            best = (delimiter, consistent, first)
+            best = (delimiter, typical.lines, typical.count)
         }
         return best?.delimiter ?? comma
+    }
+
+    private static func mostFrequentPositive(_ counts: [Int]) -> (count: Int, lines: Int)? {
+        var frequency: [Int: Int] = [:]
+        for count in counts where count > 0 {
+            frequency[count, default: 0] += 1
+        }
+        return frequency.max { ($0.value, $0.key) < ($1.value, $1.key) }.map { ($0.key, $0.value) }
     }
 
     private static func delimiterCountsPerLine(in bytes: UnsafeBufferPointer<UInt8>) -> [[Int]] {

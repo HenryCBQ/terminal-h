@@ -2,7 +2,7 @@ import AppKit
 import TerminalEngine
 
 final class FindBarView: NSView, NSSearchFieldDelegate {
-    static let size = NSSize(width: 360, height: 36)
+    static var size: NSSize { NSSize(width: AppTheme.zoomed(360), height: AppTheme.zoomed(36)) }
 
     var onQuery: ((String) -> Void)?
     var onNext: (() -> Void)?
@@ -28,7 +28,6 @@ final class FindBarView: NSView, NSSearchFieldDelegate {
         field.delegate = self
         field.target = self
         field.action = #selector(queryChanged)
-        counter.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         counter.alignment = .right
         previous.onClick = { [weak self] in self?.onPrevious?() }
         next.onClick = { [weak self] in self?.onNext?() }
@@ -41,13 +40,16 @@ final class FindBarView: NSView, NSSearchFieldDelegate {
 
     override func layout() {
         super.layout()
-        let button: CGFloat = 24
+        let button = AppTheme.zoomed(24)
         let y = (bounds.height - button) / 2
         close.frame = NSRect(x: bounds.width - 6 - button, y: y, width: button, height: button)
         next.frame = close.frame.offsetBy(dx: -button - 2, dy: 0)
         previous.frame = next.frame.offsetBy(dx: -button - 2, dy: 0)
-        counter.frame = NSRect(x: previous.frame.minX - 86, y: (bounds.height - 16) / 2, width: 80, height: 16)
-        field.frame = NSRect(x: 8, y: (bounds.height - 24) / 2, width: counter.frame.minX - 14, height: 24)
+        let counterSize = NSSize(width: AppTheme.zoomed(80), height: AppTheme.zoomed(16))
+        counter.frame = NSRect(
+            x: previous.frame.minX - counterSize.width - 6, y: (bounds.height - counterSize.height) / 2,
+            width: counterSize.width, height: counterSize.height)
+        field.frame = NSRect(x: 8, y: (bounds.height - button) / 2, width: counter.frame.minX - 14, height: button)
     }
 
     func applyTheme() {
@@ -56,6 +58,9 @@ final class FindBarView: NSView, NSSearchFieldDelegate {
         shadow?.shadowColor = NSColor.black.withAlphaComponent(AppTheme.palette.isLight ? 0.12 : 0.35)
         shadow?.shadowBlurRadius = 12
         counter.textColor = AppTheme.muted
+        counter.font = .monospacedDigitSystemFont(ofSize: AppTheme.zoomed(11), weight: .regular)
+        field.font = .systemFont(ofSize: AppTheme.zoomed(13))
+        needsLayout = true
         [previous, next, close].forEach { $0.needsDisplay = true }
     }
 

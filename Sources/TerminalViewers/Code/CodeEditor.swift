@@ -9,6 +9,8 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         static let flashAlpha: CGFloat = 0.28
         static let markAlpha: CGFloat = 0.22
         static let visibleHighlightDelay: TimeInterval = 0.05
+        static let followEndTolerance: CGFloat = 4
+        static let lineFieldSize = NSSize(width: 220, height: 24)
     }
 
     static let wrapsLinesKey = "ViewerWrapsLines"
@@ -50,6 +52,9 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         configureScrollView()
         applyWrapping()
         textView.onToggleWrap = { [weak self] in self?.toggleWrapping() }
+        textView.onGoToLine = { [weak self] in self?.promptForLine() }
+        textView.lineCommentPrefix = language.lineCommentPrefix
+        textView.pairsQuotes = language.pairsQuotes
         NotificationCenter.default.addObserver(
             self, selector: #selector(wrappingPreferenceDidChange(_:)), name: Self.wrapsLinesDidChange, object: nil)
         storage.delegate = self
@@ -69,6 +74,8 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         set {
             colorizer.language = newValue
             colorizer.documentDidLoad()
+            textView.lineCommentPrefix = newValue.lineCommentPrefix
+            textView.pairsQuotes = newValue.pairsQuotes
         }
     }
 
@@ -82,12 +89,14 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         guard let storage = textView.textStorage else { return }
         let origin = scrollView.contentView.bounds.origin
         let selection = textView.selectedRange()
+        let followsEnd = preservingScroll && isScrolledToEnd
         isLoading = true
         storage.beginEditing()
         storage.setAttributedString(NSAttributedString(string: text, attributes: baseAttributes()))
         storage.endEditing()
         isLoading = false
         lineStarts = LineStarts(storage.string as NSString)
+        textView.indentStyle = IndentStyle.detect(in: storage.string as NSString)
         ruler.updateThickness(lineCount: lineStarts.count)
         undo.removeAllActions()
         textView.markedLine = nil
@@ -95,8 +104,13 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         if preservingScroll {
             let location = min(selection.location, storage.length)
             textView.setSelectedRange(NSRange(location: location, length: 0))
-            scrollView.contentView.scroll(to: origin)
-            scrollView.reflectScrolledClipView(scrollView.contentView)
+            if followsEnd {
+                textView.layoutManager?.ensureLayout(forCharacterRange: NSRange(location: storage.length, length: 0))
+                textView.scrollToEndOfDocument(nil)
+            } else {
+                scrollView.contentView.scroll(to: origin)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
         } else {
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             scrollView.contentView.scroll(to: .zero)
@@ -105,10 +119,25 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         ruler.needsDisplay = true
     }
 
+    private var isScrolledToEnd: Bool {
+        let visible = scrollView.contentView.bounds
+        let height = textView.frame.height
+        return height > visible.height && visible.maxY >= height - Layout.followEndTolerance
+    }
+
     func replaceAll(with text: String, actionName: String) {
         guard let storage = textView.textStorage else { return }
         let range = NSRange(location: 0, length: storage.length)
         guard textView.shouldChangeText(in: range, replacementString: text) else { return }
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: baseAttributes()))
+        textView.didChangeText()
+        undo.setActionName(actionName)
+    }
+
+    func replace(_ range: NSRange, with text: String, actionName: String) {
+        guard let storage = textView.textStorage, range.upperBound <= storage.length,
+            textView.shouldChangeText(in: range, replacementString: text)
+        else { return }
         storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: baseAttributes()))
         textView.didChangeText()
         undo.setActionName(actionName)
@@ -160,6 +189,37 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
             self.textView.flash = nil
         }
         highlightVisibleSoon()
+    }
+
+    func promptForLine() {
+        guard let window = textView.window else { return }
+        let alert = NSAlert()
+        alert.messageText = ViewerCopy.goToLine
+        alert.informativeText = ViewerCopy.goToLineHint(lineCount: lineStarts.displayLineCount)
+        let field = NSTextField(frame: NSRect(origin: .zero, size: Layout.lineFieldSize))
+        field.stringValue = String(caret.line)
+        alert.accessoryView = field
+        alert.addButton(withTitle: ViewerCopy.go)
+        alert.addButton(withTitle: ViewerCopy.cancel)
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let parts = field.stringValue.split(whereSeparator: { $0 == ":" || $0 == "," || $0 == " " })
+            guard let line = parts.first.flatMap({ Int($0) }) else {
+                NSSound.beep()
+                return
+            }
+            self.reveal(line: min(max(line, 1), self.lineStarts.displayLineCount))
+            if let column = parts.dropFirst().first.flatMap({ Int($0) }) { self.moveCaret(toColumn: column) }
+            window.makeFirstResponder(self.textView)
+        }
+    }
+
+    private func moveCaret(toColumn column: Int) {
+        let text = textView.string as NSString
+        let start = textView.selectedRange().location
+        let end = MultiCursor.lineEnd(of: start, in: text)
+        textView.setSelectedRange(NSRange(location: min(start + max(column - 1, 0), end), length: 0))
     }
 
     func toggleWrapping() {

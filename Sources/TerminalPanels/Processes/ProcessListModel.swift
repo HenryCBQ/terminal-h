@@ -288,11 +288,15 @@ private enum DisplayedValues: Equatable {
         case (.group(let group), .cpu):
             self = .text(SystemFormat.cpuPercent(group.cpu), level: UsageLevel.cpu(group.cpu))
         case (.process(let row), .cpu):
-            self = .text(SystemFormat.cpuPercent(row.entry.cpu), level: UsageLevel.cpu(row.entry.cpu))
+            self = .text(
+                row.entry.isMeasured ? SystemFormat.cpuPercent(row.entry.cpu) : "", level: UsageLevel.cpu(row.entry.cpu)
+            )
         case (.group(let group), .memory):
             self = .text(ByteFormat.string(group.memory), level: UsageLevel.memory(group.memory))
         case (.process(let row), .memory):
-            self = .text(ByteFormat.string(row.entry.memory), level: UsageLevel.memory(row.entry.memory))
+            self = .text(
+                row.entry.isMeasured ? ByteFormat.string(row.entry.memory) : "",
+                level: UsageLevel.memory(row.entry.memory))
         case (.group(let group), .pid): self = .pids(group.mainPIDs)
         case (.process(let row), .pid): self = .pids([row.entry.pid])
         }

@@ -154,7 +154,7 @@ final class SheetReader: XMLElementReader {
 }
 
 enum NumberText {
-    static let largestExactInteger = 1e15
+    static let largestExactInteger = 9_007_199_254_740_992.0
 
     static func format(_ number: Double) -> String {
         if number == 0 { return "0" }

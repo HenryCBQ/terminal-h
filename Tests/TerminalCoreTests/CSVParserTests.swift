@@ -137,4 +137,16 @@ struct CSVParserTests {
         #expect(document.rows.last?[3] == "texto con \"comillas\"")
         #expect(elapsed < .seconds(3))
     }
+
+    @Test func aTitleLineDoesNotHideTheDelimiter() {
+        let document = CSVParser.parse("Informe de ventas\nfecha;importe\n2024-01-01;10,5\n2024-01-02;7,25\n")
+        #expect(document.delimiter == ";")
+        #expect(document.rows[2] == ["2024-01-01", "10,5"])
+    }
+
+    @Test func fieldsWithCombiningMarksAfterDelimitersRoundTrip() {
+        let rows = [["a,\u{301}b", "x\"y\"\u{301}z"], ["2", "3"]]
+        let text = CSVParser.serialize(CSVDocument(rows: rows, delimiter: ",", lineEnding: .lf))
+        #expect(CSVParser.parse(text, delimiter: ",").rows == rows)
+    }
 }

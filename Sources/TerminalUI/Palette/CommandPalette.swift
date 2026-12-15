@@ -15,8 +15,8 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     }
 
     private enum Layout {
-        static let width: CGFloat = 660
-        static let rowHeight: CGFloat = 46
+        static var width: CGFloat { AppTheme.zoomed(660) }
+        static var rowHeight: CGFloat { AppTheme.zoomed(46) }
         static let visibleRows = 9
         static let topOffset: CGFloat = 90
         static let cornerRadius: CGFloat = 12
@@ -46,7 +46,10 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     private let table = NSTableView()
     private let scroll = NSScrollView()
     private var heightConstraint: NSLayoutConstraint!
+    private var widthConstraint: NSLayoutConstraint?
     private var results: [PaletteEntry] = []
+    private var searchIndex: PaletteIndex?
+    private var lastQuery = ""
     private var mode = Mode.search
     private weak var target: WorkspaceWindowController?
 
@@ -63,6 +66,8 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
             return
         }
         target = controller
+        lastQuery = ""
+        applyZoom()
         enterSearch()
         guard let parent = controller.window, let content = panel.contentView else { return }
         content.layoutSubtreeIfNeeded()
@@ -103,18 +108,24 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 18)
         field.textColor = AppTheme.foreground
         field.delegate = self
         field.cell?.usesSingleLineMode = true
         field.cell?.lineBreakMode = .byTruncatingTail
-        header.font = .systemFont(ofSize: 11, weight: .semibold)
         header.textColor = AppTheme.accent
-        preview.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         preview.textColor = AppTheme.foreground
         preview.lineBreakMode = .byTruncatingMiddle
-        footer.font = .systemFont(ofSize: 11)
         footer.textColor = AppTheme.muted
+        applyZoom()
+    }
+
+    private func applyZoom() {
+        field.font = .systemFont(ofSize: AppTheme.zoomed(18))
+        header.font = .systemFont(ofSize: AppTheme.zoomed(11), weight: .semibold)
+        preview.font = .monospacedSystemFont(ofSize: AppTheme.zoomed(13), weight: .regular)
+        footer.font = .systemFont(ofSize: AppTheme.zoomed(11))
+        table.rowHeight = Layout.rowHeight
+        widthConstraint?.constant = Layout.width
     }
 
     private func configureTable() {
@@ -143,10 +154,12 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
             view.translatesAutoresizingMaskIntoConstraints = false
             background.addSubview(view)
         }
+        let width = background.widthAnchor.constraint(equalToConstant: Layout.width)
+        widthConstraint = width
         heightConstraint = scroll.heightAnchor.constraint(
             equalToConstant: Layout.rowHeight * CGFloat(Layout.visibleRows))
         NSLayoutConstraint.activate([
-            background.widthAnchor.constraint(equalToConstant: Layout.width),
+            width,
             header.topAnchor.constraint(equalTo: background.topAnchor, constant: 10),
             header.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 18),
             header.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -18),
@@ -184,9 +197,22 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
         dismiss(refocus: false)
     }
 
-    private func enterSearch() {
+    private func leaveCurrentStep() {
+        guard case .fill(let snippet, let placeholders, let index, var values) = mode else {
+            dismiss(refocus: true)
+            return
+        }
+        values[placeholders[index].name] = field.stringValue
+        if index > 0 {
+            enterFill(snippet, placeholders: placeholders, index: index - 1, values: values)
+        } else {
+            enterSearch(query: lastQuery)
+        }
+    }
+
+    private func enterSearch(query: String = "") {
         mode = .search
-        field.stringValue = ""
+        field.stringValue = query
         field.placeholderAttributedString = placeholder(Copy.searchPlaceholder)
         header.stringValue = Copy.header
         preview.stringValue = ""
@@ -216,7 +242,8 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
 
     private func placeholder(_ text: String) -> NSAttributedString {
         NSAttributedString(
-            string: text, attributes: [.foregroundColor: AppTheme.muted, .font: NSFont.systemFont(ofSize: 18)])
+            string: text,
+            attributes: [.foregroundColor: AppTheme.muted, .font: NSFont.systemFont(ofSize: AppTheme.zoomed(18))])
     }
 
     private func updatePreview() {
@@ -226,12 +253,12 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     }
 
     private func updateResults() {
-        results = PaletteSearch.rank(
-            query: field.stringValue,
-            commands: AppCommand.allCases.filter(\.showsInPalette),
-            snippets: catalog.all,
-            themes: ThemePalette.all,
-            lastUsed: catalog.lastUsed)
+        if searchIndex?.snippets != catalog.all {
+            searchIndex = PaletteIndex(
+                commands: AppCommand.allCases.filter(\.showsInPalette), snippets: catalog.all,
+                themes: ThemePalette.all)
+        }
+        results = searchIndex?.rank(query: field.stringValue, lastUsed: catalog.lastUsed) ?? []
         selectingProgrammatically = true
         table.reloadData()
         if !results.isEmpty {
@@ -300,7 +327,9 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
 
     public func controlTextDidChange(_ notification: Notification) {
         switch mode {
-        case .search: updateResults()
+        case .search:
+            lastQuery = field.stringValue
+            updateResults()
         case .fill: updatePreview()
         }
     }
@@ -314,7 +343,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
             choose(run: NSApp.currentEvent?.modifierFlags.contains(.command) ?? false)
         case #selector(NSResponder.cancelOperation(_:)):
-            if case .fill = mode { enterSearch() } else { dismiss(refocus: true) }
+            leaveCurrentStep()
         default:
             return false
         }

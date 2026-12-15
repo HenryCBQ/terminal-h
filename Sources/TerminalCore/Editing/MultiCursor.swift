@@ -171,14 +171,22 @@ public enum MultiCursor {
         let start = lineStart(of: location, in: text)
         let column = location - start
         if down {
-            let end = lineEnd(of: location, in: text)
-            guard end < text.length else { return nil }
-            let nextStart = end + 1
-            return min(nextStart + column, lineEnd(of: nextStart, in: text))
+            var end = 0
+            var contentsEnd = 0
+            text.getLineStart(
+                nil, end: &end, contentsEnd: &contentsEnd,
+                for: NSRange(location: min(location, text.length), length: 0))
+            guard end > contentsEnd else { return nil }
+            return snapped(min(end + column, lineEnd(of: end, in: text)), in: text)
         }
         guard start > 0 else { return nil }
         let previousStart = lineStart(of: start - 1, in: text)
-        return min(previousStart + column, start - 1)
+        return snapped(min(previousStart + column, lineEnd(of: previousStart, in: text)), in: text)
+    }
+
+    private static func snapped(_ location: Int, in text: NSString) -> Int {
+        guard location > 0, location < text.length else { return location }
+        return text.rangeOfComposedCharacterSequence(at: location).location
     }
 
     public static func addingVertical(_ cursors: [TextCursor], down: Bool, in text: NSString) -> [TextCursor] {
@@ -198,10 +206,6 @@ public enum MultiCursor {
         text.getLineStart(
             nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: min(location, text.length), length: 0))
         return contentsEnd
-    }
-
-    public static func lineRange(covering range: NSRange, in text: NSString) -> NSRange {
-        text.lineRange(for: range)
     }
 
     static func previous(_ location: Int, in text: NSString) -> Int {

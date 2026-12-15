@@ -1,5 +1,6 @@
 public enum CloseScope: Sendable {
     case pane
+    case tab
     case window
     case application
 }
@@ -18,6 +19,9 @@ public struct CloseWarning: Equatable, Sendable {
         switch scope {
         case .pane:
             title = "¿Cerrar este panel?"
+            confirmTitle = "Cerrar"
+        case .tab:
+            title = "¿Cerrar esta pestaña?"
             confirmTitle = "Cerrar"
         case .window:
             title = "¿Cerrar esta ventana?"

@@ -87,26 +87,10 @@ public final class ProcessTrafficSampler {
 
     private static func runNettop() -> String? {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { return nil }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let watchdog = DispatchWorkItem { [process] in
-            if process.isRunning { process.terminate() }
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: watchdog)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        watchdog.cancel()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        let outcome = BoundedCommand.run(
+            executable.path, arguments, environment: ["LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"],
+            until: Date().addingTimeInterval(timeout))
+        guard case .finished(status: 0, let output) = outcome else { return nil }
+        return String(decoding: output, as: UTF8.self)
     }
 }

@@ -48,44 +48,48 @@ struct ZipWriter {
     }
 
     mutating func add(_ name: String, contents: Data) throws {
-        let bytes = [UInt8](contents)
-        let crc = CRC32.checksum(bytes)
-        if let deflated = Self.deflate(bytes), deflated.count < bytes.count {
+        let crc = CRC32.checksum(contents)
+        if let deflated = Self.deflate(contents), deflated.count < contents.count {
             try add(
                 StoredEntry(
-                    name: name, method: ZipArchive.Method.deflated, flags: 0, crc: crc, uncompressedSize: bytes.count,
-                    payload: Data(deflated)))
+                    name: name, method: ZipArchive.Method.deflated, flags: 0, crc: crc,
+                    uncompressedSize: contents.count, payload: deflated))
         } else {
             try add(
                 StoredEntry(
-                    name: name, method: ZipArchive.Method.stored, flags: 0, crc: crc, uncompressedSize: bytes.count,
+                    name: name, method: ZipArchive.Method.stored, flags: 0, crc: crc, uncompressedSize: contents.count,
                     payload: contents))
         }
     }
 
     func finish() throws -> Data {
         guard output.count + central.count < Layout.maximumSize else { throw ZipError.tooLarge }
-        var result = output
-        let directoryOffset = UInt32(result.count)
-        result += central
-        result += Self.le32(ZipArchive.Signature.endOfCentralDirectory) + Self.le16(0) + Self.le16(0)
-        result += Self.le16(UInt16(count)) + Self.le16(UInt16(count))
-        result += Self.le32(UInt32(central.count)) + Self.le32(directoryOffset) + Self.le16(0)
-        return Data(result)
+        var tail = Self.le32(ZipArchive.Signature.endOfCentralDirectory) + Self.le16(0) + Self.le16(0)
+        tail += Self.le16(UInt16(count)) + Self.le16(UInt16(count))
+        tail += Self.le32(UInt32(central.count)) + Self.le32(UInt32(output.count)) + Self.le16(0)
+        var result = Data(capacity: output.count + central.count + tail.count)
+        result.append(contentsOf: output)
+        result.append(contentsOf: central)
+        result.append(contentsOf: tail)
+        return result
     }
 
-    private static func deflate(_ bytes: [UInt8]) -> [UInt8]? {
-        guard !bytes.isEmpty else { return nil }
-        var destination = [UInt8](repeating: 0, count: bytes.count + bytes.count / 16 + 64)
-        let written = bytes.withUnsafeBufferPointer { source in
-            destination.withUnsafeMutableBufferPointer { target in
-                guard let sourceBase = source.baseAddress, let targetBase = target.baseAddress else { return 0 }
+    private static func deflate(_ contents: Data) -> Data? {
+        guard !contents.isEmpty else { return nil }
+        let capacity = contents.count + contents.count / 16 + 64
+        var destination = Data(count: capacity)
+        let written = contents.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Int in
+            destination.withUnsafeMutableBytes { (target: UnsafeMutableRawBufferPointer) -> Int in
+                guard let sourceBase = source.bindMemory(to: UInt8.self).baseAddress,
+                    let targetBase = target.bindMemory(to: UInt8.self).baseAddress
+                else { return 0 }
                 return compression_encode_buffer(
                     targetBase, target.count, sourceBase, source.count, nil, COMPRESSION_ZLIB)
             }
         }
         guard written > 0 else { return nil }
-        return Array(destination.prefix(written))
+        destination.removeSubrange(written..<capacity)
+        return destination
     }
 
     private static func le16(_ value: UInt16) -> [UInt8] {

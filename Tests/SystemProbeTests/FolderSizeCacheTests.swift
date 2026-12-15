@@ -92,7 +92,7 @@ struct FolderSizeCacheTests {
         #expect(gate.paths == ["/a", "/a", "/b"])
     }
 
-    @Test func invalidationDropsTheFolderItsAncestorsAndDescendantsOnly() {
+    @Test func invalidationDropsTheFolderAndItsAncestorsOnly() {
         let gate = Gate()
         let cache = makeCache(gate)
         owner.sync {
@@ -100,8 +100,9 @@ struct FolderSizeCacheTests {
         }
         settle()
         let dropped = owner.sync { cache.invalidate(under: "/r/a") }
-        #expect(dropped == ["/r", "/r/a", "/r/a/x"])
+        #expect(dropped == ["/r", "/r/a"])
         owner.sync {
+            #expect(cache.size(of: "/r/a/x") != nil)
             #expect(cache.size(of: "/r/b") != nil)
             #expect(cache.size(of: "/r/ab") != nil)
             #expect(cache.size(of: "/r") == nil)
@@ -135,7 +136,8 @@ struct FolderSizeCacheTests {
     }
 
     @Test func relationCoversTheRootFolder() {
-        #expect(FolderSizeCache.isRelated("/a", to: "/"))
+        #expect(!FolderSizeCache.isRelated("/a", to: "/"))
+        #expect(FolderSizeCache.isRelated("/a", to: "/a"))
         #expect(FolderSizeCache.isRelated("/", to: "/a/b"))
         #expect(!FolderSizeCache.isRelated("/ab", to: "/a"))
     }

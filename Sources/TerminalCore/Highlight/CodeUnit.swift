@@ -96,10 +96,6 @@ enum CodeUnit {
     @inline(__always) static func lowercased(_ unit: UInt16) -> UInt16 {
         isUpper(unit) ? unit | caseBit : unit
     }
-
-    static func units(_ text: String) -> [UInt16] {
-        Array(text.utf16)
-    }
 }
 
 struct TokenList {

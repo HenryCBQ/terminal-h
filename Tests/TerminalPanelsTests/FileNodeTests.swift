@@ -28,6 +28,18 @@ struct FileNodeTests {
         #expect(node.loadedDirectories().count == 2)
     }
 
+    @Test func aFileThatGrowsKeepsItsNode() throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let node = FileNode(root: FileListing.entry(for: root))
+        node.merge(FileListing.entries(in: root, showsHidden: false))
+        let file = try #require(node.children?.first { $0.name == "b9.txt" })
+        try Data("contenido nuevo".utf8).write(to: file.url)
+        node.merge(FileListing.entries(in: root, showsHidden: false))
+        #expect(node.children?.first { $0.name == "b9.txt" } === file)
+        #expect(file.entry.size == 15)
+    }
+
     @Test func childrenInheritTheResolvedPathOfTheirParent() throws {
         let root = try makeFolder()
         defer { try? FileManager.default.removeItem(at: root) }

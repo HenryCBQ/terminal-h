@@ -159,7 +159,7 @@ final class AppsPanelController: NSViewController, SidebarPanel {
         renderStatus()
         scanQueue.async { [weak self] in
             let found = AppInventory.scan(AppInventory.defaultDirectories)
-            DispatchQueue.main.async { self?.finishScan(generation) { $0.apps = found } }
+            DispatchQueue.main.async { self?.finishScan(generation) { $0.replaceApps(with: found) } }
         }
         scanQueue.async { [weak self] in
             let found = HomebrewInventory.executable() == nil ? [] : HomebrewInventory.list()
@@ -174,9 +174,19 @@ final class AppsPanelController: NSViewController, SidebarPanel {
         rebuildRows()
     }
 
+    private func replaceApps(with found: [InstalledApp]) {
+        let known = Dictionary(apps.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let unchanged = Set(found.filter { known[$0.path] == $0 }.map(\.path))
+        sizes = sizes.filter { unchanged.contains($0.key) }
+        apps = found
+    }
+
     private func rebuildRows() {
-        rows = AppListModel.rows(apps: apps, packages: packages, filter: filterField.stringValue)
-        table.reloadData()
+        let rebuilt = AppListModel.rows(apps: apps, packages: packages, filter: filterField.stringValue)
+        if rebuilt != rows {
+            rows = rebuilt
+            table.reloadData()
+        }
         renderStatus()
     }
 

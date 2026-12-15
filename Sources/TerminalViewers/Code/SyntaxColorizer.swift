@@ -42,7 +42,7 @@ final class SyntaxColorizer {
         guard let storage else { return }
         colored = IndexSet()
         let range = paragraphRange(around: editedRange, lineStarts: lineStarts, length: storage.length)
-        let painted = highlightSynchronously(range)
+        let painted = continuationPaint(range) ?? highlightSynchronously(range)
         guard !isLargeDocument else {
             applied = nil
             return
@@ -99,6 +99,16 @@ final class SyntaxColorizer {
         }
         fullPass = work
         queue.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func continuationPaint(_ range: NSRange) -> SyntaxRuns? {
+        guard !isLargeDocument, range.location > 0, range.length > 0,
+            let run = applied?.run(containing: range.location - 1), run.end > range.location,
+            let kind = run.kind, kind == .comment || kind == .string
+        else { return nil }
+        let tokens = [SyntaxToken(kind: kind, range: 0..<range.length)]
+        apply(tokens, offset: range.location, range: range)
+        return SyntaxRuns(tokens: tokens, length: range.length)
     }
 
     @discardableResult

@@ -88,14 +88,6 @@ public enum TextFileCodec {
         }
     }
 
-    public static func canEncode(_ text: String, as encoding: TextEncoding) -> Bool {
-        switch encoding {
-        case .utf8, .utf16LittleEndian, .utf16BigEndian: return true
-        case .windows1252: return text.canBeConverted(to: .windowsCP1252)
-        case .latin1: return text.canBeConverted(to: .isoLatin1)
-        }
-    }
-
     public static func decodeText(_ data: Data) -> (text: String, encoding: TextEncoding) {
         if let byteOrder = utf16ByteOrder(of: data) {
             let body = data.dropFirst(2)

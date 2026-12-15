@@ -87,6 +87,15 @@ final class PseudoTerminal {
         writeLock.unlock()
     }
 
+    var readsWholeLines: Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard !closed else { return false }
+        var attributes = termios()
+        guard tcgetattr(descriptor, &attributes) == 0 else { return false }
+        return attributes.c_lflag & tcflag_t(ICANON) != 0
+    }
+
     var foregroundProcess: RunningProcess? {
         writeLock.lock()
         defer { writeLock.unlock() }

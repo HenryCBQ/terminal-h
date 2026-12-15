@@ -38,7 +38,8 @@ public enum CommandCompletion {
     }
 
     private static let separators: Set<Character> = ["|", ";", "&", "(", "`"]
-    private static let escapable = Set(" \t\"'\\$`!&;|()<>*?[]{}#~")
+    private static let escapable = Set(" \t\"'\\$`!&;|()<>*?[]{}#".unicodeScalars)
+    private static let homeMarker: Unicode.Scalar = "~"
     private static let limit = 300
 
     public static func token(in text: String, caret: Int) -> CompletionToken {
@@ -99,12 +100,11 @@ public enum CommandCompletion {
         if path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) {
             return ShellQuoting.escape(path)
         }
-        var result = ""
-        for character in path {
-            if escapable.contains(character), !(character == "~" && result.isEmpty) { result.append("\\") }
-            result.append(character)
-        }
-        return result
+        guard let first = path.unicodeScalars.first else { return "" }
+        let rest = String(String.UnicodeScalarView(path.unicodeScalars.dropFirst()))
+        let escapableAfterStart = escapable.union([homeMarker])
+        let head = ShellQuoting.backslashEscaped(String(first), escaping: escapable)
+        return head + ShellQuoting.backslashEscaped(rest, escaping: escapableAfterStart)
     }
 
     public static func executables(searchPath: String, fileManager: FileManager = .default) -> [String] {

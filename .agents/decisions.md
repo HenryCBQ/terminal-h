@@ -147,7 +147,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Folder sizes in the explorer
 
-- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` with `fts` (`FileTreeWalk`, `st_blocks`) on a utility-QoS concurrent queue, three folders at a time, only for rows that are displayed. Measuring a folder also records the size of each of its immediate subfolders, so expanding it shows their sizes without another walk. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per folder (with its ancestors) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
+- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` with `fts` (`FileTreeWalk`, `st_blocks`) on a utility-QoS concurrent queue, three folders at a time, only for rows that are displayed. Measuring a folder also records the size of each of its immediate subfolders, so expanding it shows their sizes without another walk. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per changed folder and its ancestors only (never its siblings or descendants; a walk in progress under or above the change is cancelled) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
 - **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant. One folder at a time with `FileManager` felt slow (a dozen project folders, several GB, took about 12 s, and every expanded subfolder was walked again); `fts` is about twice as fast on a warm cache, and concurrency plus the subfolder sizes remove most of the waiting.
 
 ## Per-process network usage comes from nettop
@@ -176,15 +176,15 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Git status comes from the git CLI
 
-- **Decision:** the explorer runs `git status --porcelain=v1 -z` (`GitStatusProbe`) off the main thread, with `core.fsmonitor=false`, `GIT_OPTIONAL_LOCKS=0`, a 3 s timeout, debounced 1 s after file-system events, and only for the visible folder. `/usr/bin/git` is used only when the Command Line Tools or Xcode are installed, so the stub never pops the install dialog.
+- **Decision:** the explorer runs `git status --porcelain=v1 -z` (`GitStatusProbe`) off the main thread, through `BoundedCommand` (the one subprocess runner with a timeout), with `core.fsmonitor=false`, `GIT_OPTIONAL_LOCKS=0`, a 3 s timeout, debounced 1 s after file-system events, and only for the visible folder. `/usr/bin/git` is used only when the Command Line Tools or Xcode are installed, so the stub never pops the install dialog.
 - **Why:** parsing the index ourselves means libgit2 or a reimplementation; the CLI is already on the machine and fast. fsmonitor is off so a repository's config cannot launch a hook program from the explorer.
-- **Consequence:** no git, no badges; nothing else breaks.
+- **Consequence:** no git, no badges; nothing else breaks. A read that fails or times out (`Reading.unavailable`) keeps the last badges instead of clearing them; only `notARepository` clears them.
 
 ## Saving an XLSX patches the edited sheets only
 
 - **Decision:** `XLSXEditor` copies every ZIP entry byte for byte except the sheets whose cells changed. Inside those it keeps unchanged cells' XML (styles, formulas) verbatim and writes edited cells as numbers or inline strings with the cell's original style. It drops `calcChain.xml` and sets `fullCalcOnLoad`, so Excel recalculates.
 - **Why:** a full OOXML writer would lose whatever we do not model (charts, formats, macros). Patching keeps the file as close to the original as possible.
-- **Consequence:** shared strings are not rewritten and no new styles are created. Workbooks above 64 MB open read-only.
+- **Consequence:** shared strings are not rewritten and no new styles are created. Workbooks above 64 MB open read-only. Structural edits (adding or removing rows and columns, pasting past the sheet's edge) are disabled for XLSX (`TableViewer.allowsStructuralEdits`), because a positional patch cannot express them without corrupting references.
 
 ## Fuzzy matching scores the best alignment, whole words first
 
@@ -252,3 +252,58 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** `SidebarContext` carries the active pane's identity (`paneID`) and, for a file viewer, its `documentPath`. `FilesPanelController` re-roots when the pane changes, even if the folder string is the same, and skips the reload when it already shows that folder; within the same pane it keeps a manual navigation until the shell reports a new folder. A file inside the shown folder does not re-root the tree; it selects the file if its row is visible. New terminal panes start in a checked, standardized folder (home if the requested one is gone), so the sidebar has a folder before the shell's first OSC 7.
 - **Why:** the panel only compared folder strings, so after going up or opening a place from the sidebar, a new tab or a tab switch in the same folder left the sidebar somewhere else; opening a file from the tree also threw the expanded tree away by re-rooting at the file's folder.
+
+## One shell-quoting model, scalar by scalar
+
+- **Decision:** `ShellQuoting` escapes by Unicode scalar and `ShellQuoteTracker` is the only state machine that says whether a position is unquoted, inside `'…'`, `"…"` or `$'…'`. Snippet placeholders, completion and path insertion all use them. A placeholder name must start with a letter, digit or `_` (letters, digits, `_`, space and `-` after that), so `${{ … }}` in a GitHub Actions expression or `{{.Field}}` in a Go template is literal text, not a hole.
+- **Why:** three hand-written copies disagreed (combining marks, `!`, `$'…'`), and a value could close a quote and run as a second command.
+
+## An invalid config.json keeps the previous configuration
+
+- **Decision:** when `config.json` fails to decode on reload, the running configuration stays and an alert names the error; at launch the defaults are used, with the same alert. Nothing is written back.
+- **Why:** falling back to defaults silently on a typo reset the font and theme mid-session and looked like data loss.
+
+## ⌘K sends form feed only to programs in raw mode
+
+- **Decision:** `clearScreen` clears our screen and scrollback, and sends `^L` to the PTY only when the terminal is not in canonical mode (`PseudoTerminal.readsWholeLines` is false), which is when a line editor or a full-screen program is reading keys.
+- **Why:** in canonical mode `^L` is ordinary input: it ended up in the line a program such as `cat` or `read` was reading.
+
+## Working directories reported by the shell are taken as they come
+
+- **Decision:** `kitty-shell-cwd://host/path` is used verbatim after the host; only `file://` URLs are percent-decoded.
+- **Why:** the kitty form is defined as unencoded, so decoding it broke folders with `%` in the name.
+
+## Tables above 32 MB open truncated and read-only
+
+- **Decision:** a CSV or TSV over `FileLoadPlan.truncatedTableLength` (32 MB) loads its first 32 MB read-only, with a notice that says how much is shown; sorting and filtering run off the main thread and are cancelled when a newer one starts.
+- **Why:** the whole file was parsed into memory on the main thread; a 1 GB export froze the app.
+
+## The explorer creates, renames and trashes; it never deletes
+
+- **Decision:** the explorer's context menu offers «Nuevo archivo…», «Nueva carpeta…», «Renombrar…» and «Mover a la papelera» (also ⌘⌫). Removal always goes through `FileManager.trashItem`; nothing overwrites an existing name. Double click or ↵ on a folder runs `cd` when the shell is at its prompt, and otherwise only moves the explorer there.
+- **Why:** the tree could not do the basic file chores, and a busy shell made folders unreachable (it just beeped). The Trash keeps every removal reversible.
+
+## Editor comfort lives in `LineEditing`
+
+- **Decision:** indent and outdent, auto-indent, bracket and quote pairing, comment toggling, moving and duplicating lines are pure functions in `TerminalCore/Editing/LineEditing.swift` (tested), applied by `CodeTextView` through the multi-cursor path so each is one undo step. The indent unit is detected per file (`IndentStyle.detect`), tabs or the most common space width.
+- **Why:** the editor inserted a literal tab and had none of the line commands; keeping the logic out of the view makes it testable without AppKit.
+
+## Task boxes in the Markdown preview edit the source
+
+- **Decision:** the renderer tags each ☐/☑ with `.markdownTask`; a click on one maps its position among the rendered boxes to the same position in `MarkdownTasks.marks(in:)` (`TerminalCore`, tested: bullets only, outside fenced code) and replaces that one character in the editor, as one undo step. If the two counts differ, or the file is read-only or a render is in flight, it beeps and changes nothing.
+- **Why:** the boxes looked clickable and were not. Matching by position needs no source map from the renderer, and refusing on a count mismatch keeps a click from ever editing the wrong line.
+
+## Overlays follow the zoom; the palette is built on first use
+
+- **Decision:** the suggestion list, the find bar and the command palette size their fonts and rows with `AppTheme.zoomed` (the zoom factor alone, without the chrome's base scale, so they look as before at the default size). `CommandPalette` is created the first time it is opened.
+- **Why:** at a large font size the lists stayed tiny next to the command editor; building the palette at launch cost time for something most sessions open late or never.
+
+## A snippet with no terminal in the tab goes to the nearest terminal tab
+
+- **Decision:** when the active tab has only viewers, the palette's snippet is delivered to the nearest tab that has a terminal, which becomes the selected tab; it beeps only when the window has none.
+- **Why:** it used to beep and discard a snippet the user had just filled in.
+
+## New tabs start in the home folder
+
+- **Decision:** ⌘T opens the tab in `~`, and the files sidebar follows it there. Splits keep the folder of the pane they split, a new window keeps the active folder, and `th carpeta` or ⌘click on a folder still open a tab in that folder.
+- **Why:** the user asked for it: inheriting the folder of whichever tab was active made a new tab start somewhere arbitrary.

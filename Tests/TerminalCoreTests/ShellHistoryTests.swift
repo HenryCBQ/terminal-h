@@ -94,4 +94,11 @@ struct ShellHistoryTests {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
+
+    @Test func oversizedTimestampsDoNotCrash() {
+        let zsh = ShellHistory.parseZsh(Data(": 9223372036854775808:0;ls\n: 1700000000:0;pwd\n".utf8))
+        #expect(zsh.map(\.command).contains("pwd"))
+        let bash = ShellHistory.parseBash(Data("#9223372036854775808\nls\n".utf8))
+        #expect(bash.map(\.command).contains("ls"))
+    }
 }

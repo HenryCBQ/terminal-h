@@ -50,6 +50,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var keyTextAccumulator: [String]?
     var scrollRemainder: CGFloat = 0
     var pressedCell: VTCellPosition?
+    private var liveResizeScheduled = false
+    private static let liveResizeInterval: TimeInterval = 0.05
+    var linkPressSwallowed = false
     var pointerOverLink = false
     var scrollbar = VTScrollbar(total: 0, offset: 0, length: 0)
     var scrollbarVisibleUntil = Date.distantPast
@@ -360,6 +363,21 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        guard inLiveResize else {
+            updateGrid()
+            return
+        }
+        guard !liveResizeScheduled else { return }
+        liveResizeScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.liveResizeInterval) { [weak self] in
+            guard let self else { return }
+            self.liveResizeScheduled = false
+            self.updateGrid()
+        }
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
         updateGrid()
     }
 
@@ -440,7 +458,11 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
-        if accepted { setFocused(false) }
+        if accepted {
+            inputContext?.discardMarkedText()
+            unmarkText()
+            setFocused(false)
+        }
         return accepted
     }
 }

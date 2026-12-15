@@ -4,7 +4,7 @@ import TerminalCore
 struct SidebarActions {
     var openFile: (URL) -> Void
     var insertText: (String) -> Void
-    var changeDirectory: (String) -> Void
+    var changeDirectory: (String) -> Bool
 }
 
 @MainActor

@@ -145,9 +145,14 @@ extension VTSurfaceView {
                 box.glyph, in: cellRect(column: box.column, row: row), light: light,
                 color: color(cell.foreground, faint: cell.attributes.contains(.faint)), context: context)
         }
-        for (column, cell) in cells.enumerated() where isDrawable(cell) {
+        for (column, cell) in cells.enumerated() where isDecorated(cell) {
             drawDecorations(cell, column: column, row: row, in: context)
         }
+    }
+
+    private func isDecorated(_ cell: VTCell) -> Bool {
+        !cell.attributes.isDisjoint(with: [.underline, .strikethrough]) && !cell.attributes.contains(.spacer)
+            && !cell.attributes.contains(.invisible)
     }
 
     private func isDrawable(_ cell: VTCell) -> Bool {
@@ -164,7 +169,6 @@ extension VTSurfaceView {
     }
 
     private func drawDecorations(_ cell: VTCell, column: Int, row: Int, in context: CGContext) {
-        guard cell.attributes.contains(.underline) || cell.attributes.contains(.strikethrough) else { return }
         let rect = cellRect(column: column, row: row, width: cell.attributes.contains(.wide) ? 2 : 1)
         context.setFillColor(color(cell.foreground, faint: cell.attributes.contains(.faint)))
         if cell.attributes.contains(.underline) {

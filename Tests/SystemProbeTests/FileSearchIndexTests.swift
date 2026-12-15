@@ -45,4 +45,24 @@ struct FileSearchIndexTests {
         #expect(snapshot.files.count == 2)
         #expect(!snapshot.isComplete)
     }
+
+    @Test func aSymbolicLinkAsRootIsFollowed() throws {
+        let root = try makeTree()
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)
+        defer {
+            try? FileManager.default.removeItem(at: link)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let paths = Set(FileSearchIndex.scan(link, showsHidden: false).files.map(\.relativePath))
+        #expect(paths == ["src", "src/core", "src/core/main.swift", "src/README.md"])
+    }
+
+    @Test func changesInsideSkippedFoldersDoNotTouchTheIndex() {
+        #expect(FileSearchIndex.isSkipped("/r/.git/objects/ab", under: "/r"))
+        #expect(FileSearchIndex.isSkipped("/r/app/node_modules", under: "/r"))
+        #expect(!FileSearchIndex.isSkipped("/r/src/core", under: "/r"))
+        #expect(!FileSearchIndex.isSkipped("/r", under: "/r"))
+        #expect(!FileSearchIndex.isSkipped("/otro/.git", under: "/r"))
+    }
 }

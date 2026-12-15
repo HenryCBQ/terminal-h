@@ -128,7 +128,7 @@ public struct TableModel {
     }
 
     public func rowsInViewOrder() -> [[String]] {
-        let ordered = Self.order(rows: rows, dataRows: dataRows, sort: sort, filter: "")
+        let ordered = Self.order(rows: rows, dataRows: dataRows, sort: sort, filter: "") ?? Array(dataRows)
         return (headerRow.map { [$0] } ?? []) + ordered.map { rows[$0] }
     }
 
@@ -136,24 +136,38 @@ public struct TableModel {
         column < row.count ? row[column] : ""
     }
 
-    public static func order(rows: [[String]], dataRows: Range<Int>, sort: TableSort?, filter: String) -> [Int] {
+    public static let cancellationStride = 2048
+
+    public static func order(
+        rows: [[String]], dataRows: Range<Int>, sort: TableSort?, filter: String,
+        isCancelled: () -> Bool = { false }
+    ) -> [Int]? {
         var indices = Array(dataRows)
         if !filter.isEmpty {
-            indices = filtered(rows: rows, indices: indices, text: filter)
+            guard let kept = filtered(rows: rows, indices: indices, text: filter, isCancelled: isCancelled) else {
+                return nil
+            }
+            indices = kept
         }
         if let sort {
+            guard !isCancelled() else { return nil }
             indices = sorted(rows: rows, indices: indices, by: sort)
         }
-        return indices
+        return isCancelled() ? nil : indices
     }
 
-    public static func filtered(rows: [[String]], indices: [Int], text: String) -> [Int] {
+    public static func filtered(
+        rows: [[String]], indices: [Int], text: String, isCancelled: () -> Bool = { false }
+    ) -> [Int]? {
         let needle = text.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return indices }
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        return indices.filter { index in
-            rows[index].contains { $0.range(of: needle, options: options) != nil }
+        var kept: [Int] = []
+        for (position, index) in indices.enumerated() {
+            if position.isMultiple(of: cancellationStride), isCancelled() { return nil }
+            if rows[index].contains(where: { $0.range(of: needle, options: options) != nil }) { kept.append(index) }
         }
+        return kept
     }
 
     public static func sorted(rows: [[String]], indices: [Int], by sort: TableSort) -> [Int] {

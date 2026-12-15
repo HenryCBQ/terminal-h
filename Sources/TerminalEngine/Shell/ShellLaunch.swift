@@ -30,6 +30,7 @@ enum ShellLaunchBuilder {
         let shellName = (shell as NSString).lastPathComponent
         var environment = baseEnvironment
         environment["TERM_PROGRAM"] = "terminal-h"
+        environment["SHELL"] = shell
         environment["COLORTERM"] = "truecolor"
         if environment["LANG"]?.isEmpty ?? true { environment["LANG"] = fallbackLanguage }
         if environment["CLICOLOR"] == nil { environment["CLICOLOR"] = "1" }

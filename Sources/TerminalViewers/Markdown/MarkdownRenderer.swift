@@ -182,14 +182,22 @@ struct MarkdownRenderer {
                 item.ordered
                 ? "\(item.ordinal)." : MarkdownStyle.bullets[(context.listDepth - 1) % MarkdownStyle.bullets.count]
             var markerColor = item.ordered ? style.text : style.muted
+            var isTask = false
             if !item.ordered, let task = MarkdownTaskMarker(prefixOf: body.string) {
                 body.deleteCharacters(in: NSRange(location: 0, length: MarkdownTaskMarker.prefixLength))
                 marker = task.isChecked ? MarkdownStyle.checkedBox : MarkdownStyle.uncheckedBox
                 markerColor = task.isChecked ? style.link : style.muted
+                isTask = true
             }
+            let markerStart = output.length
             output.append(
                 NSAttributedString(
                     string: marker + "\t", attributes: [.font: style.bodyFont, .foregroundColor: markerColor]))
+            if isTask {
+                output.addAttribute(
+                    .markdownTask, value: true,
+                    range: NSRange(location: markerStart, length: (marker as NSString).length))
+            }
         }
         output.append(body)
         output.append(NSAttributedString(string: "\n", attributes: [.font: style.bodyFont]))

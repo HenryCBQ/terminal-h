@@ -27,7 +27,9 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static let onlyTerminals = "En tus terminales"
         static let name = "Nombre"
         static let onlyListening = "Con puertos"
-        static let onlyListeningToolTip = "Solo procesos con puertos TCP en escucha"
+        static let onlyListeningToolTip = "Solo procesos con puertos en escucha (TCP o UDP)"
+        static let unknown = "—"
+        static let unknownToolTip = "macOS no deja medir este proceso (es de otro usuario o del sistema)"
         static let network = "Red"
         static let networkToolTip = "Tráfico de red (recibido + enviado)"
         static let cpu = "CPU"
@@ -483,11 +485,13 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         case .network:
             return fillTraffic(cell, total: row.traffic, pids: [row.entry.pid])
         case .cpu:
-            cell.label.stringValue = SystemFormat.cpuPercent(row.entry.cpu)
+            cell.label.stringValue = row.entry.isMeasured ? SystemFormat.cpuPercent(row.entry.cpu) : Copy.unknown
             cell.tone = UsageLevel.cpu(row.entry.cpu)
+            return row.entry.isMeasured ? nil : Copy.unknownToolTip
         case .memory:
-            cell.label.stringValue = ByteFormat.string(row.entry.memory)
+            cell.label.stringValue = row.entry.isMeasured ? ByteFormat.string(row.entry.memory) : Copy.unknown
             cell.tone = UsageLevel.memory(row.entry.memory)
+            return row.entry.isMeasured ? nil : Copy.unknownToolTip
         case .pid: cell.label.stringValue = String(row.entry.pid)
         }
         return nil

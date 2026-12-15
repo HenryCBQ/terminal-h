@@ -207,7 +207,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         reloadFromDisk(force: true)
     }
 
-    private func reloadFromDisk(force: Bool) {
+    private func reloadFromDisk(force: Bool, knownStamp: FileStamp? = nil) {
         if isLoading || reloadInFlight {
             reloadPending = true
             reloadPendingIsForced = reloadPendingIsForced || force
@@ -222,7 +222,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         let task = content.reloadTask(from: url)
         let url = url
         workQueue.async { [weak self] in
-            let stamp = FileStamp.read(url)
+            let stamp = knownStamp ?? FileStamp.read(url)
             let result = Result { try task() }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -349,16 +349,17 @@ public final class FileViewerController: NSViewController, ViewerHost {
     }
 
     private func present(_ prepared: PreparedContent) {
-        var truncatedSize: Int64?
+        var truncated: (size: Int64, shown: Int)?
         switch prepared {
         case .text(_, _, let plan, let fileSize), .table(_, let plan, let fileSize):
-            truncatedSize = plan.isTruncated ? fileSize : nil
+            truncated = plan.isTruncated ? (fileSize, plan.readLength ?? FileLoadPlan.truncatedLength) : nil
         default:
-            truncatedSize = nil
+            truncated = nil
         }
         setBanner(
-            truncatedSize.map {
-                BannerModel(style: .info, message: ViewerCopy.truncatedNotice(fileSize: $0), actions: [])
+            truncated.map {
+                BannerModel(
+                    style: .info, message: ViewerCopy.truncatedNotice(fileSize: $0.size, shown: $0.shown), actions: [])
             },
             slot: .notice)
         switch prepared {
@@ -383,15 +384,15 @@ public final class FileViewerController: NSViewController, ViewerHost {
             install(
                 message(
                     title: ViewerCopy.binaryTitle, detail: CountFormat.byteSize(size),
-                    kind: ViewerCopy.binaryDescription(size: size), offersOpen: true))
+                    kind: ViewerCopy.binaryDescription(size: size)))
         case .failure(let title, let detail, let kind):
             install(message(title: title, detail: detail, kind: kind))
         }
     }
 
-    private func message(title: String, detail: String, kind: String, offersOpen: Bool = true) -> MessageViewer {
+    private func message(title: String, detail: String, kind: String) -> MessageViewer {
         MessageViewer(
-            url: url, title: title, detail: detail, kindDescription: kind, offersOpen: offersOpen, theme: theme)
+            url: url, title: title, detail: detail, kindDescription: kind, theme: theme)
     }
 
     private func install(_ newContent: ViewerContent) {
@@ -437,14 +438,14 @@ public final class FileViewerController: NSViewController, ViewerHost {
             break
         case .reload:
             isMissing = false
-            reloadFromDisk(force: false)
+            reloadFromDisk(force: false, knownStamp: current)
         case .warn:
             isMissing = false
             let actions = [
                 BannerAction(title: ViewerCopy.reload) { [weak self] in self?.reloadFromDisk() },
                 BannerAction(title: ViewerCopy.keepMine) { [weak self] in
                     guard let self else { return }
-                    self.acknowledgedStamp = FileStamp.read(self.url)
+                    self.acknowledgedStamp = current
                     self.setBanner(nil, slot: .disk)
                 },
             ]

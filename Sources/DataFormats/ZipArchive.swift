@@ -106,8 +106,6 @@ public struct ZipArchive: Sendable {
         self.entries = Dictionary(parsed.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    var remainingBudget: Int { budget.remainingBytes }
-
     public func data(for name: String) throws -> Data {
         guard let entry = entries[name] else { throw ZipError.missing(name) }
         guard entry.flags & Layout.encryptedFlag == 0 else { throw ZipError.encrypted }

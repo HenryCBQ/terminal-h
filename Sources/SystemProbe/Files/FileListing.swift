@@ -20,6 +20,11 @@ public struct FileEntry: Equatable, Sendable {
     }
 
     public var isExpandable: Bool { isDirectory && !isPackage }
+
+    public func describesSameItem(as other: FileEntry) -> Bool {
+        name == other.name && url == other.url && isDirectory == other.isDirectory && isPackage == other.isPackage
+            && isSymbolicLink == other.isSymbolicLink
+    }
 }
 
 public enum FileNameOrdering {

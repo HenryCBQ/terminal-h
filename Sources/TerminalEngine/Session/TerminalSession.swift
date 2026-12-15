@@ -42,6 +42,7 @@ final class TerminalSession {
     private var cachedForeground: (process: RunningProcess?, sampledAt: Date)?
     private let titleLock = NSLock()
     private var pendingTitle: String?
+    private var bellPending = false
     private(set) var isClosed = false
     private(set) var workingDirectory: String?
 
@@ -132,6 +133,10 @@ final class TerminalSession {
         guard pty == nil, !isClosed else { return }
         resize(grid)
         let terminal = terminal
+        guard FileManager.default.isExecutableFile(atPath: launch.path) else {
+            feedLocally("terminal-h: no se pudo iniciar \(launch.path): no existe o no es ejecutable\r\n")
+            return
+        }
         guard
             let pty = PseudoTerminal(
                 launch: launch, columns: grid.columns, rows: grid.rows, queue: ioQueue,
@@ -216,7 +221,7 @@ final class TerminalSession {
             Self.clearSequence.withUnsafeBytes { terminal.feed($0) }
             self?.onOutput?()
         }
-        write([Self.formFeed])
+        if pty?.readsWholeLines == false { write([Self.formFeed]) }
     }
 
     func reportFocus(_ focused: Bool) {
@@ -284,7 +289,9 @@ final class TerminalSession {
     }
 
     private func wireTerminal() {
-        terminal.onRenderHoldEnded = { [weak self] in self?.onOutput?() }
+        terminal.onRenderHoldEnded = { [weak self] in
+            DispatchQueue.main.async { self?.onOutput?() }
+        }
         terminal.onTitleChanged = { [weak self] title in self?.enqueueTitle(title) }
         terminal.onWorkingDirectoryChanged = { [weak self] path in
             let resolved = Self.resolvedDirectory(path)
@@ -294,11 +301,24 @@ final class TerminalSession {
                 self.delegate?.sessionDidChangeWorkingDirectory(resolved)
             }
         }
-        terminal.onBell = { [weak self] in
-            DispatchQueue.main.async { self?.delegate?.sessionDidRingBell() }
-        }
+        terminal.onBell = { [weak self] in self?.enqueueBell() }
         terminal.onClipboardWrite = { [weak self] text in
             DispatchQueue.main.async { self?.clipboard?.write(text) }
+        }
+    }
+
+    private func enqueueBell() {
+        titleLock.lock()
+        let scheduled = bellPending
+        bellPending = true
+        titleLock.unlock()
+        guard !scheduled else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.titleLock.lock()
+            self.bellPending = false
+            self.titleLock.unlock()
+            self.delegate?.sessionDidRingBell()
         }
     }
 
@@ -321,10 +341,16 @@ final class TerminalSession {
     }
 
     static func resolvedDirectory(_ path: String) -> String {
-        guard let url = URL(string: path), ["file", "kitty-shell-cwd"].contains(url.scheme?.lowercased()) else {
-            return path
-        }
-        return url.path.isEmpty ? path : url.path
+        if let raw = pathAfterHost(path, scheme: "kitty-shell-cwd://") { return raw }
+        if let encoded = pathAfterHost(path, scheme: "file://") { return encoded.removingPercentEncoding ?? encoded }
+        return path
+    }
+
+    private static func pathAfterHost(_ text: String, scheme: String) -> String? {
+        guard text.count > scheme.count, text.prefix(scheme.count).lowercased() == scheme else { return nil }
+        let rest = text.dropFirst(scheme.count)
+        guard let slash = rest.firstIndex(of: "/") else { return nil }
+        return String(rest[slash...])
     }
 
     private static func loginShell() -> String? {

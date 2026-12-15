@@ -18,6 +18,7 @@ final class ViewerHeaderBar: NSView {
     private let divider = NSBox()
     private var theme: ViewerTheme
     private var fileName = ""
+    private var fileURL: URL?
     private var isDirty = false
 
     init(theme: ViewerTheme) {
@@ -76,8 +77,43 @@ final class ViewerHeaderBar: NSView {
 
     func configure(url: URL) {
         fileName = url.lastPathComponent
+        fileURL = url
+        let path = (url.path as NSString).abbreviatingWithTildeInPath
+        nameLabel.toolTip = path
+        iconView.toolTip = path
+        let menu = NSMenu()
+        let items: [(String, Selector)] = [
+            (ViewerCopy.copyPath, #selector(copyPath)), (ViewerCopy.revealInFinder, #selector(revealInFinder)),
+            (ViewerCopy.openWithDefaultApp, #selector(openWithDefaultApp)),
+        ]
+        for (title, action) in items {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        self.menu = menu
         iconView.image = NSWorkspace.shared.icon(forFile: url.path)
         refreshName()
+    }
+
+    @objc private func copyPath() {
+        guard let fileURL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(fileURL.path, forType: .string)
+    }
+
+    @objc private func revealInFinder() {
+        guard let fileURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+    }
+
+    @objc private func openWithDefaultApp() {
+        guard let fileURL else { return }
+        if LaunchSafety.mustRevealInsteadOfOpening(fileURL) {
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+        } else {
+            NSWorkspace.shared.open(fileURL)
+        }
     }
 
     func setDirty(_ dirty: Bool) {

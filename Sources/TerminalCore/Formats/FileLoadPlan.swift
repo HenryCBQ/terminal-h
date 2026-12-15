@@ -4,6 +4,7 @@ public struct FileLoadPlan: Equatable, Sendable {
     public static let largeFileThreshold: Int64 = 50 * 1024 * 1024
     public static let truncatedLength = 2 * 1024 * 1024
     public static let fullHighlightLimit = 2 * 1024 * 1024
+    public static let truncatedTableLength = 32 * 1024 * 1024
 
     public let readLength: Int?
     public let isTruncated: Bool
@@ -13,7 +14,9 @@ public struct FileLoadPlan: Equatable, Sendable {
         self.isTruncated = isTruncated
     }
 
-    public static func plan(fileSize: Int64, isTextual: Bool) -> FileLoadPlan {
+    public static func plan(fileSize: Int64, isTextual: Bool, truncatedLength: Int = truncatedLength)
+        -> FileLoadPlan
+    {
         guard isTextual, fileSize > largeFileThreshold else {
             return FileLoadPlan(readLength: nil, isTruncated: false)
         }

@@ -3,6 +3,7 @@ import Foundation
 struct MarkdownScanner {
     private static let maximumHeadingLevel = 6
     private static let fenceLength = 3
+    private static let maximumInlineSpan = 4096
 
     private struct Fence {
         let marker: UInt16
@@ -146,19 +147,20 @@ struct MarkdownScanner {
         var index = start
         while index < end {
             let unit = units[index]
+            let reach = min(end, index + Self.maximumInlineSpan)
             switch unit {
             case CodeUnit.backslash:
                 index += 2
             case CodeUnit.backtick:
-                index = codeSpan(at: index, end: end)
+                index = codeSpan(at: index, end: reach)
             case CodeUnit.asterisk, CodeUnit.underscore:
-                index = emphasis(at: index, end: end)
+                index = emphasis(at: index, end: reach)
             case CodeUnit.bang where index + 1 < end && units[index + 1] == CodeUnit.openBracket:
-                index = link(at: index + 1, start: index, end: end)
+                index = link(at: index + 1, start: index, end: reach)
             case CodeUnit.openBracket:
-                index = link(at: index, start: index, end: end)
+                index = link(at: index, start: index, end: reach)
             case CodeUnit.less:
-                index = autolink(at: index, end: end)
+                index = autolink(at: index, end: reach)
             default:
                 index += 1
             }

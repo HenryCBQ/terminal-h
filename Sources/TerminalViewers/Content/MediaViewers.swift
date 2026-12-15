@@ -45,15 +45,51 @@ final class CheckerboardView: NSView {
     }
 }
 
+final class ZoomScrollView: NSScrollView {
+    var onZoomKey: ((ImageViewer.ZoomStep) -> Void)?
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self,
+            event.modifierFlags.intersection([.command, .option, .control]) == .command,
+            let key = event.charactersIgnoringModifiers
+        else { return super.performKeyEquivalent(with: event) }
+        switch key {
+        case "+", "=": onZoomKey?(.zoomIn)
+        case "-": onZoomKey?(.zoomOut)
+        case "0": onZoomKey?(.fit)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+}
+
 final class ImageViewer: NSObject, ViewerContent {
     enum Layout {
         static let minimumMagnification: CGFloat = 0.02
         static let maximumMagnification: CGFloat = 32
         static let fitMargin: CGFloat = 24
+        static let zoomFactor: CGFloat = 1.25
+    }
+
+    enum ZoomStep {
+        case zoomIn
+        case zoomOut
+        case fit
+        case actualSize
     }
 
     let view: NSView
-    private let scrollView = NSScrollView()
+    private let scrollView = ZoomScrollView()
+    private let zoomLabel = ViewerControls.label()
+    private lazy var zoomControls: [NSView] = [
+        zoomLabel,
+        ViewerControls.button("−", target: self, action: #selector(zoomOutPressed)),
+        ViewerControls.button("+", target: self, action: #selector(zoomInPressed)),
+        ViewerControls.button(ViewerCopy.zoomToFit, target: self, action: #selector(fitPressed)),
+        ViewerControls.button(ViewerCopy.actualSize, target: self, action: #selector(actualSizePressed)),
+    ]
     private let board = CheckerboardView()
     private let imageView = NSImageView()
     private var pixelSize: NSSize
@@ -78,6 +114,7 @@ final class ImageViewer: NSObject, ViewerContent {
         imageView.autoresizingMask = [.width, .height]
         board.addSubview(imageView)
         scrollView.documentView = board
+        scrollView.onZoomKey = { [weak self] step in self?.zoom(step) }
         show(image)
         apply(theme: theme)
         scrollView.postsFrameChangedNotifications = true
@@ -101,6 +138,47 @@ final class ImageViewer: NSObject, ViewerContent {
     }
 
     var focusView: NSView? { scrollView }
+
+    var accessoryViews: [NSView] {
+        zoomControls[1].toolTip = ViewerCopy.zoomOut
+        zoomControls[2].toolTip = ViewerCopy.zoomIn
+        return zoomControls
+    }
+
+    @objc private func zoomInPressed() { zoom(.zoomIn) }
+
+    @objc private func zoomOutPressed() { zoom(.zoomOut) }
+
+    @objc private func fitPressed() { zoom(.fit) }
+
+    @objc private func actualSizePressed() { zoom(.actualSize) }
+
+    func zoom(_ step: ZoomStep) {
+        switch step {
+        case .fit:
+            userZoomed = false
+            fitIfNeeded()
+            return
+        case .actualSize:
+            setMagnification(1)
+        case .zoomIn:
+            setMagnification(scrollView.magnification * Layout.zoomFactor)
+        case .zoomOut:
+            setMagnification(scrollView.magnification / Layout.zoomFactor)
+        }
+        userZoomed = true
+    }
+
+    private func setMagnification(_ value: CGFloat) {
+        let clamped = min(max(value, Layout.minimumMagnification), Layout.maximumMagnification)
+        let visible = scrollView.documentVisibleRect
+        scrollView.setMagnification(clamped, centeredAt: NSPoint(x: visible.midX, y: visible.midY))
+        updateZoomLabel()
+    }
+
+    private func updateZoomLabel() {
+        zoomLabel.stringValue = ViewerCopy.zoomPercent(scrollView.magnification)
+    }
 
     func reloadTask(from url: URL) -> ViewerReload {
         { [weak self] in
@@ -139,6 +217,7 @@ final class ImageViewer: NSObject, ViewerContent {
 
     @objc private func userDidMagnify() {
         userZoomed = true
+        updateZoomLabel()
     }
 
     private func fitIfNeeded() {
@@ -149,6 +228,7 @@ final class ImageViewer: NSObject, ViewerContent {
         let fit = min(
             (available.width - Layout.fitMargin) / size.width, (available.height - Layout.fitMargin) / size.height)
         scrollView.magnification = max(Layout.minimumMagnification, min(1, fit))
+        updateZoomLabel()
     }
 
     static func pixelSize(of image: NSImage) -> NSSize {
@@ -160,9 +240,19 @@ final class ImageViewer: NSObject, ViewerContent {
     }
 }
 
-final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
+final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate, NSSearchFieldDelegate {
+    enum Layout {
+        static let searchWidth: CGFloat = 170
+    }
+
     let view: NSView
     private let pdfView = PDFView()
+    private let pageLabel = ViewerControls.label()
+    private let matchLabel = ViewerControls.label()
+    private let searchField = NSSearchField()
+    private var matches: [PDFSelection] = []
+    private var matchIndex = 0
+    private var searchedText = ""
 
     init?(url: URL, theme: ViewerTheme) {
         guard let document = PDFDocument(url: url) else { return nil }
@@ -173,7 +263,24 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
         pdfView.displaysPageBreaks = true
         pdfView.document = document
         pdfView.delegate = self
+        searchField.placeholderString = ViewerCopy.pdfSearchPlaceholder
+        searchField.controlSize = .small
+        searchField.font = .systemFont(ofSize: ViewerControls.fontSize)
+        searchField.sendsSearchStringImmediately = false
+        searchField.sendsWholeSearchString = true
+        searchField.target = self
+        searchField.action = #selector(searchSubmitted)
+        searchField.delegate = self
+        searchField.widthAnchor.constraint(equalToConstant: Layout.searchWidth).isActive = true
+        matchLabel.isHidden = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
         apply(theme: theme)
+        updatePageLabel()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
@@ -190,6 +297,80 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
 
     var focusView: NSView? { pdfView }
 
+    var accessoryViews: [NSView] { [pageLabel, matchLabel, searchField] }
+
+    func performFind(_ action: NSTextFinder.Action) -> Bool {
+        switch action {
+        case .showFindInterface:
+            view.window?.makeFirstResponder(searchField)
+        case .nextMatch:
+            step(by: 1)
+        case .previousMatch:
+            step(by: -1)
+        default:
+            return false
+        }
+        return true
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        searchField.stringValue = ""
+        search("")
+        view.window?.makeFirstResponder(pdfView)
+        return true
+    }
+
+    @objc private func searchSubmitted() {
+        let text = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text == searchedText, !matches.isEmpty {
+            step(by: 1)
+        } else {
+            search(text)
+        }
+    }
+
+    private func search(_ text: String) {
+        searchedText = text
+        matches = text.isEmpty ? [] : pdfView.document?.findString(text, withOptions: [.caseInsensitive]) ?? []
+        matchIndex = 0
+        pdfView.highlightedSelections = matches.isEmpty ? nil : matches
+        matchLabel.isHidden = text.isEmpty
+        showMatch()
+    }
+
+    private func step(by offset: Int) {
+        guard !matches.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        matchIndex = (matchIndex + offset + matches.count) % matches.count
+        showMatch()
+    }
+
+    private func showMatch() {
+        matchLabel.stringValue = ViewerCopy.pdfMatches(matches.isEmpty ? 0 : matchIndex + 1, of: matches.count)
+        guard matches.indices.contains(matchIndex) else {
+            pdfView.clearSelection()
+            return
+        }
+        let selection = matches[matchIndex]
+        pdfView.setCurrentSelection(selection, animate: true)
+        pdfView.go(to: selection)
+    }
+
+    @objc private func pageChanged() {
+        updatePageLabel()
+    }
+
+    private func updatePageLabel() {
+        guard let document = pdfView.document, let page = pdfView.currentPage else {
+            pageLabel.stringValue = ""
+            return
+        }
+        pageLabel.stringValue = ViewerCopy.pdfPage(document.index(for: page) + 1, of: document.pageCount)
+    }
+
     func reloadTask(from url: URL) -> ViewerReload {
         { [weak self] in
             guard let document = PDFDocument(url: url) else { throw ViewerError(message: ViewerCopy.pdfErrorDetail) }
@@ -203,6 +384,8 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate {
         if let page, let target = document.page(at: min(page, document.pageCount - 1)) {
             pdfView.go(to: target)
         }
+        search(searchedText)
+        updatePageLabel()
     }
 
     func apply(theme: ViewerTheme) {
@@ -226,7 +409,7 @@ final class MessageViewer: NSObject, ViewerContent {
     private let titleLabel: NSTextField
     private let detailLabel: NSTextField
 
-    init(url: URL, title: String, detail: String, kindDescription: String, offersOpen: Bool, theme: ViewerTheme) {
+    init(url: URL, title: String, detail: String, kindDescription: String, theme: ViewerTheme) {
         self.url = url
         self.kindDescription = kindDescription
         revealsInstead = LaunchSafety.mustRevealInsteadOfOpening(url)
@@ -243,14 +426,10 @@ final class MessageViewer: NSObject, ViewerContent {
         detailLabel.font = .systemFont(ofSize: Layout.detailSize)
         detailLabel.alignment = .center
         detailLabel.preferredMaxLayoutWidth = Layout.maximumWidth
-        var views: [NSView] = [icon, titleLabel, detailLabel]
-        if offersOpen {
-            let title = revealsInstead ? ViewerCopy.revealInFinder : ViewerCopy.openWithDefaultApp
-            let button = NSButton(title: title, target: self, action: #selector(openExternally))
-            button.bezelStyle = .push
-            views.append(button)
-        }
-        let stack = NSStackView(views: views)
+        let buttonTitle = revealsInstead ? ViewerCopy.revealInFinder : ViewerCopy.openWithDefaultApp
+        let button = NSButton(title: buttonTitle, target: self, action: #selector(openExternally))
+        button.bezelStyle = .push
+        let stack = NSStackView(views: [icon, titleLabel, detailLabel, button])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = Layout.spacing

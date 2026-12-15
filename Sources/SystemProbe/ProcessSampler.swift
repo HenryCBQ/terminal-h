@@ -10,10 +10,11 @@ public struct ProcessEntry: Equatable, Sendable {
     public let threads: Int
     public let path: String
     public let uid: uid_t
+    public let isMeasured: Bool
 
     public init(
         pid: Int32, parentPID: Int32, name: String, user: String, cpu: Double, memory: UInt64, threads: Int,
-        path: String = "", uid: uid_t = 0
+        path: String = "", uid: uid_t = 0, isMeasured: Bool = true
     ) {
         self.pid = pid
         self.parentPID = parentPID
@@ -24,6 +25,7 @@ public struct ProcessEntry: Equatable, Sendable {
         self.threads = threads
         self.path = path
         self.uid = uid
+        self.isMeasured = isMeasured
     }
 }
 
@@ -120,7 +122,7 @@ public final class ProcessSampler {
             return ProcessEntry(
                 pid: pid, parentPID: reading.parentPID, name: name.display, user: userName(reading.uid), cpu: cpu,
                 memory: reading.task?.pti_resident_size ?? 0, threads: Int(reading.task?.pti_threadnum ?? 0),
-                path: name.path, uid: reading.uid)
+                path: name.path, uid: reading.uid, isMeasured: reading.task != nil)
         }
         previousTimes = times
         cachedNames = names

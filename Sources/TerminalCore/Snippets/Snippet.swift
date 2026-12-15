@@ -30,16 +30,10 @@ public struct Snippet: Codable, Hashable, Sendable {
         }
     }
 
-    private enum QuoteContext {
-        case none
-        case single
-        case double
-    }
-
     private static let rawMarker = "*"
 
     private static let placeholderPattern = try! NSRegularExpression(
-        pattern: #"\{\{\s*([^}:]+?)\s*(?::([^}]*))?\}\}"#
+        pattern: #"\{\{\s*([\p{L}\p{N}_][\p{L}\p{N}_ \-]*?\*?)\s*(?::([^}]*))?\}\}"#
     )
 
     private var placeholderMatches: [NSTextCheckingResult] {
@@ -89,14 +83,14 @@ public struct Snippet: Codable, Hashable, Sendable {
         let text = command as NSString
         var output = ""
         var cursor = 0
-        var context = QuoteContext.none
+        var quoting = ShellQuoteTracker()
         for match in placeholderMatches {
             let literal = text.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
             output += literal
-            context = Self.advance(context, over: literal)
+            quoting.advance(over: literal)
             let parsed = Self.parseName(text.substring(with: match.range(at: 1)))
             if let value = values[parsed.name] {
-                output += parsed.isRaw ? value : Self.quote(value, in: context)
+                output += parsed.isRaw ? value : Self.quote(value, in: quoting.context)
             } else {
                 output += text.substring(with: match.range)
             }
@@ -105,38 +99,14 @@ public struct Snippet: Codable, Hashable, Sendable {
         return output + text.substring(from: cursor)
     }
 
-    private static func advance(_ start: QuoteContext, over literal: String) -> QuoteContext {
-        var context = start
-        var escaped = false
-        for character in literal {
-            if escaped {
-                escaped = false
-                continue
-            }
-            switch (context, character) {
-            case (.single, "'"): context = .none
-            case (.single, _): break
-            case (_, "\\"): escaped = true
-            case (.none, "'"): context = .single
-            case (.none, "\""): context = .double
-            case (.double, "\""): context = .none
-            default: break
-            }
-        }
-        return context
-    }
-
-    private static func quote(_ value: String, in context: QuoteContext) -> String {
+    private static func quote(_ value: String, in context: ShellQuoteTracker.Context) -> String {
         switch context {
         case .single:
-            return value.replacingOccurrences(of: "'", with: #"'\''"#)
+            return ShellQuoting.insideSingleQuotes(value)
         case .double:
-            var output = ""
-            for character in value {
-                if "\\\"$`".contains(character) { output.append("\\") }
-                output.append(character)
-            }
-            return output
+            return ShellQuoting.insideDoubleQuotes(value)
+        case .ansiC:
+            return ShellQuoting.insideAnsiCQuotes(value)
         case .none:
             if value == "~" { return value }
             if value.hasPrefix("~/") { return "~/" + ShellQuoting.escape(String(value.dropFirst(2))) }

@@ -19,10 +19,28 @@ final class DataColumn: NSTableColumn {
 final class DataCellView: NSTableCellView {
     enum Layout {
         static let horizontalInset: CGFloat = 6
+        static let activeInset: CGFloat = 1
+        static let activeLineWidth: CGFloat = 1.5
     }
 
     let field = NSTextField(labelWithString: "")
     var styleGeneration = -1
+    var activeColor: NSColor = .controlAccentColor
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard isActive else { return }
+        activeColor.setStroke()
+        let path = NSBezierPath(rect: bounds.insetBy(dx: Layout.activeInset, dy: Layout.activeInset))
+        path.lineWidth = Layout.activeLineWidth
+        path.stroke()
+    }
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -64,14 +82,34 @@ final class DataRowView: NSTableRowView {
 final class DataTableView: NSTableView {
     var ownUndoManager: UndoManager?
     var onCopy: (() -> Bool)?
+    var onPaste: (() -> Bool)?
+    var onKey: ((NSEvent) -> Bool)?
+    var onPress: ((Int, Int) -> Void)?
+    var canPaste: () -> Bool = { false }
 
     @objc func copy(_ sender: Any?) {
         if onCopy?() != true { NSSound.beep() }
     }
 
+    @objc func paste(_ sender: Any?) {
+        if onPaste?() != true { NSSound.beep() }
+    }
+
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(copy(_:)) { return !selectedRowIndexes.isEmpty }
+        if item.action == #selector(paste(_:)) { return canPaste() }
         return super.validateUserInterfaceItem(item)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
+        super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        onPress?(row(at: point), column(at: point))
+        super.mouseDown(with: event)
     }
 
     override var undoManager: UndoManager? {

@@ -8,7 +8,8 @@ struct SuggestionItem: Equatable {
 }
 
 final class SuggestionListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    static let rowHeight: CGFloat = 26
+    static var rowHeight: CGFloat { AppTheme.zoomed(26) }
+    private static let chromeHeight: CGFloat = 30
     static let maximumRows = 8
 
     var onChoose: ((Int) -> Void)?
@@ -20,7 +21,7 @@ final class SuggestionListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
 
     var preferredHeight: CGFloat {
-        CGFloat(min(max(items.count, 1), Self.maximumRows)) * Self.rowHeight + 30
+        CGFloat(min(max(items.count, 1), Self.maximumRows)) * Self.rowHeight + Self.chromeHeight
     }
 
     var selectedIndex: Int { table.selectedRow }
@@ -79,6 +80,8 @@ final class SuggestionListView: NSView, NSTableViewDataSource, NSTableViewDelega
     func show(title: String, items newItems: [SuggestionItem], font newFont: NSFont) {
         header.stringValue = title
         items = newItems
+        table.rowHeight = Self.rowHeight
+        header.font = .systemFont(ofSize: AppTheme.zoomed(10.5), weight: .semibold)
         font = NSFont(descriptor: newFont.fontDescriptor, size: max(newFont.pointSize - 0.5, 11)) ?? newFont
         table.reloadData()
         if !items.isEmpty {
@@ -133,6 +136,17 @@ final class SuggestionCell: NSView {
         needsDisplay = true
     }
 
+    override func isAccessibilityElement() -> Bool { true }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+
+    override func accessibilityLabel() -> String? {
+        guard let item else { return nil }
+        return item.detail.isEmpty ? item.title : item.title + ", " + item.detail
+    }
+
+    override func isAccessibilitySelected() -> Bool { isSelected }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let item else { return }
         if isSelected {
@@ -141,7 +155,7 @@ final class SuggestionCell: NSView {
         }
         var x: CGFloat = 10
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: AppTheme.zoomed(10), weight: .medium))
         {
             let tinted = image.tinted(item.isWarning ? AppTheme.danger : AppTheme.muted)
             tinted.draw(
@@ -152,7 +166,7 @@ final class SuggestionCell: NSView {
         }
         let detail = NSAttributedString(
             string: item.detail,
-            attributes: [.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: AppTheme.muted])
+            attributes: [.font: NSFont.systemFont(ofSize: AppTheme.zoomed(10.5)), .foregroundColor: AppTheme.muted])
         let detailWidth = item.detail.isEmpty ? 0 : detail.size().width + 12
         let title = NSAttributedString(
             string: item.title.replacingOccurrences(of: "\n", with: " ⏎ "),

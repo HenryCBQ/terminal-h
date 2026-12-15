@@ -11,6 +11,9 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let folderSymbolSize: CGFloat = 14
         static let spacing: CGFloat = 6
         static let gitDelay: TimeInterval = 1
+        static let nameFieldSize = NSSize(width: 260, height: 24)
+        static let gitMaximumWait: TimeInterval = 5
+        static let indexRebuildDelay: TimeInterval = 1.5
     }
 
     private enum Copy {
@@ -39,6 +42,13 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let search = "Buscar archivos"
         static let searching = "Buscando…"
         static let noResults = "Sin resultados"
+        static let newFile = "Nuevo archivo…"
+        static let newFolder = "Nueva carpeta…"
+        static let rename = "Renombrar…"
+        static let trash = "Mover a la papelera"
+        static let accept = "Aceptar"
+        static let cancel = "Cancelar"
+        static let noResultsPartial = "Sin resultados en los primeros elementos indexados"
 
         static func gitLetter(_ change: GitChange) -> String {
             switch change {
@@ -70,7 +80,8 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private var palette: ThemePalette
     private let actions: SidebarActions
-    private let outline = NSOutlineView()
+    private let outline = FilesOutlineView()
+    private var expandedBeforeSearch: [String]?
     private let folderIcon = NSImageView()
     private let folderLabel = PanelStyle.label(font: PanelStyle.font(PanelStyle.rowFontSize, weight: .semibold))
     private let placeholder = PanelStyle.label(font: PanelStyle.font(PanelStyle.rowFontSize))
@@ -90,8 +101,36 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var searchModel: FileSearchModel?
     private var indexGeneration = 0
     private var isIndexing = false
+    private var indexIsStale = false
+    private var indexRebuildScheduled = false
     private var searchGeneration = 0
     private var searchResults: [FileNode]?
+    private var searchTicket: SearchTicket?
+
+    private final class SearchTicket: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+    }
+
+    private enum KeyCode {
+        static let returnKey: UInt16 = 36
+        static let space: UInt16 = 49
+        static let delete: UInt16 = 51
+        static let escape: UInt16 = 53
+        static let enter: UInt16 = 76
+    }
 
     private var root: FileNode?
     private var rootPath: String?
@@ -107,6 +146,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private var gitStatus: GitStatusSnapshot?
     private var gitWatcher: FileSystemWatcher?
     private var gitRefresh: DispatchWorkItem?
+    private var gitRefreshWaitingSince: Date?
 
     init(palette: ThemePalette, actions: SidebarActions) {
         self.palette = palette
@@ -190,6 +230,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         outline.delegate = self
         outline.target = self
         outline.doubleAction = #selector(doubleClicked)
+        outline.onKey = { [weak self] event in self?.handleKey(event) ?? false }
         outline.setDraggingSourceOperationMask(.copy, forLocal: false)
         outline.setDraggingSourceOperationMask(.copy, forLocal: true)
         let menu = NSMenu()
@@ -269,9 +310,11 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         rootPath = Self.standardized(path)
         root = nil
         needsRootLoad = true
-        invalidateSearchIndex()
-        searchResults = nil
         if isViewLoaded { searchField.stringValue = "" }
+        searchGeneration += 1
+        resetSearchIndex()
+        searchResults = nil
+        expandedBeforeSearch = nil
         if isViewLoaded {
             outline.reloadData()
             renderHeader()
@@ -305,7 +348,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private func refresh(_ change: FileSystemWatcher.Change) {
         guard let root, root.children != nil else { return }
-        invalidateSearchIndex()
+        markSearchIndexStale(after: change, under: root.resolvedPath)
         scheduleGitRefresh(after: Layout.gitDelay)
         switch change {
         case .everything:
@@ -379,24 +422,36 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         gitWatcher = nil
         gitRefresh?.cancel()
         gitRefresh = nil
+        gitRefreshWaitingSince = nil
     }
 
     private func scheduleGitRefresh(after delay: TimeInterval) {
         gitRefresh?.cancel()
-        guard isActive, let rootPath else { return }
+        guard isActive, let rootPath else {
+            gitRefreshWaitingSince = nil
+            return
+        }
+        let waitingSince = gitRefreshWaitingSince ?? Date()
+        gitRefreshWaitingSince = waitingSince
+        let remaining = max(0, Layout.gitMaximumWait - Date().timeIntervalSince(waitingSince))
         let token = generation
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            self.gitRefreshWaitingSince = nil
             self.gitQueue.async { [weak self] in
-                let snapshot = GitStatusProbe.status(of: rootPath)
+                let reading = GitStatusProbe.read(rootPath)
                 DispatchQueue.main.async {
                     guard let self, token == self.generation, self.isActive else { return }
-                    self.apply(gitStatus: snapshot)
+                    switch reading {
+                    case .snapshot(let snapshot): self.apply(gitStatus: snapshot)
+                    case .notARepository: self.apply(gitStatus: nil)
+                    case .unavailable: break
+                    }
                 }
             }
         }
         gitRefresh = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(delay, remaining), execute: work)
     }
 
     private func apply(gitStatus snapshot: GitStatusSnapshot?) {
@@ -479,7 +534,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private func renderPlaceholder() {
         let message: String? =
             if let searchResults {
-                searchResults.isEmpty ? (isIndexing ? Copy.searching : Copy.noResults) : nil
+                searchResults.isEmpty ? emptySearchMessage : nil
             } else if isSearching {
                 Copy.searching
             } else if rootPath == nil {
@@ -503,10 +558,41 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     @objc private func goHere() {
         let selected = outline.selectedRow >= 0 ? outline.item(atRow: outline.selectedRow) as? FileNode : nil
         if let selected {
-            actions.changeDirectory(Self.directory(of: selected))
+            changeTerminalDirectory(to: Self.directory(of: selected))
         } else if let rootPath {
-            actions.changeDirectory(rootPath)
+            changeTerminalDirectory(to: rootPath)
         }
+    }
+
+    private func changeTerminalDirectory(to path: String) {
+        if !actions.changeDirectory(path) { NSSound.beep() }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let node = outline.selectedRow >= 0 ? outline.item(atRow: outline.selectedRow) as? FileNode : nil
+        switch (event.keyCode, flags) {
+        case (KeyCode.returnKey, []), (KeyCode.enter, []):
+            guard let node else { return false }
+            open(node)
+        case (KeyCode.space, []):
+            guard let node else { return false }
+            if node.isExpandable, searchResults == nil {
+                if outline.isItemExpanded(node) { outline.collapseItem(node) } else { outline.expandItem(node) }
+            } else {
+                open(node)
+            }
+        case (KeyCode.escape, []):
+            guard isSearching else { return false }
+            searchField.stringValue = ""
+            searchChanged()
+        case (KeyCode.delete, .command):
+            guard let node, node.searchHint == nil else { return false }
+            moveToTrash(node)
+        default:
+            return false
+        }
+        return true
     }
 
     private static func directory(of node: FileNode) -> String {
@@ -520,7 +606,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     private func open(_ node: FileNode) {
         if node.isExpandable {
-            actions.changeDirectory(node.url.path)
+            if !actions.changeDirectory(node.url.path) { setRoot(node.url.path) }
         } else if node.entry.isPackage {
             NSWorkspace.shared.open(node.url)
         } else {
@@ -560,7 +646,103 @@ final class FilesPanelController: NSViewController, SidebarPanel {
 
     @objc private func goToFolder(_ sender: NSMenuItem) {
         guard let node = sender.representedObject as? FileNode else { return }
-        actions.changeDirectory(Self.directory(of: node))
+        changeTerminalDirectory(to: Self.directory(of: node))
+    }
+
+    private func targetDirectory(for node: FileNode?) -> URL? {
+        if let node { return URL(fileURLWithPath: Self.directory(of: node), isDirectory: true) }
+        return rootPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    private func askForName(title: String, initial: String, then action: @escaping (String) -> Void) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        let field = NSTextField(frame: NSRect(origin: .zero, size: Layout.nameFieldSize))
+        field.stringValue = initial
+        alert.accessoryView = field
+        alert.addButton(withTitle: Copy.accept)
+        alert.addButton(withTitle: Copy.cancel)
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { response in
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard response == .alertFirstButtonReturn, !name.isEmpty, !name.contains("/"), name != initial else {
+                return
+            }
+            action(name)
+        }
+    }
+
+    private func report(_ error: Error) {
+        guard let window = view.window else { return }
+        let alert = NSAlert(error: error)
+        alert.beginSheetModal(for: window)
+    }
+
+    private func refreshAfterFileOperation() {
+        relist(root?.loadedDirectories() ?? [])
+    }
+
+    @objc private func newFile(_ sender: NSMenuItem) {
+        guard let directory = targetDirectory(for: sender.representedObject as? FileNode) else { return }
+        askForName(title: Copy.newFile, initial: "") { [weak self] name in
+            let url = directory.appendingPathComponent(name)
+            guard !FileManager.default.fileExists(atPath: url.path) else {
+                NSSound.beep()
+                return
+            }
+            do {
+                try Data().write(to: url, options: .withoutOverwriting)
+                self?.refreshAfterFileOperation()
+                self?.actions.openFile(url)
+            } catch {
+                self?.report(error)
+            }
+        }
+    }
+
+    @objc private func newFolder(_ sender: NSMenuItem) {
+        guard let directory = targetDirectory(for: sender.representedObject as? FileNode) else { return }
+        askForName(title: Copy.newFolder, initial: "") { [weak self] name in
+            do {
+                try FileManager.default.createDirectory(
+                    at: directory.appendingPathComponent(name, isDirectory: true), withIntermediateDirectories: false)
+                self?.refreshAfterFileOperation()
+            } catch {
+                self?.report(error)
+            }
+        }
+    }
+
+    @objc private func rename(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        askForName(title: Copy.rename, initial: node.name) { [weak self] name in
+            let target = node.url.deletingLastPathComponent().appendingPathComponent(name)
+            guard !FileManager.default.fileExists(atPath: target.path) else {
+                NSSound.beep()
+                return
+            }
+            do {
+                try FileManager.default.moveItem(at: node.url, to: target)
+                self?.refreshAfterFileOperation()
+            } catch {
+                self?.report(error)
+            }
+        }
+    }
+
+    @objc private func trashClicked(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        moveToTrash(node)
+    }
+
+    private func moveToTrash(_ node: FileNode) {
+        do {
+            try FileManager.default.trashItem(at: node.url, resultingItemURL: nil)
+            refreshAfterFileOperation()
+        } catch {
+            report(error)
+        }
     }
 
     @objc private func toggleHidden() {
@@ -568,7 +750,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         UserDefaults.standard.set(showsHidden, forKey: Self.showsHiddenKey)
         renderHiddenButton()
         relist(root?.loadedDirectories() ?? [])
-        invalidateSearchIndex()
+        resetSearchIndex()
         if isSearching { searchChanged() }
     }
 
@@ -668,7 +850,22 @@ extension FilesPanelController: NSOutlineViewDataSource {
     }
 }
 
+final class FilesOutlineView: NSOutlineView {
+    var onKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
+        super.keyDown(with: event)
+    }
+}
+
 extension FilesPanelController: NSOutlineViewDelegate {
+    func outlineView(_ outlineView: NSOutlineView, typeSelectStringFor tableColumn: NSTableColumn?, item: Any)
+        -> String?
+    {
+        (item as? FileNode)?.name
+    }
+
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? FileNode else { return nil }
         let cell =
@@ -717,6 +914,22 @@ extension FilesPanelController: NSMenuDelegate {
             }
             menu.addItem(.separator())
         }
+        let node = clickedNode()
+        var fileItems: [(String, Selector)] = [
+            (Copy.newFile, #selector(newFile(_:))), (Copy.newFolder, #selector(newFolder(_:))),
+        ]
+        if node != nil, searchResults == nil {
+            fileItems += [(Copy.rename, #selector(rename(_:))), (Copy.trash, #selector(trashClicked(_:)))]
+        }
+        if rootPath != nil {
+            for (title, action) in fileItems {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = node
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
         let hidden = NSMenuItem(title: Copy.showHidden, action: #selector(toggleHidden), keyEquivalent: "")
         hidden.target = self
         hidden.state = showsHidden ? .on : .off
@@ -748,32 +961,64 @@ extension FilesPanelController: NSSearchFieldDelegate {
         searchField.currentEditor()?.selectAll(nil)
     }
 
+    private var emptySearchMessage: String {
+        if isIndexing && searchModel == nil { return Copy.searching }
+        return searchModel?.isComplete == false ? Copy.noResultsPartial : Copy.noResults
+    }
+
     @objc private func searchChanged() {
         searchGeneration += 1
         let query = searchQuery
         guard !query.isEmpty else {
+            searchTicket?.cancel()
             searchResults = nil
             outline.reloadData()
+            restoreExpansionAfterSearch()
             renderPlaceholder()
             return
         }
         if let searchModel {
             runSearch(query, in: searchModel)
+            if indexIsStale { scheduleIndexRebuild() }
         } else {
             buildSearchIndex()
         }
         renderPlaceholder()
     }
 
-    private func invalidateSearchIndex() {
+    private func resetSearchIndex() {
         indexGeneration += 1
         searchModel = nil
         isIndexing = false
+        indexIsStale = false
+    }
+
+    private func markSearchIndexStale(after change: FileSystemWatcher.Change, under rootPath: String) {
+        guard searchModel != nil || isIndexing else { return }
+        if case .directories(let paths) = change,
+            paths.allSatisfy({ FileSearchIndex.isSkipped($0, under: rootPath) })
+        {
+            return
+        }
+        indexIsStale = true
+        scheduleIndexRebuild()
+    }
+
+    private func scheduleIndexRebuild() {
+        guard isSearching, !indexRebuildScheduled else { return }
+        indexRebuildScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Layout.indexRebuildDelay) { [weak self] in
+            guard let self else { return }
+            self.indexRebuildScheduled = false
+            guard self.indexIsStale, self.isSearching else { return }
+            if self.isIndexing { self.scheduleIndexRebuild() } else { self.buildSearchIndex() }
+        }
     }
 
     private func buildSearchIndex() {
         guard !isIndexing, let rootPath else { return }
         isIndexing = true
+        indexIsStale = false
         let url = URL(fileURLWithPath: rootPath, isDirectory: true)
         let showsHidden = showsHidden
         let token = indexGeneration
@@ -784,6 +1029,7 @@ extension FilesPanelController: NSSearchFieldDelegate {
                 self.isIndexing = false
                 self.searchModel = model
                 if self.isSearching { self.runSearch(self.searchQuery, in: model) }
+                if self.indexIsStale { self.scheduleIndexRebuild() }
             }
         }
     }
@@ -792,8 +1038,12 @@ extension FilesPanelController: NSSearchFieldDelegate {
         guard let rootPath else { return }
         let token = searchGeneration
         let base = URL(fileURLWithPath: rootPath, isDirectory: true)
+        searchTicket?.cancel()
+        let ticket = SearchTicket()
+        searchTicket = ticket
         searchQueue.async { [weak self] in
-            let files = model.results(for: query)
+            let files = model.results(for: query, isCancelled: { ticket.isCancelled })
+            guard !ticket.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, token == self.searchGeneration else { return }
                 self.show(searchResults: files, under: base)
@@ -801,7 +1051,24 @@ extension FilesPanelController: NSSearchFieldDelegate {
         }
     }
 
+    private func restoreExpansionAfterSearch() {
+        guard let paths = expandedBeforeSearch else { return }
+        expandedBeforeSearch = nil
+        for path in paths.sorted(by: { $0.count < $1.count }) {
+            if let node = root?.node(atResolvedPath: path) { outline.expandItem(node) }
+        }
+    }
+
+    private func rememberExpansionBeforeSearch() {
+        guard expandedBeforeSearch == nil, searchResults == nil else { return }
+        expandedBeforeSearch = (0..<outline.numberOfRows).compactMap { row in
+            guard let node = outline.item(atRow: row) as? FileNode, outline.isItemExpanded(node) else { return nil }
+            return node.resolvedPath
+        }
+    }
+
     private func show(searchResults files: [IndexedFile], under base: URL) {
+        rememberExpansionBeforeSearch()
         searchResults = files.map { file in
             let url = base.appendingPathComponent(file.relativePath, isDirectory: file.isDirectory)
             let isPackage = file.isDirectory && NSWorkspace.shared.isFilePackage(atPath: url.path)

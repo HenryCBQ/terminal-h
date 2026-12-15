@@ -3,6 +3,20 @@ import TerminalCore
 
 final class CommandTextView: NSTextView {
     var keyHandler: ((NSEvent) -> Bool)?
+    var copyWithoutSelection: (() -> Void)?
+
+    override func copy(_ sender: Any?) {
+        if selectedRange().length == 0 {
+            copyWithoutSelection?()
+        } else {
+            super.copy(sender)
+        }
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
 
     override func keyDown(with event: NSEvent) {
         if hasMarkedText() {
@@ -35,6 +49,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     var onSubmit: ((String) -> Void)?
     var onSendControl: ((UInt8) -> Void)?
     var onHeightChange: (() -> Void)?
+    var onCopyWithoutSelection: (() -> Void)?
     var workingDirectory: () -> String? = { nil }
 
     let list = SuggestionListView()
@@ -54,6 +69,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     private var completionGeneration = 0
     private static let completionQueue = DispatchQueue(label: "terminal-h.completion", qos: .userInitiated)
     private var historyMatches: [String] = []
+    private var historyGeneration = 0
     private var applyingHighlight = false
 
     init(history: CommandHistory, font: NSFont) {
@@ -268,6 +284,12 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         textScroll.autohidesScrollers = true
         textScroll.scrollerStyle = .overlay
         textView.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
+        textView.copyWithoutSelection = { [weak self] in self?.onCopyWithoutSelection?() }
+    }
+
+    func handleControlKey(_ event: NSEvent) -> Bool {
+        guard isInteractive else { return false }
+        return handleKey(event)
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -350,6 +372,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         guard !applyingHighlight else { return }
+        historyIndex = nil
         highlight()
         switch listMode {
         case .history: refreshHistoryList()
@@ -368,13 +391,28 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     }
 
     private var isOnFirstLine: Bool {
-        let location = textView.selectedRange().location
-        return !(textView.string as NSString).substring(to: location).contains("\n")
+        guard let fragment = lineFragment(containing: textView.selectedRange().location) else { return false }
+        return fragment.location == 0
     }
 
     private var isOnLastLine: Bool {
         let selection = textView.selectedRange()
-        return !(textView.string as NSString).substring(from: selection.location + selection.length).contains("\n")
+        guard let layoutManager = textView.layoutManager,
+            let fragment = lineFragment(containing: selection.location + selection.length)
+        else { return true }
+        return NSMaxRange(fragment) >= layoutManager.numberOfGlyphs && !textView.string.hasSuffix("\n")
+    }
+
+    private func lineFragment(containing location: Int) -> NSRange? {
+        guard let layoutManager = textView.layoutManager else { return nil }
+        let length = (textView.string as NSString).length
+        let glyphs = layoutManager.numberOfGlyphs
+        guard length > 0, glyphs > 0 else { return NSRange(location: 0, length: 0) }
+        if location >= length, textView.string.hasSuffix("\n") { return nil }
+        let glyph = min(layoutManager.glyphIndexForCharacter(at: min(location, length - 1)), glyphs - 1)
+        var fragment = NSRange()
+        layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &fragment)
+        return fragment
     }
 
     private var currentSuggestion: String? {
@@ -488,14 +526,28 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         }
         history.loadIfNeeded()
         listMode = .history
-        refreshHistoryList()
+        showHistory(history.list.matches(text))
         list.isHidden = false
         updateGhost()
         onHeightChange?()
     }
 
     private func refreshHistoryList() {
-        historyMatches = history.list.matches(text)
+        historyGeneration += 1
+        let generation = historyGeneration
+        let query = text
+        let entries = history.list
+        Self.completionQueue.async { [weak self] in
+            let matches = entries.matches(query)
+            DispatchQueue.main.async {
+                guard let self, self.historyGeneration == generation, self.listMode == .history else { return }
+                self.showHistory(matches)
+            }
+        }
+    }
+
+    private func showHistory(_ matches: [String]) {
+        historyMatches = matches
         let items = historyMatches.map { command -> SuggestionItem in
             let outcome = history.outcome(of: command)
             let failed: Bool

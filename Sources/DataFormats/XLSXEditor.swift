@@ -71,7 +71,9 @@ enum WorkbookPatcher {
             guard let end = xml[range.upperBound...].firstIndex(of: ">") else { return xml }
             let attributes = String(xml[range.upperBound..<end])
             guard !attributes.contains("fullCalcOnLoad") else {
-                return xml.replacingOccurrences(of: "fullCalcOnLoad=\"0\"", with: "fullCalcOnLoad=\"1\"")
+                return xml.replacingOccurrences(
+                    of: #"fullCalcOnLoad\s*=\s*("[^"]*"|'[^']*')"#, with: "fullCalcOnLoad=\"1\"",
+                    options: .regularExpression, range: range.upperBound..<end)
             }
             var patched = xml
             patched.insert(contentsOf: " fullCalcOnLoad=\"1\"", at: range.upperBound)
@@ -118,6 +120,8 @@ enum WorkbookPatcher {
 }
 
 enum SheetPatcher {
+    static let maximumExactDigits = 15
+
     struct OriginalCell {
         let xml: Substring
         let style: String?
@@ -147,8 +151,19 @@ enum SheetPatcher {
                     cells.append((column, nil, value))
                 }
             }
-            if !cells.isEmpty { planned.append((rowIndex, source?.attributes ?? "", cells)) }
+            for (column, kept) in source?.cells ?? [:] where column >= values.count {
+                cells.append((column, kept, ""))
+            }
+            cells.sort { $0.column < $1.column }
+            if !cells.isEmpty || source != nil { planned.append((rowIndex, source?.attributes ?? "", cells)) }
         }
+        for (rowIndex, source) in rows where rowIndex >= edited.count {
+            let cells = source.cells.sorted { $0.key < $1.key }.map {
+                (column: $0.key, kept: Optional($0.value), value: "")
+            }
+            planned.append((rowIndex, source.attributes, cells))
+        }
+        planned.sort { $0.row < $1.row }
         let keptMasters = Set(
             planned.flatMap(\.cells).compactMap { $0.kept.flatMap { sharedFormula(in: $0.xml, prefix: prefix) } }
                 .filter(\.isMaster).map(\.group))
@@ -233,7 +248,10 @@ enum SheetPatcher {
     }
 
     static func isPlainNumber(_ text: String) -> Bool {
-        guard !text.isEmpty, text.count <= 17, Double(text)?.isFinite == true else { return false }
+        let significantDigits = text.utf8.filter { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }.count
+        guard !text.isEmpty, significantDigits <= maximumExactDigits, Double(text)?.isFinite == true else {
+            return false
+        }
         var sawDigit = false
         var sawDot = false
         for (offset, character) in text.enumerated() {

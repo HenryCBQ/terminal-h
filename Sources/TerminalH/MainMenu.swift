@@ -52,7 +52,7 @@ enum MainMenu {
 
         let view = submenu(in: main, title: "Ver")
         add(.showPalette, to: view, target: target)
-        add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])).isHidden = true
+        hideAlternate(add(.showPalette, to: view, target: target, override: KeyShortcut("p", [.command, .shift])))
         add(.toggleSidebar, to: view, target: target)
         [AppCommand.showFiles, .showSystem, .showProcesses, .showApps].forEach { add($0, to: view, target: target) }
         view.addItem(.separator())
@@ -69,7 +69,7 @@ enum MainMenu {
         view.addItem(themeHolder)
         view.addItem(.separator())
         add(.increaseFontSize, to: view, target: target)
-        add(.increaseFontSize, to: view, target: target, override: KeyShortcut("=")).isHidden = true
+        hideAlternate(add(.increaseFontSize, to: view, target: target, override: KeyShortcut("=")))
         add(.decreaseFontSize, to: view, target: target)
         add(.resetFontSize, to: view, target: target)
         view.addItem(.separator())
@@ -97,6 +97,11 @@ enum MainMenu {
         holder.submenu = menu
         main.addItem(holder)
         return menu
+    }
+
+    private static func hideAlternate(_ menuItem: NSMenuItem) {
+        menuItem.isHidden = true
+        menuItem.allowsKeyEquivalentWhenHidden = true
     }
 
     @discardableResult

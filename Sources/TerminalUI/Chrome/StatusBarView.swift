@@ -12,6 +12,18 @@ struct StatusInfo: Equatable {
 final class StatusBarView: NSView {
     static var height: CGFloat { AppTheme.size(22) }
 
+    private enum Layout {
+        static let margin: CGFloat = 12
+        static let gap: CGFloat = 14
+        static let symbolAllowance: CGFloat = 16
+        static let symbolSpacing: CGFloat = 5
+        static let minimumItemWidth: CGFloat = 24
+    }
+
+    private enum Copy {
+        static let label = "Barra de estado"
+    }
+
     private var info = StatusInfo()
 
     override init(frame frameRect: NSRect) {
@@ -33,25 +45,50 @@ final class StatusBarView: NSView {
         needsDisplay = true
     }
 
+    override func isAccessibilityElement() -> Bool { true }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+
+    override func accessibilityLabel() -> String? { Copy.label }
+
+    override func accessibilityValue() -> Any? {
+        [
+            info.directory, info.branch, info.paneKind.isEmpty ? nil : info.paneKind,
+            Self.summary(of: info.activity)?.text,
+        ]
+        .compactMap { $0 }.joined(separator: ", ")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         AppTheme.divider.setFill()
         NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
-        var x: CGFloat = 12
+        var limit = bounds.width - Layout.margin
+        if let summary = Self.summary(of: info.activity) {
+            let text = Self.attributed(summary.text, color: summary.color)
+            let width = text.size().width + (summary.symbol == nil ? 0 : Layout.symbolAllowance)
+            let start = max(bounds.width - Layout.margin - width, Layout.margin)
+            _ = drawItem(symbol: summary.symbol, text: summary.text, color: summary.color, at: start, limit: limit)
+            limit = start - Layout.gap
+        }
+        var x = Layout.margin
         if let directory = info.directory {
-            x = drawItem(symbol: "folder", text: directory, color: AppTheme.muted, at: x) + 14
+            x = drawItem(symbol: "folder", text: directory, color: AppTheme.muted, at: x, limit: limit) + Layout.gap
         }
         if let branch = info.branch {
-            x = drawItem(symbol: "arrow.triangle.branch", text: branch, color: AppTheme.muted, at: x) + 14
+            x =
+                drawItem(symbol: "arrow.triangle.branch", text: branch, color: AppTheme.muted, at: x, limit: limit)
+                + Layout.gap
         }
-        if !info.paneKind.isEmpty { _ = drawItem(symbol: nil, text: info.paneKind, color: AppTheme.muted, at: x) }
-        guard let summary = Self.summary(of: info.activity) else { return }
-        let text = Self.attributed(summary.text, color: summary.color)
-        let width = text.size().width + (summary.symbol == nil ? 0 : 16)
-        _ = drawItem(symbol: summary.symbol, text: summary.text, color: summary.color, at: bounds.width - 12 - width)
+        if !info.paneKind.isEmpty {
+            _ = drawItem(symbol: nil, text: info.paneKind, color: AppTheme.muted, at: x, limit: limit)
+        }
     }
 
-    private func drawItem(symbol: String?, text: String, color: NSColor, at start: CGFloat) -> CGFloat {
+    private func drawItem(symbol: String?, text: String, color: NSColor, at start: CGFloat, limit: CGFloat)
+        -> CGFloat
+    {
         var x = start
+        guard limit - x > Layout.minimumItemWidth else { return x }
         if let symbol,
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: AppTheme.size(11.5), weight: .medium))
@@ -61,13 +98,22 @@ final class StatusBarView: NSView {
                 in: NSRect(
                     x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width,
                     height: tinted.size.height))
-            x += tinted.size.width + 5
+            x += tinted.size.width + Layout.symbolSpacing
         }
         let string = Self.attributed(text, color: color)
         let size = string.size()
-        string.draw(at: NSPoint(x: x, y: (bounds.height - size.height) / 2))
-        return x + size.width
+        let width = min(size.width.rounded(.up), max(limit - x, 0))
+        string.draw(
+            with: NSRect(x: x, y: (bounds.height - size.height) / 2, width: width, height: size.height),
+            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        return x + width
     }
+
+    private static let truncating: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        return style
+    }()
 
     private static func attributed(_ text: String, color: NSColor) -> NSAttributedString {
         NSAttributedString(
@@ -75,6 +121,7 @@ final class StatusBarView: NSView {
             attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: AppTheme.size(11), weight: .regular),
                 .foregroundColor: color,
+                .paragraphStyle: truncating,
             ])
     }
 
