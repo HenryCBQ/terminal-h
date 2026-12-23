@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import SystemProbe
 import TerminalCore
 
@@ -186,22 +187,22 @@ final class SystemPanelController: NSViewController, SidebarPanel {
             $0.apply(palette: palette)
         }
         [cpuHero, gpuHero].forEach { $0.apply(palette: palette) }
-        let track = NSColor(panel: palette.divider)
+        let track = NSColor(palette.divider)
         [cpuSparkline, gpuSparkline, networkSparkline].forEach { $0.baselineColor = track }
         coreBars.trackColor = track.withAlphaComponent(Layout.trackAlpha)
-        coreBars.barColor = NSColor(panel: palette.accent)
+        coreBars.barColor = NSColor(palette.accent)
         memoryMeter.trackColor = track
         batteryMeter.trackColor = track
-        cpuCaption.textColor = NSColor(panel: palette.muted)
-        batteryLabel.textColor = NSColor(panel: palette.muted)
+        cpuCaption.textColor = NSColor(palette.muted)
+        batteryLabel.textColor = NSColor(palette.muted)
         appRow.apply(palette: palette, dotColor: memoryColors.app)
         wiredRow.apply(palette: palette, dotColor: memoryColors.wired)
         compressedRow.apply(palette: palette, dotColor: memoryColors.compressed)
         cachedRow.apply(palette: palette, dotColor: memoryColors.cached)
         swapRow.apply(palette: palette, dotColor: nil)
         pressureRow.apply(palette: palette, dotColor: nil)
-        receivedRow.apply(palette: palette, dotColor: NSColor(panel: palette.accent))
-        sentRow.apply(palette: palette, dotColor: NSColor(panel: palette.success))
+        receivedRow.apply(palette: palette, dotColor: NSColor(palette.accent))
+        sentRow.apply(palette: palette, dotColor: NSColor(palette.success))
         for row in diskRows {
             row.label.apply(palette: palette, dotColor: nil)
             row.meter.trackColor = track
@@ -238,8 +239,8 @@ final class SystemPanelController: NSViewController, SidebarPanel {
             palette.ansi.indices.contains(Layout.compressedColorIndex)
             ? palette.ansi[Layout.compressedColorIndex] : palette.danger
         return (
-            NSColor(panel: palette.accent), NSColor(panel: palette.warning), NSColor(panel: compressed),
-            NSColor(panel: palette.muted, alpha: Layout.cachedAlpha)
+            NSColor(palette.accent), NSColor(palette.warning), NSColor(compressed),
+            NSColor(palette.muted, alpha: Layout.cachedAlpha)
         )
     }
 
@@ -255,7 +256,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
 
     private func renderCPU(_ cpu: CPUUsage?, summary: SystemSummary?) {
         cpuHero.valueLabel.stringValue = cpu.map { SystemFormat.percent($0.total) } ?? Copy.noData
-        cpuSparkline.series = [.init(values: cpuHistory.values, color: NSColor(panel: palette.accent))]
+        cpuSparkline.series = [.init(values: cpuHistory.values, color: NSColor(palette.accent))]
         cpuSparkline.maximum = 1
         let values = cpu?.perCore ?? []
         let kinds = summary?.coreKinds.count == values.count ? summary?.coreKinds ?? [] : []
@@ -277,7 +278,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
         gpuHero.valueLabel.stringValue = SystemFormat.percent(gpu.utilization)
         let color =
             palette.ansi.indices.contains(Layout.gpuColorIndex) ? palette.ansi[Layout.gpuColorIndex] : palette.accent
-        gpuSparkline.series = [.init(values: gpuHistory.values, color: NSColor(panel: color))]
+        gpuSparkline.series = [.init(values: gpuHistory.values, color: NSColor(color))]
         gpuSparkline.maximum = 1
         gpuMemoryRow.isHidden = gpu.memoryInUse == nil
         gpuMemoryRow.valueLabel.stringValue = gpu.memoryInUse.map(SystemFormat.memory) ?? Copy.noData
@@ -309,7 +310,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
             case .warning: palette.warning
             case .critical: palette.danger
             }
-        pressureRow.valueLabel.textColor = NSColor(panel: pressureColor)
+        pressureRow.valueLabel.textColor = NSColor(pressureColor)
     }
 
     private func renderDisks(_ disks: [DiskStatus]?) {
@@ -322,7 +323,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
             row.label.toolTip = SystemFormat.freeSpace(available: disk.available, total: disk.total)
             let used = disk.total > 0 ? Double(disk.total - min(disk.available, disk.total)) / Double(disk.total) : 0
             let color = used > 0.9 ? palette.danger : used > 0.75 ? palette.warning : palette.accent
-            row.meter.segments = [.init(fraction: used, color: NSColor(panel: color))]
+            row.meter.segments = [.init(fraction: used, color: NSColor(color))]
         }
     }
 
@@ -333,7 +334,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
             label.valueLabel.font = PanelStyle.digits(PanelStyle.secondaryFontSize)
             label.apply(palette: palette, dotColor: nil)
             let meter = MeterBarView()
-            meter.trackColor = NSColor(panel: palette.divider)
+            meter.trackColor = NSColor(palette.divider)
             diskCard.body.addArrangedSubview(label)
             diskCard.body.addArrangedSubview(SystemCardView.fixedHeight(meter, Layout.diskMeterHeight))
             return (disk.mountPath, label, meter)
@@ -346,8 +347,8 @@ final class SystemPanelController: NSViewController, SidebarPanel {
         networkSparkline.maximum = max(
             receivedHistory.maximum, sentHistory.maximum, Layout.minimumNetworkScale)
         networkSparkline.series = [
-            .init(values: receivedHistory.values, color: NSColor(panel: palette.accent)),
-            .init(values: sentHistory.values, color: NSColor(panel: palette.success)),
+            .init(values: receivedHistory.values, color: NSColor(palette.accent)),
+            .init(values: sentHistory.values, color: NSColor(palette.success)),
         ]
     }
 
@@ -357,7 +358,7 @@ final class SystemPanelController: NSViewController, SidebarPanel {
         batteryCard.valueLabel.stringValue = "\(battery.percent) %"
         let color =
             battery.percent <= 10 ? palette.danger : battery.percent <= 20 ? palette.warning : palette.success
-        batteryMeter.segments = [.init(fraction: Double(battery.percent) / 100, color: NSColor(panel: color))]
+        batteryMeter.segments = [.init(fraction: Double(battery.percent) / 100, color: NSColor(color))]
         batteryLabel.stringValue = SystemFormat.battery(battery)
     }
 

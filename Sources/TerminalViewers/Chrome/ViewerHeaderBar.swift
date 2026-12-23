@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 final class ViewerHeaderBar: NSView {
     enum Layout {
@@ -99,8 +100,7 @@ final class ViewerHeaderBar: NSView {
 
     @objc private func copyPath() {
         guard let fileURL else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(fileURL.path, forType: .string)
+        NSPasteboard.general.put(fileURL.path)
     }
 
     @objc private func revealInFinder() {
@@ -110,11 +110,7 @@ final class ViewerHeaderBar: NSView {
 
     @objc private func openWithDefaultApp() {
         guard let fileURL else { return }
-        if LaunchSafety.mustRevealInsteadOfOpening(fileURL) {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-        } else {
-            NSWorkspace.shared.open(fileURL)
-        }
+        LaunchSafety.open(fileURL)
     }
 
     func setDirty(_ dirty: Bool) {

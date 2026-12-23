@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalEngine
 
 final class FindBarView: NSView, NSSearchFieldDelegate {

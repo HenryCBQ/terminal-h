@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 final class HoverButton: NSButton {
     private enum Layout {
@@ -13,10 +14,7 @@ final class HoverButton: NSButton {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        trackPointer(.activeInKeyWindow)
     }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }

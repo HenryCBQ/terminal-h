@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 extension VTSurfaceView {
@@ -54,15 +55,14 @@ extension VTSurfaceView {
     func drawFindHighlights(in context: CGContext, rows: ClosedRange<Int>) {
         guard !findViewport.matches.isEmpty || !findViewport.selected.isEmpty else { return }
         let accent = palette.accent
-        let match = CGColor(srgbRed: accent.red, green: accent.green, blue: accent.blue, alpha: FindStyle.matchAlpha)
+        let match = CGColor.make(accent, alpha: FindStyle.matchAlpha)
         context.setFillColor(match)
         for highlight in findViewport.matches where rows.contains(highlight.row) {
             context.fill(findRect(highlight))
         }
         guard !findViewport.selected.isEmpty else { return }
-        let selected = CGColor(
-            srgbRed: accent.red, green: accent.green, blue: accent.blue, alpha: FindStyle.selectedAlpha)
-        let border = CGColor(srgbRed: accent.red, green: accent.green, blue: accent.blue, alpha: 1)
+        let selected = CGColor.make(accent, alpha: FindStyle.selectedAlpha)
+        let border = CGColor.make(accent)
         context.setFillColor(selected)
         context.setStrokeColor(border)
         context.setLineWidth(FindStyle.borderWidth)

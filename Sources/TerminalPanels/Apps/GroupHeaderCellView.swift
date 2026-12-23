@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class GroupHeaderCellView: NSTableCellView, PaletteApplying {
@@ -31,7 +32,7 @@ final class GroupHeaderCellView: NSTableCellView, PaletteApplying {
     required init?(coder: NSCoder) { nil }
 
     func apply(palette: ThemePalette) {
-        titleLabel.textColor = NSColor(panel: palette.muted)
-        countLabel.textColor = NSColor(panel: palette.muted)
+        titleLabel.textColor = NSColor(palette.muted)
+        countLabel.textColor = NSColor(palette.muted)
     }
 }

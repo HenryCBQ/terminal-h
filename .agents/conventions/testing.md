@@ -14,4 +14,4 @@
 - **Tests never touch `~/.config/terminal-h` or `UserDefaults.standard`.** Use a temporary directory and `UserDefaults(suiteName: UUID().uuidString)`.
 - `bundledSnippetsDecode` reads `Resources/snippets/default.json` directly, so a broken snippet file fails `make test`.
 - A bug fixed in `TerminalCore` or the renderer gets a test that fails without the fix.
-- `TerminalUITests` covers tabs in a real `WorkspaceWindowController` that is never shown (`WorkspaceTabsTests`: preview reuse, ⌘click, duplicating) and `GitBranchMonitor` on temporary repositories. The rest of the UI (focus, drawing, menus) has no automated tests: verify it with `make run`, a screenshot, and a clear list of what the user still has to try by hand.
+- `TerminalUITests` covers the tab list on its own (`TabCollectionTests`), tabs in a real `WorkspaceWindowController` that is never shown (`WorkspaceTabsTests`: preview reuse, ⌘click, duplicating) and `GitBranchMonitor` on temporary repositories. The rest of the UI (focus, drawing, menus) has no automated tests: verify it with `make run`, a screenshot, and a clear list of what the user still has to try by hand.

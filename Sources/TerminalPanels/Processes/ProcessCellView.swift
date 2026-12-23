@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class ProcessCellView: NSTableCellView, PaletteApplying {
@@ -109,7 +110,7 @@ final class ProcessCellView: NSTableCellView, PaletteApplying {
 
     func apply(palette: ThemePalette) {
         self.palette = palette
-        detail.textColor = NSColor(panel: palette.muted)
+        detail.textColor = NSColor(palette.muted)
         pill.apply(palette: palette)
         applyTextColor()
         applyDotColor()
@@ -122,10 +123,10 @@ final class ProcessCellView: NSTableCellView, PaletteApplying {
             case .elevated: palette.warning
             case .high: palette.danger
             }
-        label.textColor = NSColor(panel: color)
+        label.textColor = NSColor(color)
     }
 
     private func applyDotColor() {
-        dot.layer?.backgroundColor = showsDot ? NSColor(panel: palette.accent).cgColor : NSColor.clear.cgColor
+        dot.layer?.backgroundColor = showsDot ? NSColor(palette.accent).cgColor : NSColor.clear.cgColor
     }
 }

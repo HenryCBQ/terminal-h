@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
@@ -10,7 +11,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         static let markAlpha: CGFloat = 0.22
         static let visibleHighlightDelay: TimeInterval = 0.05
         static let followEndTolerance: CGFloat = 4
-        static let lineFieldSize = NSSize(width: 220, height: 24)
+        static let lineFieldWidth: CGFloat = 220
     }
 
     static let wrapsLinesKey = "ViewerWrapsLines"
@@ -26,7 +27,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     private var isLoading = false
     private var pendingEdit: NSRange?
     private var pendingDelta: Int?
-    private var visibleHighlight: DispatchWorkItem?
+    private let visibleHighlight = Debouncer()
     var onTextChange: (() -> Void)?
     var onSelectionChange: (() -> Void)?
     private let defaults: UserDefaults
@@ -193,18 +194,13 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
 
     func promptForLine() {
         guard let window = textView.window else { return }
-        let alert = NSAlert()
-        alert.messageText = ViewerCopy.goToLine
-        alert.informativeText = ViewerCopy.goToLineHint(lineCount: lineStarts.displayLineCount)
-        let field = NSTextField(frame: NSRect(origin: .zero, size: Layout.lineFieldSize))
-        field.stringValue = String(caret.line)
-        alert.accessoryView = field
-        alert.addButton(withTitle: ViewerCopy.go)
-        alert.addButton(withTitle: ViewerCopy.cancel)
-        alert.window.initialFirstResponder = field
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn else { return }
-            let parts = field.stringValue.split(whereSeparator: { $0 == ":" || $0 == "," || $0 == " " })
+        let prompt = NSAlert.Prompt(
+            title: ViewerCopy.goToLine, detail: ViewerCopy.goToLineHint(lineCount: lineStarts.displayLineCount),
+            initial: String(caret.line), accept: ViewerCopy.go, cancel: ViewerCopy.cancel,
+            width: Layout.lineFieldWidth)
+        NSAlert.ask(prompt, in: window) { [weak self] answer in
+            guard let self else { return }
+            let parts = answer.split(whereSeparator: { $0 == ":" || $0 == "," || $0 == " " })
             guard let line = parts.first.flatMap({ Int($0) }) else {
                 NSSound.beep()
                 return
@@ -306,13 +302,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.isSelectable = true
         textView.usesFindBar = true
         textView.isIncrementalSearchingEnabled = true
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.isContinuousSpellCheckingEnabled = false
-        textView.isGrammarCheckingEnabled = false
-        textView.smartInsertDeleteEnabled = false
+        textView.disableSubstitutions()
         textView.isAutomaticLinkDetectionEnabled = false
         textView.textContainerInset = Layout.textInset
         textView.delegate = self
@@ -340,13 +330,10 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
 
     private func highlightVisibleSoon() {
         guard colorizer.isLargeDocument else { return }
-        visibleHighlight?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        visibleHighlight.schedule(after: Layout.visibleHighlightDelay) { [weak self] in
             guard let self else { return }
             self.colorizer.highlightVisible(self.visibleCharacterRange(), lineStarts: self.lineStarts)
         }
-        visibleHighlight = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Layout.visibleHighlightDelay, execute: work)
     }
 
     private func visibleCharacterRange() -> NSRange {

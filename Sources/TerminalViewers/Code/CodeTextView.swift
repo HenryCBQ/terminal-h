@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class CodeTextView: NSTextView {
@@ -65,7 +66,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.shortcutModifiers
         if flags == .option, event.keyCode == KeyCode.z, let onToggleWrap {
             onToggleWrap()
             return
@@ -134,7 +135,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.shortcutModifiers
         guard flags == .option, isEditable, event.clickCount == 1 else {
             super.mouseDown(with: event)
             return
@@ -200,11 +201,5 @@ final class CodeTextView: NSTextView {
         let last = layoutManager.lineFragmentRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil)
         let fragment = first.union(last)
         return NSRect(x: 0, y: fragment.minY + textContainerOrigin.y, width: bounds.width, height: fragment.height)
-    }
-
-    private enum KeyCode {
-        static let z: UInt16 = 6
-        static let down: UInt16 = 125
-        static let up: UInt16 = 126
     }
 }

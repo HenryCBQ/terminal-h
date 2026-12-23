@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 private final class PalettePanel: NSPanel {
@@ -262,8 +263,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
         selectingProgrammatically = true
         table.reloadData()
         if !results.isEmpty {
-            table.selectRowIndexes([0], byExtendingSelection: false)
-            table.scrollRowToVisible(0)
+            table.select(row: 0)
         }
         selectingProgrammatically = false
         endPreview()
@@ -353,8 +353,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     private func moveSelection(by delta: Int) {
         guard case .search = mode, !results.isEmpty else { return }
         let row = max(0, min(results.count - 1, table.selectedRow + delta))
-        table.selectRowIndexes([row], byExtendingSelection: false)
-        table.scrollRowToVisible(row)
+        table.select(row: row)
     }
 
     public func numberOfRows(in tableView: NSTableView) -> Int { results.count }
@@ -388,8 +387,7 @@ public final class CommandPalette: NSObject, NSTextFieldDelegate, NSTableViewDat
     }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let cell =
-            tableView.makeView(withIdentifier: PaletteCell.identifier, owner: nil) as? PaletteCell ?? PaletteCell()
+        let cell = tableView.reuse(PaletteCell.identifier, orMake: { PaletteCell() })
         cell.configure(results[row])
         return cell
     }

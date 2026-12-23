@@ -1,12 +1,6 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
-
-extension NSColor {
-    convenience init(hexColor: HexColor, alpha: CGFloat = 1) {
-        self.init(
-            srgbRed: CGFloat(hexColor.red), green: CGFloat(hexColor.green), blue: CGFloat(hexColor.blue), alpha: alpha)
-    }
-}
 
 struct ViewerTheme {
     private static let allKinds: [TokenKind] = [
@@ -32,20 +26,20 @@ struct ViewerTheme {
     init(palette: ThemePalette, font: NSFont) {
         self.palette = palette
         self.font = font
-        background = NSColor(hexColor: palette.background)
-        foreground = NSColor(hexColor: palette.foreground)
-        chrome = NSColor(hexColor: palette.chrome)
-        divider = NSColor(hexColor: palette.divider)
-        accent = NSColor(hexColor: palette.accent)
-        muted = NSColor(hexColor: palette.muted)
-        danger = NSColor(hexColor: palette.danger)
-        warning = NSColor(hexColor: palette.warning)
-        selection = NSColor(hexColor: palette.selection)
-        currentLine = NSColor(hexColor: palette.foreground, alpha: palette.isLight ? 0.045 : 0.05)
-        subtleFill = NSColor(hexColor: palette.foreground, alpha: palette.isLight ? 0.06 : 0.08)
+        background = NSColor(palette.background)
+        foreground = NSColor(palette.foreground)
+        chrome = NSColor(palette.chrome)
+        divider = NSColor(palette.divider)
+        accent = NSColor(palette.accent)
+        muted = NSColor(palette.muted)
+        danger = NSColor(palette.danger)
+        warning = NSColor(palette.warning)
+        selection = NSColor(palette.selection)
+        currentLine = NSColor(palette.foreground, alpha: palette.isLight ? 0.045 : 0.05)
+        subtleFill = NSColor(palette.foreground, alpha: palette.isLight ? 0.06 : 0.08)
         var colors: [TokenKind: NSColor] = [:]
         for kind in Self.allKinds {
-            colors[kind] = NSColor(hexColor: palette.color(for: kind))
+            colors[kind] = NSColor(palette.color(for: kind))
         }
         tokenColors = colors
     }

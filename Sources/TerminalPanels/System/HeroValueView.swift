@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class HeroValueView: NSStackView {
@@ -26,7 +27,7 @@ final class HeroValueView: NSStackView {
     required init?(coder: NSCoder) { nil }
 
     func apply(palette: ThemePalette) {
-        valueLabel.textColor = NSColor(panel: palette.foreground)
-        detailLabel.textColor = NSColor(panel: palette.muted)
+        valueLabel.textColor = NSColor(palette.foreground)
+        detailLabel.textColor = NSColor(palette.muted)
     }
 }

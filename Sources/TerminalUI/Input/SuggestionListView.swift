@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 struct SuggestionItem: Equatable {
     let title: String
@@ -154,14 +155,8 @@ final class SuggestionCell: NSView {
             NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 1), xRadius: 6, yRadius: 6).fill()
         }
         var x: CGFloat = 10
-        if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: AppTheme.zoomed(10), weight: .medium))
-        {
-            let tinted = image.tinted(item.isWarning ? AppTheme.danger : AppTheme.muted)
-            tinted.draw(
-                in: NSRect(
-                    x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width,
-                    height: tinted.size.height))
+        if let image = NSImage.symbol(item.symbol, pointSize: AppTheme.zoomed(10)) {
+            image.tinted(item.isWarning ? AppTheme.danger : AppTheme.muted).draw(atX: x, centeredIn: bounds)
             x += 18
         }
         let detail = NSAttributedString(
@@ -170,7 +165,9 @@ final class SuggestionCell: NSView {
         let detailWidth = item.detail.isEmpty ? 0 : detail.size().width + 12
         let title = NSAttributedString(
             string: item.title.replacingOccurrences(of: "\n", with: " ⏎ "),
-            attributes: [.font: font, .foregroundColor: AppTheme.foreground, .paragraphStyle: Self.truncating])
+            attributes: [
+                .font: font, .foregroundColor: AppTheme.foreground, .paragraphStyle: NSParagraphStyle.truncatingTail,
+            ])
         let height = title.size().height
         title.draw(
             in: NSRect(
@@ -184,9 +181,4 @@ final class SuggestionCell: NSView {
 
     override var isFlipped: Bool { true }
 
-    private static let truncating: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
-        return style
-    }()
 }

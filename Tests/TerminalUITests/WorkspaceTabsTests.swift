@@ -22,15 +22,15 @@ struct WorkspaceTabsTests {
     }
 
     private var openFiles: [String?] {
-        controller.tabsForTesting.map { ($0.currentPane as? FileViewerPane)?.url.lastPathComponent }
+        controller.tabs.tabs.map { ($0.currentPane as? FileViewerPane)?.url.lastPathComponent }
     }
 
     private func viewer(at index: Int) throws -> FileViewerPane {
-        try #require(controller.tabsForTesting[index].currentPane as? FileViewerPane)
+        try #require(controller.tabs.tabs[index].currentPane as? FileViewerPane)
     }
 
     private func finish() {
-        controller.tabsForTesting.flatMap(\.panes).forEach { $0.terminate() }
+        controller.tabs.tabs.flatMap(\.panes).forEach { $0.terminate() }
     }
 
     @Test func anUntouchedFileGivesItsTabToTheNextOne() throws {
@@ -38,11 +38,11 @@ struct WorkspaceTabsTests {
         controller.openFile(try folder.write("a", to: "a.txt"))
         controller.openFile(try folder.write("b", to: "b.txt"))
         #expect(openFiles == [nil, "b.txt"])
-        #expect(controller.selectedTabForTesting == 1)
+        #expect(controller.tabs.selectedIndex == 1)
         controller.selectTab(at: 0)
         controller.openFile(try folder.write("c", to: "c.txt"))
         #expect(openFiles == [nil, "c.txt"])
-        #expect(controller.selectedTabForTesting == 1)
+        #expect(controller.tabs.selectedIndex == 1)
     }
 
     @Test func aFileOpenedApartKeepsBothTabs() throws {
@@ -57,9 +57,9 @@ struct WorkspaceTabsTests {
     @Test func aTabMarkedToStayIsNotReused() throws {
         defer { finish() }
         controller.openFile(try folder.write("a", to: "a.txt"))
-        #expect(controller.tabsForTesting[1].item.isPreview)
+        #expect(controller.tabs.tabs[1].item.isPreview)
         try viewer(at: 1).keepOpen()
-        #expect(!controller.tabsForTesting[1].item.isPreview)
+        #expect(!controller.tabs.tabs[1].item.isPreview)
         controller.openFile(try folder.write("b", to: "b.txt"))
         #expect(openFiles == [nil, "a.txt", "b.txt"])
     }
@@ -77,8 +77,8 @@ struct WorkspaceTabsTests {
     @Test func duplicatingATerminalKeepsItsFolder() throws {
         defer { finish() }
         controller.duplicateCurrentTab()
-        #expect(controller.tabsForTesting.count == 2)
-        #expect(controller.selectedTabForTesting == 1)
+        #expect(controller.tabs.tabs.count == 2)
+        #expect(controller.tabs.selectedIndex == 1)
         #expect(controller.activeWorkingDirectory == folder.url.path)
     }
 
@@ -87,7 +87,7 @@ struct WorkspaceTabsTests {
         controller.split(.right)
         controller.split(.down)
         controller.duplicateCurrentTab()
-        let copy = controller.tabsForTesting[1]
+        let copy = controller.tabs.tabs[1]
         #expect(copy.panes.count == 3)
         #expect(copy.panes.firstIndex { $0 === copy.activePane } == 2)
         let outer = try #require(copy.container.subviews.first as? NSSplitView)

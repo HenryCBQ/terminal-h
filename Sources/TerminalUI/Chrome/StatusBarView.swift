@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 import TerminalEngine
 
@@ -82,16 +83,9 @@ final class StatusBarView: NSView {
     {
         var x = start
         guard limit - x > Layout.minimumItemWidth else { return x }
-        if let symbol,
-            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(11.5), weight: .medium))
-        {
-            let tinted = image.tinted(color)
-            tinted.draw(
-                in: NSRect(
-                    x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width,
-                    height: tinted.size.height))
-            x += tinted.size.width + Layout.symbolSpacing
+        if let symbol, let image = NSImage.symbol(symbol, pointSize: AppTheme.size(11.5)) {
+            image.tinted(color).draw(atX: x, centeredIn: bounds)
+            x += image.size.width + Layout.symbolSpacing
         }
         let string = Self.attributed(text, color: color)
         let size = string.size()
@@ -102,19 +96,13 @@ final class StatusBarView: NSView {
         return x + width
     }
 
-    private static let truncating: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingMiddle
-        return style
-    }()
-
     private static func attributed(_ text: String, color: NSColor) -> NSAttributedString {
         NSAttributedString(
             string: text,
             attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: AppTheme.size(12), weight: .regular),
                 .foregroundColor: color,
-                .paragraphStyle: truncating,
+                .paragraphStyle: NSParagraphStyle.truncatingMiddle,
             ])
     }
 

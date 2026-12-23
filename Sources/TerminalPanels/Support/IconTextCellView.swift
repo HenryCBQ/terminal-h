@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class IconTextCellView: NSTableCellView, PaletteApplying {
@@ -55,10 +56,10 @@ final class IconTextCellView: NSTableCellView, PaletteApplying {
 
     func apply(palette: ThemePalette) {
         self.palette = palette
-        title.textColor = NSColor(panel: emphasis ?? (isDimmed ? palette.muted : palette.foreground))
-        badge.textColor = NSColor(panel: emphasis ?? palette.muted)
-        subtitle.textColor = NSColor(panel: palette.muted)
-        trailing.textColor = NSColor(panel: palette.muted)
-        icon.contentTintColor = NSColor(panel: palette.muted)
+        title.textColor = NSColor(emphasis ?? (isDimmed ? palette.muted : palette.foreground))
+        badge.textColor = NSColor(emphasis ?? palette.muted)
+        subtitle.textColor = NSColor(palette.muted)
+        trailing.textColor = NSColor(palette.muted)
+        icon.contentTintColor = NSColor(palette.muted)
     }
 }

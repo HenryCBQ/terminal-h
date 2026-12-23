@@ -29,14 +29,8 @@ struct JSONFormatterTests {
         #expect(JSONFormatter.pretty(" \"solo\" ") == .success("\"solo\""))
     }
 
-    @Test func minifiedRemovesWhitespaceOutsideStrings() {
-        #expect(
-            JSONFormatter.minified("{ \"a b\" : [ 1 , 2 ] ,\n \"c\" : \"x y\" }")
-                == .success("{\"a b\":[1,2],\"c\":\"x y\"}"))
-    }
-
     @Test func acceptsByteOrderMark() {
-        #expect(JSONFormatter.minified("\u{FEFF}{\"a\": 1}") == .success("{\"a\":1}"))
+        #expect(JSONFormatter.pretty("\u{FEFF}[]") == .success("[]"))
         #expect(JSONFormatter.validate("\u{FEFF}[1,") == JSONIssue(line: 1, column: 4, message: "Se esperaba un valor"))
     }
 
@@ -85,14 +79,12 @@ struct JSONFormatterTests {
         let depth = 100_000
         let deep = String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
         #expect(JSONFormatter.validate(deep) == nil)
-        #expect(JSONFormatter.minified(deep) == .success(deep))
         #expect(JSONFormatter.validate(String(repeating: "[", count: depth))?.message == "Se esperaba un valor")
     }
 
-    @Test func failuresPropagateThroughPrettyAndMinified() {
+    @Test func failuresPropagateThroughPretty() {
         let expected = JSONIssue(line: 1, column: 4, message: "Falta una coma o un cierre")
         #expect(JSONFormatter.pretty("[1 2]") == .failure(expected))
-        #expect(JSONFormatter.minified("[1 2]") == .failure(expected))
     }
 
     @Test func deepNestingDoesNotMultiplyTheIndentation() throws {

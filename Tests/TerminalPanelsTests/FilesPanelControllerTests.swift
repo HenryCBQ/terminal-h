@@ -19,17 +19,17 @@ struct FilesPanelControllerTests {
         panel.view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
         panel.update(SidebarContext(workingDirectory: root.path))
         panel.setActive(true)
-        let outline = try #require(panel.outlineForTesting)
+        let outline = panel.outline
         let deadline = Date().addingTimeInterval(5)
         while outline.numberOfRows < 2 && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
         #expect(outline.numberOfRows == 2)
-        panel.searchForTesting("main")
+        panel.search(for: "main")
         while (outline.item(atRow: 0) as? FileNode)?.name != "main.swift" && Date() < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         #expect((outline.item(atRow: 0) as? FileNode)?.name == "main.swift")
         #expect(outline.numberOfRows == 1)
-        panel.searchForTesting("")
+        panel.search(for: "")
         #expect(outline.numberOfRows == 2)
     }
 
@@ -63,10 +63,10 @@ struct FilesPanelControllerTests {
         let app = tree.appendingPathComponent("app")
         let panel = makePanel()
         panel.update(context(app, pane: 1))
-        panel.goUpForTesting()
-        #expect(panel.rootPathForTesting == tree.path)
+        panel.goUp()
+        #expect(panel.rootPath == tree.path)
         panel.update(context(app, pane: 2))
-        #expect(panel.rootPathForTesting == app.path)
+        #expect(panel.rootPath == app.path)
     }
 
     @Test func theSameTabKeepsManualNavigationUntilItChangesFolder() throws {
@@ -75,12 +75,12 @@ struct FilesPanelControllerTests {
         let app = tree.appendingPathComponent("app")
         let panel = makePanel()
         panel.update(context(app, pane: 1))
-        panel.goUpForTesting()
+        panel.goUp()
         panel.update(context(app, pane: 1))
-        #expect(panel.rootPathForTesting == tree.path)
+        #expect(panel.rootPath == tree.path)
         let other = tree.appendingPathComponent("other")
         panel.update(context(other, pane: 1))
-        #expect(panel.rootPathForTesting == other.path)
+        #expect(panel.rootPath == other.path)
     }
 
     @Test func switchingBetweenTabsFollowsEachFolder() throws {
@@ -91,9 +91,9 @@ struct FilesPanelControllerTests {
         let panel = makePanel()
         panel.update(context(app, pane: 1))
         panel.update(context(other, pane: 2))
-        #expect(panel.rootPathForTesting == other.path)
+        #expect(panel.rootPath == other.path)
         panel.update(context(app, pane: 1))
-        #expect(panel.rootPathForTesting == app.path)
+        #expect(panel.rootPath == app.path)
     }
 
     @Test func aFileInsideTheFolderDoesNotMoveTheSidebar() throws {
@@ -104,9 +104,9 @@ struct FilesPanelControllerTests {
         let panel = makePanel()
         panel.update(context(app, pane: 1))
         panel.update(context(file.deletingLastPathComponent(), pane: 2, document: file))
-        #expect(panel.rootPathForTesting == app.path)
+        #expect(panel.rootPath == app.path)
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent("elsewhere.txt")
         panel.update(context(outside.deletingLastPathComponent(), pane: 3, document: outside))
-        #expect(panel.rootPathForTesting == outside.deletingLastPathComponent().standardizedFileURL.path)
+        #expect(panel.rootPath == outside.deletingLastPathComponent().standardizedFileURL.path)
     }
 }

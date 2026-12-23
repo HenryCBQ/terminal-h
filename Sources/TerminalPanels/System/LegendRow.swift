@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class LegendRow: NSStackView {
@@ -34,8 +35,8 @@ final class LegendRow: NSStackView {
     required init?(coder: NSCoder) { nil }
 
     func apply(palette: ThemePalette, dotColor: NSColor?) {
-        nameLabel.textColor = NSColor(panel: palette.muted)
-        valueLabel.textColor = NSColor(panel: palette.foreground)
+        nameLabel.textColor = NSColor(palette.muted)
+        valueLabel.textColor = NSColor(palette.foreground)
         dot.layer?.backgroundColor = dotColor?.cgColor
     }
 }

@@ -1,11 +1,10 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 extension VTSurfaceView {
     private static let wheelLinesPerNotch: CGFloat = 3
     private static let alternateScrollMode: UInt16 = 1007
-    private static let leftArrowKeyCode: UInt16 = 0x7B
-    private static let rightArrowKeyCode: UInt16 = 0x7C
 
     private var mouseGeometry: VTMouseGeometry {
         let scale = window?.backingScaleFactor ?? 2
@@ -93,7 +92,7 @@ extension VTSurfaceView {
             return
         }
         let position = location(of: event)
-        if event.modifierFlags.intersection([.command, .option, .shift, .control]) == .control, !reportsMouse(event) {
+        if event.shortcutModifiers == .control, !reportsMouse(event) {
             showContextMenu(for: event)
             return
         }
@@ -156,7 +155,7 @@ extension VTSurfaceView {
         isSelecting = false
         select(.release, event: event)
         guard clicked, event.clickCount == 1,
-            event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
+            event.shortcutModifiers.isEmpty
         else { return }
         if inputEditorActive {
             onInputEditorRequest?()
@@ -205,7 +204,7 @@ extension VTSurfaceView {
             from: VTCellPosition(column: cursor.column, row: cursor.row), to: VTCellPosition(column: column, row: row))
         guard distance != 0 else { return }
         let arrow = VTKeyInput(
-            action: .press, keyCode: distance < 0 ? Self.leftArrowKeyCode : Self.rightArrowKeyCode, modifiers: [],
+            action: .press, keyCode: distance < 0 ? KeyCode.left : KeyCode.right, modifiers: [],
             consumedModifiers: [], text: nil, unshiftedCodepoint: 0, composing: false)
         let bytes = keyEncoder.encode(arrow, terminal: terminal, optionAsAlt: config.optionAsMeta)
         guard !bytes.isEmpty else { return }
@@ -270,11 +269,7 @@ extension VTSurfaceView {
     }
 
     override func updateTrackingAreas() {
-        trackingAreas.forEach { removeTrackingArea($0) }
-        addTrackingArea(
-            NSTrackingArea(
-                rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                owner: self, userInfo: nil))
+        trackPointer([.mouseMoved, .activeInKeyWindow])
         super.updateTrackingAreas()
     }
 
@@ -361,8 +356,7 @@ extension VTSurfaceView {
 
     @objc func copy(_ sender: Any?) {
         guard let text = terminal.selectedText(), !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.general.put(text)
     }
 
     @objc func paste(_ sender: Any?) {

@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class SystemCardView: NSView {
@@ -48,15 +49,15 @@ final class SystemCardView: NSView {
     required init?(coder: NSCoder) { nil }
 
     func apply(palette: ThemePalette) {
-        layer?.backgroundColor = NSColor(panel: palette.background, alpha: palette.isLight ? 0.9 : 0.55).cgColor
-        layer?.borderColor = NSColor(panel: palette.divider).cgColor
-        let muted = NSColor(panel: palette.muted)
+        layer?.backgroundColor = NSColor(palette.background, alpha: palette.isLight ? 0.9 : 0.55).cgColor
+        layer?.borderColor = NSColor(palette.divider).cgColor
+        let muted = NSColor(palette.muted)
         titleLabel.attributedStringValue = NSAttributedString(
             string: titleLabel.stringValue,
             attributes: [
                 .font: titleLabel.font ?? PanelStyle.font(), .foregroundColor: muted, .kern: Layout.titleKerning,
             ])
-        valueLabel.textColor = valueIsMuted ? muted : NSColor(panel: palette.foreground)
+        valueLabel.textColor = valueIsMuted ? muted : NSColor(palette.foreground)
     }
 
     static func fixedHeight(_ view: NSView, _ height: CGFloat) -> NSView {

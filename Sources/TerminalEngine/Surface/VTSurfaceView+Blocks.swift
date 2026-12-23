@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 struct VTBlockSpan: Equatable {
@@ -241,7 +242,7 @@ extension VTSurfaceView {
     }
 
     private func cgColor(_ hex: HexColor, alpha: CGFloat) -> CGColor {
-        CGColor(srgbRed: hex.red, green: hex.green, blue: hex.blue, alpha: alpha)
+        CGColor.make(hex, alpha: alpha)
     }
 
     func selectBlock(atViewportRow row: Int) {
@@ -328,8 +329,7 @@ extension VTSurfaceView {
             NSSound.beep()
             return
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.general.put(text)
         flash(span.block.id)
     }
 
@@ -346,49 +346,30 @@ extension VTSurfaceView {
     func blockMenu(atViewportRow row: Int, link: URL? = nil) -> NSMenu {
         let menu = NSMenu()
         if let link {
-            menu.addItem(BlockMenuItem(title: BlockCopy.open(link)) { [weak self] in self?.follow(link) })
+            menu.add(BlockCopy.open(link)) { [weak self] in self?.follow(link) }
             if link.isFileURL {
-                menu.addItem(
-                    BlockMenuItem(title: BlockCopy.copyPath) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(VTFileLink(url: link).file.path, forType: .string)
-                    })
+                menu.add(BlockCopy.copyPath) {
+                    NSPasteboard.general.put(VTFileLink(url: link).file.path)
+                }
             }
             menu.addItem(.separator())
         }
         if terminal.hasSelection {
-            menu.addItem(BlockMenuItem(title: BlockCopy.copy) { [weak self] in self?.copy(nil) })
+            menu.add(BlockCopy.copy) { [weak self] in self?.copy(nil) }
         }
         if let span = span(atViewportRow: row), span.block.ran {
-            menu.addItem(
-                BlockMenuItem(title: BlockCopy.copyCommand) { [weak self] in
-                    self?.copyBlock(command: true, output: false, span: span)
-                })
-            menu.addItem(
-                BlockMenuItem(title: BlockCopy.copyOutput) { [weak self] in
-                    self?.copyBlock(command: false, output: true, span: span)
-                })
-            menu.addItem(
-                BlockMenuItem(title: BlockCopy.copyAll) { [weak self] in
-                    self?.copyBlock(command: true, output: true, span: span)
-                })
+            menu.add(BlockCopy.copyCommand) { [weak self] in
+                self?.copyBlock(command: true, output: false, span: span)
+            }
+            menu.add(BlockCopy.copyOutput) { [weak self] in
+                self?.copyBlock(command: false, output: true, span: span)
+            }
+            menu.add(BlockCopy.copyAll) { [weak self] in
+                self?.copyBlock(command: true, output: true, span: span)
+            }
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(BlockMenuItem(title: BlockCopy.paste) { [weak self] in self?.paste(nil) })
+        menu.add(BlockCopy.paste) { [weak self] in self?.paste(nil) }
         return menu
     }
-}
-
-final class BlockMenuItem: NSMenuItem {
-    private let handler: () -> Void
-
-    init(title: String, handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) { fatalError("BlockMenuItem is never decoded") }
-
-    @objc private func run() { handler() }
 }

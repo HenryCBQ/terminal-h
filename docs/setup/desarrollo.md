@@ -17,7 +17,7 @@
 | `make bench`   | Arma la app en release y mide arranque, memoria y un `cat` de 25 MB ([cómo](../motor-terminal.md#cómo-medir)) |
 | `make install` | Igual que `./install.sh`                                            |
 | `make cert`    | Crea solo el certificado de firma propio (`install.sh` también lo crea si falta) |
-| `make release` | Publica la versión de `VERSION`: crea la etiqueta `v<versión>` y la sube; GitHub compila y publica el `.dmg` |
+| `make release` | Publica la versión de `VERSION`: verifica, compila y firma el `.dmg` en este Mac, sube la etiqueta `v<versión>` y lo publica |
 | `make icon`    | Regenera `Resources/AppIcon.icns`                                   |
 | `make help`    | Lista estos comandos                                                |
 | `make clean`   | Borra `.build/`, `build/`, la caché de compilación del motor y los temporales (no toca `vendor/`) |

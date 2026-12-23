@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 extension CodeTextView {
@@ -130,7 +131,7 @@ extension CodeTextView {
 
     func handleEditingKeyEquivalent(_ event: NSEvent) -> Bool {
         guard window?.firstResponder === self else { return false }
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.shortcutModifiers
         guard let key = event.charactersIgnoringModifiers?.lowercased().unicodeScalars.first else { return false }
         if flags == .control, key == "g", let onGoToLine {
             onGoToLine()
@@ -279,8 +280,7 @@ extension CodeTextView {
         let text = string as NSString
         let parts = cursors.filter { !$0.isEmpty }.map { text.substring(with: $0.range) }
         guard !parts.isEmpty else { return false }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(parts.joined(separator: "\n"), forType: .string)
+        NSPasteboard.general.put(parts.joined(separator: "\n"))
         return true
     }
 
@@ -331,7 +331,7 @@ extension CodeTextView {
                     forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
                 rect = NSRect(x: last.maxX, y: last.minY, width: 0, height: last.height)
             } else {
-                let height = font.map { $0.ascender - $0.descender + $0.leading } ?? 16
+                let height = font?.lineHeight ?? 16
                 rect = NSRect(x: 0, y: 0, width: 0, height: height)
             }
         } else {

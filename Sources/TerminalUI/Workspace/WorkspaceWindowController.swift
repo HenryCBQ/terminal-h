@@ -1,10 +1,8 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 import TerminalEngine
 import TerminalPanels
-import TerminalViewers
-
-public typealias DocumentZoom = ViewerZoomStep
 
 public final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, WorkspacePaneDelegate {
     private static let initialSize = NSSize(width: 1100, height: 700)
@@ -13,35 +11,31 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     private static let compactInset: CGFloat = 12
 
     private let engine: TerminalEngine
-    private let services: WorkspaceServices
+    let services: WorkspaceServices
     private let workspace = NSViewController()
     private let tabBar = TabBarView()
-    private let tabHost = NSView()
+    let tabHost = NSView()
     private let statusBar = StatusBarView()
     private var statusHeight: NSLayoutConstraint?
     private var tabBarHeight: NSLayoutConstraint?
-    private var sidebarScaleWork: DispatchWorkItem?
-    private static let sidebarScaleDelay: TimeInterval = 0.35
     private var statusBarEnabled = true
-    private lazy var sidebar = makeSidebar()
-    private var split: NSSplitViewController?
-    private var tabs: [WorkspaceTab] = []
-    private var selectedTab = 0
+    private let sidebar = SidebarHost()
+    var tabs = TabCollection()
     private var focusObservation: NSKeyValueObservation?
     private var themeObserver: NSObjectProtocol?
-    private var closeConfirmed = false
+    var closeConfirmed = false
     private let branches = GitBranchMonitor()
     private var chromeRefreshScheduled = false
-    private var lastCommandSeen: [ObjectIdentifier: Int] = [:]
+    var lastCommandSeen: [ObjectIdentifier: Int] = [:]
 
     public var onClose: ((WorkspaceWindowController) -> Void)?
     public var onBecomeKey: ((WorkspaceWindowController) -> Void)?
 
-    public var activeWorkingDirectory: String? { currentTab?.currentPane?.workingDirectory }
+    public var activeWorkingDirectory: String? { tabs.current?.currentPane?.workingDirectory }
 
-    public var runningProcesses: [String] { tabs.flatMap(\.panes).compactMap(\.runningProcessName) }
+    public var runningProcesses: [String] { tabs.panes.compactMap(\.runningProcessName) }
 
-    public var unsavedDocuments: [String] { tabs.flatMap(\.panes).compactMap(\.unsavedDocumentName) }
+    public var unsavedDocuments: [String] { tabs.panes.compactMap(\.unsavedDocumentName) }
 
     public init(engine: TerminalEngine, services: WorkspaceServices, workingDirectory: String?) {
         self.engine = engine
@@ -58,6 +52,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         super.init(window: window)
         window.delegate = self
         installContent(in: window)
+        connectSidebar()
         branches.onChange = { [weak self] directory, old, new in
             self?.branchDidChange(in: directory, from: old, to: new)
         }
@@ -76,18 +71,12 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         themeObserver.map(NotificationCenter.default.removeObserver)
     }
 
-    var tabsForTesting: [WorkspaceTab] { tabs }
-
-    var selectedTabForTesting: Int { selectedTab }
-
-    private var currentTab: WorkspaceTab? { tabs.indices.contains(selectedTab) ? tabs[selectedTab] : nil }
-
-    private var activePane: (any WorkspacePane)? { currentTab?.currentPane }
+    var activePane: (any WorkspacePane)? { tabs.current?.currentPane }
 
     private var activeTerminal: TerminalPane? { activePane as? TerminalPane }
 
     private var targetTerminal: TerminalPane? {
-        activeTerminal ?? currentTab?.panes.lazy.compactMap { $0 as? TerminalPane }.first
+        activeTerminal ?? tabs.current?.firstTerminal
     }
 
     public func canPerform(_ command: AppCommand) -> Bool {
@@ -105,22 +94,8 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     public func focusActivePane() { activePane?.focus() }
 
-    public func newTab() { addTab(workingDirectory: NSHomeDirectory()) }
-
-    public func selectTab(at index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        showTab(index)
-    }
-
-    public func selectLastTab() { selectTab(at: tabs.count - 1) }
-
-    public func cycleTab(forward: Bool) {
-        guard tabs.count > 1 else { return }
-        showTab((selectedTab + (forward ? 1 : tabs.count - 1)) % tabs.count)
-    }
-
     public func split(_ direction: SplitDirection) {
-        guard let tab = currentTab, let pane = tab.currentPane else { return }
+        guard let tab = tabs.current, let pane = tab.currentPane else { return }
         let newPane = makeTerminalPane(workingDirectory: pane.workingDirectory)
         tab.container.split(pane, direction: direction, adding: newPane)
         tab.activePane = newPane
@@ -128,43 +103,8 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         DispatchQueue.main.async { newPane.focus() }
     }
 
-    public func closeActivePane() {
-        guard let pane = activePane else {
-            window?.close()
-            return
-        }
-        confirmClose(of: [pane], scope: .pane) { [weak self, weak pane] in
-            guard let self, let pane, pane.superview != nil else { return }
-            pane.terminate()
-            self.remove(pane)
-        }
-    }
-
-    public func closeCurrentTab() { closeTab(at: selectedTab) }
-
-    public func duplicateCurrentTab() { duplicateTab(at: selectedTab) }
-
-    private func duplicateTab(at index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        let source = tabs[index]
-        let copy = WorkspaceTab()
-        copy.container.copyLayout(of: source.container) { [unowned self] pane in
-            let duplicate = self.duplicate(pane)
-            if pane === source.currentPane { copy.activePane = duplicate }
-            return duplicate
-        }
-        insert(copy, at: index + 1)
-    }
-
-    private func duplicate(_ pane: any WorkspacePane) -> any WorkspacePane {
-        guard let viewer = pane as? FileViewerPane else {
-            return makeTerminalPane(workingDirectory: pane.workingDirectory)
-        }
-        return makeViewerPane(url: viewer.url, line: nil, isPreview: false)
-    }
-
     public func cyclePane(forward: Bool) {
-        guard let tab = currentTab else { return }
+        guard let tab = tabs.current else { return }
         let panes = tab.panes
         guard panes.count > 1, let current = tab.currentPane, let index = panes.firstIndex(where: { $0 === current })
         else { return }
@@ -172,13 +112,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     public func toggleSidebar() {
-        guard let item = (split ?? installSidebar()).splitViewItems.first else { return }
-        let opening = item.isCollapsed
-        sidebar.isVisible = opening
-        refreshSidebar()
-        item.animator().isCollapsed = !opening
-        updateTabBarInset(sidebarOpen: opening)
-        if !opening { focusActivePane() }
+        let opened = sidebar.toggle(in: window, beside: workspace, onOpening: refreshSidebar)
+        updateTabBarInset(sidebarOpen: opened)
+        if !opened { focusActivePane() }
     }
 
     public func searchFiles() {
@@ -187,7 +123,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     public func showSidebar(_ section: SidebarSection) {
-        if split?.splitViewItems.first?.isCollapsed ?? true { toggleSidebar() }
+        if !sidebar.isOpen { toggleSidebar() }
         sidebar.show(section)
     }
 
@@ -219,76 +155,20 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     private func terminalForDelivery() -> TerminalPane? {
         if let targetTerminal { return targetTerminal }
-        let candidates = tabs.indices.sorted { abs($0 - selectedTab) < abs($1 - selectedTab) }
-        for index in candidates {
-            guard let terminal = tabs[index].panes.lazy.compactMap({ $0 as? TerminalPane }).first else { continue }
-            showTab(index)
+        for tab in tabs.nearestToSelection {
+            guard let terminal = tab.firstTerminal else { continue }
+            tabs.index(of: tab).map(showTab)
             return terminal
         }
         return nil
-    }
-
-    public func zoomActiveDocument(_ step: DocumentZoom) -> Bool {
-        (activePane as? FileViewerPane)?.zoom(step) ?? false
-    }
-
-    public func saveActiveDocument() { (activePane as? FileViewerPane)?.save() }
-
-    public func openFile(_ url: URL, line: Int? = nil, inNewTab: Bool = false) {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            NSSound.beep()
-            return
-        }
-        if isDirectory.boolValue {
-            addTab(workingDirectory: url.path)
-            return
-        }
-        let resolved = url.resolvingSymlinksInPath()
-        for (index, tab) in tabs.enumerated() {
-            guard
-                let existing = tab.panes.compactMap({ $0 as? FileViewerPane })
-                    .first(where: { $0.url == url || $0.url.resolvingSymlinksInPath() == resolved })
-            else { continue }
-            showTab(index)
-            tab.activePane = existing
-            if inNewTab { existing.keepOpen() }
-            existing.reveal(line: line)
-            existing.focus()
-            refreshChrome()
-            return
-        }
-        let viewer = makeViewerPane(url: url, line: line, isPreview: !inNewTab)
-        guard !inNewTab, let (tab, replaceable) = replaceableViewer() else {
-            insertTab(with: viewer)
-            return
-        }
-        tab.container.replace(replaceable, with: viewer)
-        replaceable.terminate()
-        DispatchQueue.main.async { withExtendedLifetime(replaceable) {} }
-        tab.activePane = viewer
-        tabs.firstIndex { $0 === tab }.map(showTab)
-    }
-
-    private func replaceableViewer() -> (tab: WorkspaceTab, viewer: FileViewerPane)? {
-        for tab in [currentTab].compactMap({ $0 }) + tabs {
-            for case let viewer as FileViewerPane in tab.panes where viewer.isReplaceable { return (tab, viewer) }
-        }
-        return nil
-    }
-
-    private func makeViewerPane(url: URL, line: Int?, isPreview: Bool) -> FileViewerPane {
-        let viewer = FileViewerPane(url: url, line: line, font: services.editorFont, isPreview: isPreview)
-        viewer.paneDelegate = self
-        return viewer
     }
 
     public func applyConfig(_ config: AppConfig) {
         statusBar.isHidden = !config.statusBar
         statusBarEnabled = config.statusBar
         statusHeight?.constant = config.statusBar ? StatusBarView.height : 0
-        tabs.flatMap(\.panes).compactMap { $0 as? TerminalPane }.forEach { $0.applyConfig(config) }
-        tabs.flatMap(\.panes).compactMap { $0 as? FileViewerPane }.forEach { $0.applyFont(services.editorFont) }
+        tabs.panes.compactMap { $0 as? TerminalPane }.forEach { $0.applyConfig(config) }
+        tabs.panes.compactMap { $0 as? FileViewerPane }.forEach { $0.applyFont(services.editorFont) }
     }
 
     private func installContent(in window: NSWindow) {
@@ -329,150 +209,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         window.setContentSize(Self.initialSize)
     }
 
-    private func makeSidebar() -> SidebarViewController {
-        let controller = SidebarViewController(palette: AppTheme.palette, scale: AppTheme.sidebarScale)
-        controller.onOpenFile = { [weak self] url, inNewTab in self?.openFile(url, inNewTab: inNewTab) }
-        controller.onInsertText = { [weak self] text in
-            self?.activeTerminal?.type(text)
-            self?.focusActivePane()
-        }
-        controller.onChangeDirectory = { [weak self] path in
-            self?.activeTerminal?.changeDirectory(to: path) ?? false
-        }
-        return controller
-    }
-
-    private func installSidebar() -> NSSplitViewController {
-        let controller = NSSplitViewController()
-        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
-        sidebarItem.minimumThickness = SidebarViewController.minimumWidth
-        sidebarItem.maximumThickness = SidebarViewController.maximumWidth
-        sidebarItem.canCollapse = true
-        sidebarItem.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
-        controller.splitView.isVertical = true
-        controller.splitView.dividerStyle = .thin
-        controller.addSplitViewItem(sidebarItem)
-        controller.addSplitViewItem(NSSplitViewItem(viewController: workspace))
-        if let window {
-            let frame = window.frame
-            window.contentViewController = controller
-            window.setFrame(frame, display: false)
-        }
-        controller.splitView.layoutSubtreeIfNeeded()
-        controller.splitView.setPosition(SidebarViewController.width, ofDividerAt: 0)
-        sidebarItem.isCollapsed = true
-        split = controller
-        return controller
-    }
-
     private func updateTabBarInset(sidebarOpen: Bool) {
         let fullScreen = window?.styleMask.contains(.fullScreen) ?? false
         tabBar.leadingInset = sidebarOpen || fullScreen ? Self.compactInset : Self.trafficLightsInset
-    }
-
-    private func addTab(workingDirectory: String?) {
-        insertTab(with: makeTerminalPane(workingDirectory: workingDirectory))
-    }
-
-    private func insertTab(with pane: any WorkspacePane) {
-        let tab = WorkspaceTab()
-        tab.container.setRoot(pane)
-        tab.activePane = pane
-        insert(tab, at: tabs.isEmpty ? 0 : selectedTab + 1)
-    }
-
-    private func insert(_ tab: WorkspaceTab, at position: Int) {
-        tabs.insert(tab, at: position)
-        showTab(position)
-    }
-
-    private func showTab(_ index: Int) {
-        selectedTab = index
-        guard let tab = currentTab else { return }
-        if tab.container.superview !== tabHost {
-            tabHost.subviews.forEach { $0.removeFromSuperview() }
-            tab.container.frame = tabHost.bounds
-            tab.container.autoresizingMask = [.width, .height]
-            tabHost.addSubview(tab.container)
-        }
-        refreshChrome()
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.currentTab === tab else { return }
-            tab.currentPane?.focus()
-        }
-    }
-
-    private func moveTab(from: Int, to: Int) {
-        guard tabs.indices.contains(from), tabs.indices.contains(to) else { return }
-        let selected = currentTab
-        let tab = tabs.remove(at: from)
-        tabs.insert(tab, at: to)
-        selectedTab = selected.flatMap { current in tabs.firstIndex { $0 === current } } ?? 0
-        refreshChrome()
-    }
-
-    private func closeTab(at index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        let tab = tabs[index]
-        confirmClose(of: tab.panes, scope: tabs.count == 1 ? .window : .tab) { [weak self] in
-            guard let self, let position = self.tabs.firstIndex(where: { $0 === tab }) else { return }
-            tab.panes.forEach { $0.terminate() }
-            self.discardTab(at: position)
-        }
-    }
-
-    private func perform(_ action: TabAction, onTabAt index: Int) {
-        guard tabs.indices.contains(index) else { return }
-        switch action {
-        case .duplicate: duplicateTab(at: index)
-        case .keepOpen:
-            for case let viewer as FileViewerPane in tabs[index].panes { viewer.keepOpen() }
-            refreshChrome()
-        case .close: closeTab(at: index)
-        case .closeOthers: closeTabs(tabs.indices.filter { $0 != index }.map { tabs[$0] })
-        case .closeToTheRight: closeTabs(Array(tabs[(index + 1)...]))
-        }
-    }
-
-    private func closeTabs(_ closing: [WorkspaceTab]) {
-        guard !closing.isEmpty else { return }
-        confirmClose(of: closing.flatMap(\.panes), scope: .tabs(closing.count)) { [weak self] in
-            for tab in closing {
-                guard let self, let position = self.tabs.firstIndex(where: { $0 === tab }) else { continue }
-                tab.panes.forEach { $0.terminate() }
-                self.discardTab(at: position)
-            }
-        }
-    }
-
-    private func discardTab(at index: Int) {
-        let wasSelected = index == selectedTab
-        let tab = tabs.remove(at: index)
-        tab.panes.forEach { lastCommandSeen[ObjectIdentifier($0)] = nil }
-        tab.container.removeFromSuperview()
-        guard !tabs.isEmpty else {
-            closeConfirmed = true
-            window?.close()
-            return
-        }
-        guard wasSelected else {
-            if index < selectedTab { selectedTab -= 1 }
-            refreshChrome()
-            return
-        }
-        showTab(min(index, tabs.count - 1))
-    }
-
-    private func confirmClose(of panes: [any WorkspacePane], scope: CloseScope, then action: @escaping () -> Void) {
-        let unsaved = panes.compactMap(\.unsavedDocumentName)
-        let running = panes.compactMap(\.runningProcessName)
-        let window = self.window
-        let proceed = { CloseConfirmation.confirm(scope, runningProcesses: running, in: window, then: action) }
-        guard !unsaved.isEmpty else {
-            proceed()
-            return
-        }
-        CloseConfirmation.confirmDiscard(documents: unsaved, in: window, then: proceed)
     }
 
     private func observeFocus(in window: NSWindow) {
@@ -483,7 +222,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         }
     }
 
-    private func makeTerminalPane(workingDirectory requested: String?) -> TerminalPane {
+    func makeTerminalPane(workingDirectory requested: String?) -> TerminalPane {
         let workingDirectory = Self.launchDirectory(requested)
         let surface = engine.makeSurface(workingDirectory: workingDirectory)
         let pane = TerminalPane(surface: surface, workingDirectory: workingDirectory, services: services)
@@ -499,28 +238,6 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         return URL(fileURLWithPath: requested, isDirectory: true).standardizedFileURL.path
     }
 
-    private func tab(containing pane: any WorkspacePane) -> WorkspaceTab? {
-        tabs.first { tab in tab.panes.contains { $0 === pane } }
-    }
-
-    private func remove(_ pane: any WorkspacePane) {
-        guard let tab = tab(containing: pane), let tabIndex = tabs.firstIndex(where: { $0 === tab }) else { return }
-        let index = tab.panes.firstIndex { $0 === pane } ?? 0
-        let wasActive = tab.activePane === pane
-        lastCommandSeen[ObjectIdentifier(pane)] = nil
-        if tab.container.remove(pane) {
-            discardTab(at: tabIndex)
-            return
-        }
-        if wasActive {
-            let remaining = tab.panes
-            let next = remaining[min(index, remaining.count - 1)]
-            tab.activePane = next
-            if tab === currentTab { next.focus() }
-        }
-        refreshChrome()
-    }
-
     private func applyTheme() {
         guard let window else { return }
         window.appearance = AppTheme.appearance
@@ -531,24 +248,14 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
         statusHeight?.constant = statusBarEnabled ? StatusBarView.height : 0
         tabBar.applyTheme()
         statusBar.applyTheme()
-        tabs.forEach { tab in
+        tabs.tabs.forEach { tab in
             tab.container.applyTheme()
             tab.panes.forEach { $0.applyTheme() }
         }
-        if split != nil {
-            sidebar.apply(palette: AppTheme.palette)
-            scheduleSidebarScale()
-        }
+        sidebar.applyTheme()
     }
 
-    private func scheduleSidebarScale() {
-        sidebarScaleWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.sidebar.apply(scale: AppTheme.sidebarScale) }
-        sidebarScaleWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.sidebarScaleDelay, execute: work)
-    }
-
-    private func refreshChrome() {
+    func refreshChrome() {
         guard !chromeRefreshScheduled else { return }
         chromeRefreshScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -559,9 +266,9 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     private func performChromeRefresh() {
-        tabBar.update(items: tabs.map(\.item), selected: selectedTab)
+        tabBar.update(items: tabs.tabs.map(\.item), selected: tabs.selectedIndex)
         let pane = activePane
-        branches.track(Set(tabs.flatMap(\.panes).compactMap(\.workingDirectory)))
+        branches.track(Set(tabs.panes.compactMap(\.workingDirectory)))
         window?.title = pane?.title ?? "terminal-h"
         statusBar.update(
             StatusInfo(
@@ -572,8 +279,7 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
 
     private func branchDidChange(in directory: String, from old: String?, to new: String?) {
         if let old, let new {
-            for case let terminal as TerminalPane in tabs.flatMap(\.panes) where terminal.workingDirectory == directory
-            {
+            for case let terminal as TerminalPane in tabs.panes where terminal.workingDirectory == directory {
                 terminal.branchDidChange(from: old, to: new)
             }
         }
@@ -581,12 +287,26 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     private func refreshSidebar() {
-        guard split != nil, sidebar.isVisible, let pane = activePane else { return }
-        sidebar.update(
-            SidebarContext(
-                workingDirectory: pane.workingDirectory,
-                terminalProcessIDs: tabs.flatMap(\.panes).compactMap(\.shellProcessID),
-                paneID: ObjectIdentifier(pane).hashValue, documentPath: (pane as? FileViewerPane)?.url.path))
+        sidebar.update(sidebarContext)
+    }
+
+    private var sidebarContext: SidebarContext? {
+        guard let pane = activePane else { return nil }
+        return SidebarContext(
+            workingDirectory: pane.workingDirectory,
+            terminalProcessIDs: tabs.panes.compactMap(\.shellProcessID),
+            paneID: ObjectIdentifier(pane).hashValue, documentPath: (pane as? FileViewerPane)?.url.path)
+    }
+
+    private func connectSidebar() {
+        sidebar.onOpenFile = { [weak self] url, inNewTab in self?.openFile(url, inNewTab: inNewTab) }
+        sidebar.onInsertText = { [weak self] text in
+            self?.activeTerminal?.type(text)
+            self?.focusActivePane()
+        }
+        sidebar.onChangeDirectory = { [weak self] path in
+            self?.activeTerminal?.changeDirectory(to: path) ?? false
+        }
     }
 
     func paneDidChange(_ pane: any WorkspacePane) {
@@ -606,39 +326,14 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     func paneDidBecomeFocused(_ pane: any WorkspacePane) {
-        guard let tab = tab(containing: pane) else { return }
+        guard let tab = tabs.tab(containing: pane) else { return }
         tab.activePane = pane
         refreshChrome()
     }
 
-    func pane(_ pane: any WorkspacePane, openFile url: URL, line: Int?, inNewTab: Bool) {
-        openFile(url, line: line, inNewTab: inNewTab)
-    }
-
-    func pane(_ pane: any WorkspacePane, openFile url: URL, anchor: String?, inNewTab: Bool) {
-        openFile(url, inNewTab: inNewTab)
-        guard let anchor, let viewer = activePane as? FileViewerPane,
-            viewer.url.resolvingSymlinksInPath() == url.resolvingSymlinksInPath()
-        else { return }
-        viewer.reveal(anchor: anchor)
-    }
-
-    public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard !closeConfirmed else { return true }
-        let panes = tabs.flatMap(\.panes)
-        guard panes.contains(where: { $0.runningProcessName != nil || $0.unsavedDocumentName != nil }) else {
-            return true
-        }
-        confirmClose(of: panes, scope: .window) { [weak self, weak sender] in
-            self?.closeConfirmed = true
-            sender?.close()
-        }
-        return false
-    }
-
     public func windowWillClose(_ notification: Notification) {
-        tabs.flatMap(\.panes).forEach { $0.terminate() }
-        if split != nil { sidebar.isVisible = false }
+        tabs.panes.forEach { $0.terminate() }
+        sidebar.close()
         onClose?(self)
     }
 
@@ -649,10 +344,10 @@ public final class WorkspaceWindowController: NSWindowController, NSWindowDelega
     }
 
     public func windowDidEnterFullScreen(_ notification: Notification) {
-        updateTabBarInset(sidebarOpen: !(split?.splitViewItems.first?.isCollapsed ?? true))
+        updateTabBarInset(sidebarOpen: sidebar.isOpen)
     }
 
     public func windowDidExitFullScreen(_ notification: Notification) {
-        updateTabBarInset(sidebarOpen: !(split?.splitViewItems.first?.isCollapsed ?? true))
+        updateTabBarInset(sidebarOpen: sidebar.isOpen)
     }
 }

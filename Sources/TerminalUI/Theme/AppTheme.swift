@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 public enum AppTheme {
@@ -64,10 +65,4 @@ public enum AppTheme {
     static var muted: NSColor { NSColor(palette.muted) }
     static var danger: NSColor { NSColor(palette.danger) }
     static var success: NSColor { NSColor(palette.success) }
-}
-
-extension NSColor {
-    convenience init(_ color: HexColor, alpha: CGFloat = 1) {
-        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: alpha)
-    }
 }

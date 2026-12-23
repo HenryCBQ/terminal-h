@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 public final class SidebarViewController: NSViewController {
@@ -224,8 +225,8 @@ public final class SidebarViewController: NSViewController {
 
     private func applyChrome() {
         view.appearance = PanelStyle.appearance(for: palette)
-        view.layer?.backgroundColor = NSColor(panel: palette.chrome).cgColor
-        titleLabel.textColor = NSColor(panel: palette.foreground)
-        divider.fillColor = NSColor(panel: palette.divider)
+        view.layer?.backgroundColor = NSColor(palette.chrome).cgColor
+        titleLabel.textColor = NSColor(palette.foreground)
+        divider.fillColor = NSColor(palette.divider)
     }
 }

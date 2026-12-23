@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 import TerminalEngine
 

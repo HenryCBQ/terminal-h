@@ -1,11 +1,6 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
-
-extension NSColor {
-    convenience init(panel color: HexColor, alpha: CGFloat = 1) {
-        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: alpha)
-    }
-}
 
 enum PanelStyle {
     static let inset: CGFloat = 12
@@ -43,9 +38,7 @@ enum PanelStyle {
     }
 
     static func symbol(_ name: String, description: String, pointSize: CGFloat = 14) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: scaled(pointSize), weight: .medium)
-        return NSImage(systemSymbolName: name, accessibilityDescription: description)?
-            .withSymbolConfiguration(configuration)
+        NSImage.symbol(name, pointSize: scaled(pointSize), description: description)
     }
 
     static func iconButton(symbol name: String, toolTip: String, target: AnyObject?, action: Selector) -> NSButton {
@@ -116,6 +109,14 @@ protocol PaletteApplying: AnyObject {
 }
 
 final class PanelRowView: NSTableRowView {
+    private static let reuseIdentifier = NSUserInterfaceItemIdentifier("panelRow")
+
+    static func reused(in table: NSTableView, palette: ThemePalette) -> PanelRowView {
+        let row = table.reuse(reuseIdentifier) { PanelRowView() }
+        row.palette = palette
+        return row
+    }
+
     var palette: ThemePalette = .midnight {
         didSet { needsDisplay = true }
     }
@@ -123,13 +124,13 @@ final class PanelRowView: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
         let rect = bounds.insetBy(dx: PanelStyle.selectionInset, dy: 1)
-        NSColor(panel: palette.selection).setFill()
+        NSColor(palette.selection).setFill()
         NSBezierPath(roundedRect: rect, xRadius: PanelStyle.cornerRadius, yRadius: PanelStyle.cornerRadius).fill()
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
         guard isGroupRowStyle else { return }
-        NSColor(panel: palette.chrome).setFill()
+        NSColor(palette.chrome).setFill()
         dirtyRect.fill()
     }
 

@@ -19,11 +19,7 @@ public enum JSONFormatter {
     }
 
     public static func pretty(_ text: String, indent: Int = 2) -> Result<String, JSONIssue> {
-        parse(text).map { JSONWriter.write($0, indentWidth: max(0, indent), pretty: true) }
-    }
-
-    public static func minified(_ text: String) -> Result<String, JSONIssue> {
-        parse(text).map { JSONWriter.write($0, indentWidth: 0, pretty: false) }
+        parse(text).map { JSONWriter.write($0, indentWidth: max(0, indent)) }
     }
 
     private static func parse(_ text: String) -> Result<[JSONEvent], JSONIssue> {
@@ -329,12 +325,11 @@ enum JSONWriter {
         static let closeBrace: UInt8 = 0x7D
     }
 
-    static func write(_ events: [JSONEvent], indentWidth: Int, pretty: Bool) -> String {
+    static func write(_ events: [JSONEvent], indentWidth: Int) -> String {
         var output: [UInt8] = []
         var isFirstInContainer: [Bool] = []
         var followsKey = false
         func newline() {
-            guard pretty else { return }
             output.append(Byte.newline)
             output.append(
                 contentsOf: repeatElement(
@@ -367,7 +362,7 @@ enum JSONWriter {
                 beginItem()
                 output.append(contentsOf: raw)
                 output.append(Byte.colon)
-                if pretty { output.append(Byte.space) }
+                output.append(Byte.space)
                 followsKey = true
             case .scalar(let raw):
                 beginValue()

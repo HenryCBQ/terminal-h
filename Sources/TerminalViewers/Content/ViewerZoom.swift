@@ -30,6 +30,15 @@ enum ViewerZoom {
         }
     }
 
+    static func fittedScale(after step: ViewerZoomStep, from current: CGFloat) -> CGFloat? {
+        switch step {
+        case .zoomIn: return current * factor
+        case .zoomOut: return current / factor
+        case .scale(let value): return value
+        case .reset: return nil
+        }
+    }
+
     static func storedTextScale(in defaults: UserDefaults) -> CGFloat {
         let stored = CGFloat(defaults.double(forKey: textDefaultsKey))
         return stored > 0 ? clampedText(stored) : 1

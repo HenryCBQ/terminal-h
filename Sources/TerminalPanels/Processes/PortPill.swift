@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class PortPill: NSView, PaletteApplying {
@@ -37,7 +38,7 @@ final class PortPill: NSView, PaletteApplying {
     required init?(coder: NSCoder) { nil }
 
     func apply(palette: ThemePalette) {
-        label.textColor = NSColor(panel: palette.accent)
-        layer?.backgroundColor = NSColor(panel: palette.accent, alpha: Layout.backgroundAlpha).cgColor
+        label.textColor = NSColor(palette.accent)
+        layer?.backgroundColor = NSColor(palette.accent, alpha: Layout.backgroundAlpha).cgColor
     }
 }

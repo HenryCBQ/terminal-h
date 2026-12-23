@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SystemProbe
 
 final class FileNode: NSObject {
@@ -19,9 +19,21 @@ final class FileNode: NSObject {
         self.init(entry, resolvedPath: FileListing.resolvedPath(of: entry.url))
     }
 
+    convenience init(searchResult file: IndexedFile, under base: URL) {
+        let url = base.appendingPathComponent(file.relativePath, isDirectory: file.isDirectory)
+        let isPackage = file.isDirectory && NSWorkspace.shared.isFilePackage(atPath: url.path)
+        self.init(
+            FileEntry(name: file.name, url: url, isDirectory: file.isDirectory, isPackage: isPackage),
+            resolvedPath: url.path)
+        searchHint = FileSearchModel.folderHint(for: file)
+    }
+
     var url: URL { entry.url }
     var name: String { entry.name }
     var isExpandable: Bool { entry.isExpandable }
+    var isDocument: Bool { !entry.isExpandable && !entry.isPackage }
+    var hasMeasuredSize: Bool { entry.isExpandable || entry.isPackage }
+    var containingDirectory: URL { isExpandable ? url : url.deletingLastPathComponent() }
     var needsListing: Bool { children == nil && isExpandable && !isLoading }
 
     func merge(_ entries: [FileEntry]?) {

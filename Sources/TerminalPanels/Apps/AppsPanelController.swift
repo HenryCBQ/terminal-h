@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import SystemProbe
 import TerminalCore
 
@@ -34,7 +35,6 @@ final class AppsPanelController: NSViewController, SidebarPanel {
 
     private static let headerIdentifier = NSUserInterfaceItemIdentifier("appsHeader")
     private static let itemIdentifier = NSUserInterfaceItemIdentifier("appsItem")
-    private static let rowIdentifier = NSUserInterfaceItemIdentifier("appsRow")
 
     private var palette: ThemePalette
     private let table = NSTableView()
@@ -51,7 +51,7 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     private var scanGeneration = 0
     private var lastScan: Date?
     private var watcher: FileSystemWatcher?
-    private var rescanWork: DispatchWorkItem?
+    private let rescan = Debouncer()
     private var sizes: [String: UInt64] = [:]
     private var pendingSizes = Set<String>()
     private var icons: [String: NSImage] = [:]
@@ -106,7 +106,7 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     func apply(palette: ThemePalette) {
         self.palette = palette
         guard isViewLoaded else { return }
-        statusLabel.textColor = NSColor(panel: palette.muted)
+        statusLabel.textColor = NSColor(palette.muted)
         PanelStyle.recolorVisibleRows(of: table, palette: palette)
     }
 
@@ -116,8 +116,7 @@ final class AppsPanelController: NSViewController, SidebarPanel {
         guard active else {
             watcher?.stop()
             watcher = nil
-            rescanWork?.cancel()
-            rescanWork = nil
+            rescan.cancel()
             return
         }
         startWatching()
@@ -141,13 +140,10 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     }
 
     private func scheduleRescan() {
-        rescanWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        rescan.schedule(after: Timing.rescanDelay) { [weak self] in
             guard let self, self.isActive else { return }
             self.scan()
         }
-        rescanWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Timing.rescanDelay, execute: work)
     }
 
     private func scan() {
@@ -216,24 +212,6 @@ final class AppsPanelController: NSViewController, SidebarPanel {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)])
     }
 
-    @objc private func openApp(_ sender: NSMenuItem) {
-        guard let path = sender.representedObject as? String else { return }
-        NSWorkspace.shared.openApplication(
-            at: URL(fileURLWithPath: path), configuration: NSWorkspace.OpenConfiguration()
-        ) { _, _ in }
-    }
-
-    @objc private func revealApp(_ sender: NSMenuItem) {
-        guard let path = sender.representedObject as? String else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-    }
-
-    @objc private func copyCommand(_ sender: NSMenuItem) {
-        guard let command = sender.representedObject as? String else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
-    }
-
     private func icon(for app: InstalledApp) -> NSImage {
         if let cached = icons[app.path] { return cached }
         let image = NSWorkspace.shared.icon(forFile: app.path)
@@ -262,9 +240,7 @@ final class AppsPanelController: NSViewController, SidebarPanel {
     }
 
     private func reloadVisibleRow(path: String) {
-        let visible = table.rows(in: table.visibleRect)
-        guard visible.length > 0 else { return }
-        for index in visible.location..<(visible.location + visible.length) where rows.indices.contains(index) {
+        for index in table.visibleRows where rows.indices.contains(index) {
             if case .app(let app) = rows[index], app.path == path {
                 table.reloadData(forRowIndexes: IndexSet(integer: index), columnIndexes: IndexSet(integer: 0))
                 return
@@ -296,9 +272,9 @@ extension AppsPanelController: NSTableViewDelegate {
         guard rows.indices.contains(row) else { return nil }
         switch rows[row] {
         case .header(let group, let count):
-            let cell =
-                tableView.makeView(withIdentifier: Self.headerIdentifier, owner: nil) as? GroupHeaderCellView
-                ?? GroupHeaderCellView(identifier: Self.headerIdentifier)
+            let cell = tableView.reuse(Self.headerIdentifier) {
+                GroupHeaderCellView(identifier: Self.headerIdentifier)
+            }
             cell.titleLabel.stringValue = group == .applications ? Copy.applications : Copy.homebrew
             cell.countLabel.stringValue = String(count)
             cell.apply(palette: palette)
@@ -326,15 +302,13 @@ extension AppsPanelController: NSTableViewDelegate {
     }
 
     private func itemCell(in tableView: NSTableView) -> IconTextCellView {
-        tableView.makeView(withIdentifier: Self.itemIdentifier, owner: nil) as? IconTextCellView
-            ?? IconTextCellView(identifier: Self.itemIdentifier, iconSize: Layout.iconSize, showsSubtitle: true)
+        tableView.reuse(Self.itemIdentifier) {
+            IconTextCellView(identifier: Self.itemIdentifier, iconSize: Layout.iconSize, showsSubtitle: true)
+        }
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = tableView.makeView(withIdentifier: Self.rowIdentifier, owner: nil) as? PanelRowView ?? PanelRowView()
-        view.identifier = Self.rowIdentifier
-        view.palette = palette
-        return view
+        PanelRowView.reused(in: tableView, palette: palette)
     }
 }
 
@@ -346,18 +320,15 @@ extension AppsPanelController: NSMenuDelegate {
         switch rows[index] {
         case .header: return
         case .app(let app):
-            for (title, action) in [(Copy.open, #selector(openApp(_:))), (Copy.reveal, #selector(revealApp(_:)))] {
-                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.representedObject = app.path
-                menu.addItem(item)
+            menu.add(Copy.open) {
+                NSWorkspace.shared.openApplication(
+                    at: URL(fileURLWithPath: app.path), configuration: NSWorkspace.OpenConfiguration()
+                ) { _, _ in }
             }
+            menu.add(Copy.reveal) { [weak self] in self?.reveal(app) }
         case .brew(let package):
             let command = AppListModel.upgradeCommand(for: package)
-            let item = NSMenuItem(title: Copy.copy(command), action: #selector(copyCommand(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = command
-            menu.addItem(item)
+            menu.add(Copy.copy(command)) { NSPasteboard.general.put(command) }
         }
     }
 }

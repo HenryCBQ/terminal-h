@@ -12,21 +12,27 @@ let package = Package(
     targets: [
         .binaryTarget(name: "GhosttyVt", path: "vendor/GhosttyVt.xcframework"),
         .target(name: "TerminalCore", swiftSettings: swift5),
+        .target(name: "InterfaceKit", dependencies: ["TerminalCore"], swiftSettings: swift5),
         .target(name: "TerminalPty"),
         .target(name: "SystemProbe", swiftSettings: swift5, linkerSettings: [.linkedFramework("IOKit")]),
         .target(name: "DataFormats", swiftSettings: swift5),
         .target(
             name: "TerminalEngine",
-            dependencies: ["TerminalCore", "TerminalPty", "SystemProbe", "GhosttyVt"],
+            dependencies: ["TerminalCore", "InterfaceKit", "TerminalPty", "SystemProbe", "GhosttyVt"],
             swiftSettings: swift5,
             linkerSettings: [.linkedLibrary("c++")]),
-        .target(name: "TerminalPanels", dependencies: ["TerminalCore", "SystemProbe"], swiftSettings: swift5),
         .target(
-            name: "TerminalViewers", dependencies: ["TerminalCore", "DataFormats"], swiftSettings: swift5,
+            name: "TerminalPanels", dependencies: ["TerminalCore", "InterfaceKit", "SystemProbe"],
+            swiftSettings: swift5),
+        .target(
+            name: "TerminalViewers", dependencies: ["TerminalCore", "InterfaceKit", "DataFormats"],
+            swiftSettings: swift5,
             linkerSettings: [.linkedFramework("PDFKit")]),
         .target(
             name: "TerminalUI",
-            dependencies: ["TerminalCore", "TerminalEngine", "TerminalPanels", "TerminalViewers", "SystemProbe"],
+            dependencies: [
+                "TerminalCore", "InterfaceKit", "TerminalEngine", "TerminalPanels", "TerminalViewers", "SystemProbe",
+            ],
             swiftSettings: swift5),
         .executableTarget(
             name: "TerminalH",

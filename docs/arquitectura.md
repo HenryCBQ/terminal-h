@@ -1,6 +1,6 @@
 # Arquitectura
 
-terminal-h es un paquete de SwiftPM con nueve módulos. Cada uno solo conoce a los que están a su derecha o debajo:
+terminal-h es un paquete de SwiftPM con diez módulos. Cada uno solo conoce a los que están a su derecha o debajo:
 
 ```
 TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  TerminalPty    (C: forkpty)
@@ -12,21 +12,24 @@ TerminalH  ──▶  TerminalUI  ──▶  TerminalEngine   ──▶  Termina
                                  (visor de archivos)
 ```
 
+El motor, los paneles, los visores y las ventanas comparten además `InterfaceKit`, que solo conoce a `TerminalCore`.
+
 ## Módulos
 
 | Módulo            | Qué contiene                                                                                         | Depende de                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), formatos (`Formats/`: JSON, enlaces Markdown, codificación de texto, líneas, cambios en disco y qué cargar de un archivo), CSV y el modelo de tabla (`Tabular/`), historial del shell (`History/`), completado, historial y entrecomillado del editor (`Input/`), el prompt con sus colores (`Shell/`) y la app a la que pertenece un proceso (`Processes/`) | Solo Foundation |
+| `TerminalCore`    | Configuración, snippets, búsqueda difusa, comandos de la app (`AppCommand`), temas, resultado de los comandos, textos de los avisos, etiquetas de pestaña, rama de git (`GitHead`), resaltado de sintaxis (`Highlight/`), formatos (`Formats/`: JSON, enlaces Markdown, codificación de texto, líneas, cambios en disco y qué cargar de un archivo), CSV y el modelo de tabla (`Tabular/`), historial del shell (`History/`), completado, historial y entrecomillado del editor (`Input/`), el prompt con sus colores (`Shell/`) la app a la que pertenece un proceso (`Processes/`) y las esperas y cancelaciones (`Concurrency/`) | Solo Foundation |
 | `TerminalPty`     | En C: crea el proceso del shell con `forkpty` y cambia el tamaño de la terminal                      | libc                           |
 | `SystemProbe`     | Lee el sistema sin interfaz: CPU, GPU, memoria, discos, red, batería, datos del Mac, procesos, sus puertos TCP en escucha y UDP abiertos (libproc) y su tráfico (`nettop`), apps instaladas y Homebrew, el listado y el peso de carpetas (`Files/`), el estado de git (`git status`) y comandos con tiempo límite (`BoundedCommand`) | Darwin, IOKit |
 | `DataFormats`     | ZIP y XLSX (con `Compression` de Apple): lectura, y al guardar reescribe solo las hojas editadas                                                 | Foundation, Compression        |
-| `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, Core |
-| `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, Core, SystemProbe |
-| `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, Core, DataFormats |
-| `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, Core, Engine, Panels, Viewers, SystemProbe |
+| `InterfaceKit`    | Ayudas de AppKit que usan varios módulos: colores, símbolos, fuentes, menús, teclas, tablas, avisos y portapapeles. No contiene comportamiento de la app | AppKit, Core |
+| `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, InterfaceKit, Core |
+| `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, InterfaceKit, Core, SystemProbe |
+| `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, InterfaceKit, Core, DataFormats |
+| `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, InterfaceKit, Core, Engine, Panels, Viewers, SystemProbe |
 | `TerminalH`       | El ejecutable: conecta las piezas, construye el menú a partir de `AppCommand` y abre los archivos de `th` | Todos                          |
 
-Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, un protocolo que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. Ni los paneles ni los visores ven el motor. `make arch` comprueba estas reglas.
+Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal import` y el resto de la app solo ve `TerminalSurface`, un protocolo que implementa `VTSurfaceView`. `TerminalSession` (carpeta `Session/`) no importa AppKit. Ni los paneles ni los visores ven el motor. `make arch` comprueba estas reglas, y que ningún archivo pase de 500 líneas.
 
 ## Paneles y barra lateral
 
@@ -87,20 +90,21 @@ En `~/.config/terminal-h/`:
 Sources/
   TerminalCore/   Config/ Snippets/ Search/ Commands/ Theme/ Blocks/ Workspace/ Shell/ (PromptText)
                   Highlight/ Formats/ (JSON, enlaces Markdown, codificación de texto, líneas, sellos de archivo)
-                  Tabular/ History/ Input/ Processes/ (AppBundle)
+                  Tabular/ History/ Input/ Processes/ (AppBundle) Concurrency/
   DataFormats/    ZipArchive, ZipWriter, XLSXWorkbook, XLSXEditor
   TerminalPty/    terminal_pty.c  include/terminal_pty.h
   SystemProbe/    Files/ (listado y peso de carpetas), estado de git, procesos, puertos, tráfico, CPU, GPU, memoria, discos, red, batería, apps, Homebrew
+  InterfaceKit/   un archivo por tema (Colors, Images, Menus, Tables, Alerts…)
   TerminalEngine/ TerminalSurface.swift  TerminalEngine.swift
                   Session/ (TerminalSession)  Terminal/ (VTTerminal, VTFrame, VTBlockRecorder, VTSearch)
                   Shell/ (ShellLaunch, PseudoTerminal)  Input/ (VTEncoders, VTKeymap)
                   Rendering/ (VTFont, dibujo, VTBoxDrawing, VTGlyphCache)
-                  Surface/ (VTSurfaceView, teclado, ratón, pegado, bloques, búsqueda, barra de desplazamiento,
+                  Surface/ (VTSurfaceView, VTFrameScheduler, teclado, ratón, pegado, bloques, búsqueda, barra de desplazamiento,
                             VTLinkDetector, VTPathDetector, VTLinkPolicy, VTCursorMotion)
   TerminalPanels/ Sidebar/ y una carpeta por sección
-  TerminalViewers/ FileViewerController y un visor por tipo
+  TerminalViewers/ FileViewerController, Content/ (un visor por tipo) Code/ Markdown/ Table/ Chrome/ Model/
   TerminalUI/     Theme/ Chrome/ (pestañas, barra de estado, búsqueda) Input/ (editor de comandos)
-                  Workspace/ (WorkspaceTab, WorkspacePane, TerminalPane, FileViewerPane, PaneContainer) Palette/
+                  Workspace/ (ventana, SidebarHost, TabCollection, WorkspaceTab, WorkspacePane, TerminalPane, FileViewerPane, PaneContainer) Palette/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
 Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  TerminalEngineTests/
                   TerminalPanelsTests/  TerminalViewersTests/  TerminalUITests/

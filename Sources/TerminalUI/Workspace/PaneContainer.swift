@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 public enum SplitDirection: Sendable {
     case right

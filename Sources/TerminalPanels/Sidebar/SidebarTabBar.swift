@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class SidebarTabBar: NSView {
@@ -74,9 +75,9 @@ final class SidebarTabBar: NSView {
     private func render() {
         for (section, button) in buttons {
             let isSelected = section == selected
-            button.contentTintColor = NSColor(panel: isSelected ? palette.accent : palette.muted)
+            button.contentTintColor = NSColor(isSelected ? palette.accent : palette.muted)
             button.layer?.backgroundColor =
-                isSelected ? NSColor(panel: palette.accent, alpha: Layout.pillAlpha).cgColor : NSColor.clear.cgColor
+                isSelected ? NSColor(palette.accent, alpha: Layout.pillAlpha).cgColor : NSColor.clear.cgColor
             button.setAccessibilityValue(isSelected ? section.title : nil)
         }
     }

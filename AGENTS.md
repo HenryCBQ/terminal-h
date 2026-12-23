@@ -17,7 +17,7 @@
 terminal-h is a personal macOS terminal for one user on two Macs: fast, light, comfortable, with a command palette of Spanish snippets. It is installed for free: prebuilt from GitHub Releases with `curl … get.sh | sh` (a DMG built and signed on the publishing Mac by `make release`, always with the same self-signed certificate), or from source with `./install.sh` (which creates a local self-signed certificate on first run; ad hoc if that fails). There is no paid Apple Developer account and there will not be one, so nothing is notarized.
 
 - Stack: Swift 6 toolchain in Swift 5 language mode, AppKit, SwiftPM (no Xcode project), swift-testing, swift-format. Terminal emulation comes from libghostty-vt (Ghostty's parser and state library, MIT), built from a pinned tag with Zig; the renderer is ours, on CoreText.
-- Architecture: SwiftPM modules — `TerminalCore`, `TerminalPty` (C), `SystemProbe` and `DataFormats` at the bottom, then `TerminalEngine`, `TerminalPanels` and `TerminalViewers`, then `TerminalUI`, then `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md); the phase plan is [docs/plan-por-fases.md](docs/plan-por-fases.md).
+- Architecture: SwiftPM modules — `TerminalCore`, `TerminalPty` (C), `SystemProbe` and `DataFormats` at the bottom, `InterfaceKit` (shared AppKit helpers) above `TerminalCore`, then `TerminalEngine`, `TerminalPanels` and `TerminalViewers`, then `TerminalUI`, then `TerminalH` (composition root). See [docs/arquitectura.md](docs/arquitectura.md); the phase plan is [docs/plan-por-fases.md](docs/plan-por-fases.md).
 
 ## Start here
 

@@ -325,3 +325,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** the preview has no maximum text width; its side margin is 4 % of the width, between 28 and 72 points, and every measure in `MarkdownStyle` scales with the text size.
 - **Why:** the user found the 820-point column cramped. Do not restore a reading column.
+
+## Shared AppKit helpers live in their own module
+
+- **Decision:** `InterfaceKit` sits between `TerminalCore` and every module that draws, and holds only small AppKit helpers. Source files are capped at 500 lines by `make arch`.
+- **Why:** panels, viewers, engine and UI cannot import each other, so each had grown its own copy of the colour conversion, symbol tinting, closure menu items, key codes, pasteboard writes and debounces. The cap keeps the large controllers from growing back.

@@ -1,45 +1,6 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
-
-enum TabStatus: Equatable {
-    case idle
-    case running
-    case failed
-}
-
-struct TabItem: Equatable {
-    let id: ObjectIdentifier
-    let label: TabLabel
-    let status: TabStatus
-    var isPreview = false
-}
-
-enum TabAction: Int, CaseIterable {
-    case duplicate
-    case keepOpen
-    case close
-    case closeOthers
-    case closeToTheRight
-
-    var title: String {
-        switch self {
-        case .duplicate: return AppCommand.duplicateTab.title
-        case .keepOpen: return "Mantener abierta"
-        case .close: return AppCommand.closeTab.title
-        case .closeOthers: return "Cerrar las demás"
-        case .closeToTheRight: return "Cerrar las de la derecha"
-        }
-    }
-
-    func isAvailable(at index: Int, in items: [TabItem]) -> Bool {
-        switch self {
-        case .duplicate, .close: return true
-        case .keepOpen: return items[index].isPreview
-        case .closeOthers: return items.count > 1
-        case .closeToTheRight: return index < items.count - 1
-        }
-    }
-}
 
 final class TabBarView: NSView {
     static var height: CGFloat { AppTheme.size(36) }
@@ -131,31 +92,7 @@ final class TabBarView: NSView {
         let selectionChanged = newSelected != selected || newItems.count != items.count
         items = newItems
         selected = newSelected
-        while buttons.count < items.count {
-            let button = TabButton()
-            button.onSelect = { [weak self, weak button] in
-                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
-                self.onSelect?(index)
-            }
-            button.onClose = { [weak self, weak button] in
-                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
-                self.onClose?(index)
-            }
-            button.onKeepOpen = { [weak self, weak button] in
-                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
-                self.onAction?(.keepOpen, index)
-            }
-            button.menuProvider = { [weak self, weak button] in
-                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return nil }
-                return self.contextMenu(forTabAt: index)
-            }
-            button.onDrag = { [weak self, weak button] phase, x in
-                guard let self, let button else { return }
-                self.drag(button, phase: phase, x: x)
-            }
-            strip.addSubview(button)
-            buttons.append(button)
-        }
+        while buttons.count < items.count { addButtonForTab() }
         while buttons.count > items.count { buttons.removeLast().removeFromSuperview() }
         for (index, item) in items.enumerated() {
             buttons[index].configure(item: item, selected: index == selected)
@@ -166,17 +103,39 @@ final class TabBarView: NSView {
 
     private var revealSelected = true
 
-    private func stripLayout(reservingOverflow: Bool? = nil) -> TabStripLayout {
+    private func addButtonForTab() {
+        let button = TabButton()
+        let withIndex = { [weak self, weak button] (action: (TabBarView, Int) -> Void) in
+            guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
+            action(self, index)
+        }
+        button.onSelect = { withIndex { $0.onSelect?($1) } }
+        button.onClose = { withIndex { $0.onClose?($1) } }
+        button.onKeepOpen = { withIndex { $0.onAction?(.keepOpen, $1) } }
+        button.menuProvider = {
+            var menu: NSMenu?
+            withIndex { menu = $0.contextMenu(forTabAt: $1) }
+            return menu
+        }
+        button.onDrag = { [weak self, weak button] phase, x in
+            guard let self, let button else { return }
+            self.drag(button, phase: phase, x: x)
+        }
+        strip.addSubview(button)
+        buttons.append(button)
+    }
+
+    private func stripLayout() -> TabStripLayout {
         let fixed = 2 * (Layout.buttonSize + Layout.spacing)
-        let base = bounds.width - leadingInset - Layout.trailingInset - fixed
-        let plain = TabStripLayout(
-            count: items.count, visibleWidth: Double(base), minimum: Double(Layout.minimumTabWidth),
+        let available = bounds.width - leadingInset - Layout.trailingInset - fixed
+        let plain = stripLayout(width: available)
+        return plain.overflows ? stripLayout(width: available - Layout.buttonSize - Layout.spacing) : plain
+    }
+
+    private func stripLayout(width: CGFloat) -> TabStripLayout {
+        TabStripLayout(
+            count: items.count, visibleWidth: Double(width), minimum: Double(Layout.minimumTabWidth),
             maximum: Double(Layout.maximumTabWidth), spacing: Double(Layout.spacing))
-        guard reservingOverflow ?? plain.overflows else { return plain }
-        return TabStripLayout(
-            count: items.count, visibleWidth: Double(base - Layout.buttonSize - Layout.spacing),
-            minimum: Double(Layout.minimumTabWidth), maximum: Double(Layout.maximumTabWidth),
-            spacing: Double(Layout.spacing))
     }
 
     override func layout() {
@@ -216,16 +175,20 @@ final class TabBarView: NSView {
         }
     }
 
+    private func animateTabs() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Layout.animation
+            placeTabs(animated: true)
+        }
+    }
+
     private func showAllTabs() {
         let menu = NSMenu()
         for (index, item) in items.enumerated() {
-            let entry = NSMenuItem(title: item.label.title, action: #selector(chooseTab(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.tag = index
+            let entry = menu.add(item.label.title) { [weak self] in self?.onSelect?(index) }
             entry.state = index == selected ? .on : .off
             entry.image = NSImage(systemSymbolName: item.label.symbol, accessibilityDescription: nil)
             entry.toolTip = item.label.detail.isEmpty ? nil : item.label.detail
-            menu.addItem(entry)
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: overflowButton.bounds.height + 2), in: overflowButton)
     }
@@ -234,22 +197,9 @@ final class TabBarView: NSView {
         let menu = NSMenu()
         for action in TabAction.allCases where action.isAvailable(at: index, in: items) {
             if action == .close { menu.addItem(.separator()) }
-            let entry = NSMenuItem(title: action.title, action: #selector(performTabAction(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.tag = index
-            entry.representedObject = action
-            menu.addItem(entry)
+            menu.add(action.title) { [weak self] in self?.onAction?(action, index) }
         }
         return menu
-    }
-
-    @objc private func performTabAction(_ sender: NSMenuItem) {
-        guard let action = sender.representedObject as? TabAction else { return }
-        onAction?(action, sender.tag)
-    }
-
-    @objc private func chooseTab(_ sender: NSMenuItem) {
-        onSelect?(sender.tag)
     }
 
     private func drag(_ button: TabButton, phase: TabButton.DragPhase, x: CGFloat) {
@@ -269,18 +219,12 @@ final class TabBarView: NSView {
             buttons.insert(button, at: to)
             let moved = items.remove(at: from)
             items.insert(moved, at: to)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Layout.animation
-                placeTabs(animated: true)
-            }
+            animateTabs()
             onMove?(from, to)
         case .ended:
             dragging = nil
             button.layer?.zPosition = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Layout.animation
-                placeTabs(animated: true)
-            }
+            animateTabs()
         }
     }
 }
@@ -294,269 +238,4 @@ final class TabStripView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var mouseDownCanMoveWindow: Bool { true }
-}
-
-final class TabButton: NSView {
-    private static let middleButton = 2
-    enum DragPhase {
-        case began
-        case moved
-        case ended
-    }
-
-    var onSelect: (() -> Void)?
-    var onClose: (() -> Void)?
-    var onKeepOpen: (() -> Void)?
-    var menuProvider: (() -> NSMenu?)?
-    var onDrag: ((DragPhase, CGFloat) -> Void)?
-
-    private var item: TabItem?
-    private var isSelected = false
-    private var hovering = false
-    private var hoveringClose = false
-    private var pressLocation: CGFloat?
-    private var isDragging = false
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    func configure(item: TabItem, selected: Bool) {
-        guard item != self.item || selected != isSelected else { return }
-        self.item = item
-        isSelected = selected
-        toolTip = item.label.detail.isEmpty ? item.label.title : item.label.detail
-        needsDisplay = true
-    }
-
-    override func isAccessibilityElement() -> Bool { true }
-
-    override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
-
-    override func accessibilityLabel() -> String? { item?.label.title }
-
-    override func accessibilityHelp() -> String? { item?.label.detail }
-
-    override func accessibilityValue() -> Any? { isSelected }
-
-    override func accessibilityPerformPress() -> Bool {
-        onSelect?()
-        return true
-    }
-
-    override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(
-                rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-                owner: self))
-        super.updateTrackingAreas()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        needsDisplay = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovering = false
-        hoveringClose = false
-        needsDisplay = true
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let over = closeRect.insetBy(dx: -3, dy: -3).contains(convert(event.locationInWindow, from: nil))
-        if over != hoveringClose {
-            hoveringClose = over
-            needsDisplay = true
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
-
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if showsClose, closeRect.insetBy(dx: -3, dy: -3).contains(point) {
-            onClose?()
-            return
-        }
-        pressLocation = superview?.convert(event.locationInWindow, from: nil).x
-        isDragging = false
-        if event.clickCount == 2, item?.isPreview == true { onKeepOpen?() }
-        onSelect?()
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let superview, let pressLocation else { return }
-        let x = superview.convert(event.locationInWindow, from: nil).x
-        if !isDragging {
-            guard abs(x - pressLocation) > 4 else { return }
-            isDragging = true
-            onDrag?(.began, pressLocation)
-        }
-        onDrag?(.moved, x)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        if isDragging, let superview { onDrag?(.ended, superview.convert(event.locationInWindow, from: nil).x) }
-        isDragging = false
-        pressLocation = nil
-    }
-
-    override func otherMouseUp(with event: NSEvent) {
-        if event.buttonNumber == Self.middleButton { onClose?() }
-    }
-
-    private var showsClose: Bool { hovering }
-
-    private var titleFont: NSFont {
-        let font = AppTheme.font(12, weight: isSelected ? .semibold : .medium)
-        return item?.isPreview == true ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
-    }
-
-    private var closeRect: NSRect {
-        let side = AppTheme.size(15)
-        return NSRect(
-            x: bounds.maxX - side - AppTheme.size(5), y: (bounds.height - side) / 2, width: side, height: side)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let item else { return }
-        let shape = NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7)
-        if isSelected {
-            AppTheme.background.setFill()
-            shape.fill()
-            AppTheme.divider.setStroke()
-            shape.lineWidth = 1
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7).stroke()
-        } else if hovering {
-            AppTheme.foreground.withAlphaComponent(0.06).setFill()
-            shape.fill()
-        }
-        let textColor = isSelected ? AppTheme.foreground : AppTheme.muted
-        var x: CGFloat = 10
-        if let image = NSImage(systemSymbolName: item.label.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: AppTheme.size(13), weight: .medium))
-        {
-            let tinted = image.tinted(isSelected ? AppTheme.accent : AppTheme.muted)
-            let size = tinted.size
-            tinted.draw(in: NSRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height))
-            x += size.width + 7
-        }
-        let trailing: CGFloat = AppTheme.size(showsClose ? 26 : (item.status == .idle ? 9 : 20))
-        let title = NSAttributedString(
-            string: item.label.title,
-            attributes: [
-                .font: titleFont,
-                .foregroundColor: textColor,
-                .paragraphStyle: Self.truncating,
-            ])
-        let titleHeight = title.size().height
-        title.draw(
-            in: NSRect(
-                x: x, y: (bounds.height - titleHeight) / 2 - 0.5, width: max(bounds.width - x - trailing, 0),
-                height: titleHeight))
-        if showsClose {
-            if hoveringClose {
-                AppTheme.foreground.withAlphaComponent(0.12).setFill()
-                NSBezierPath(roundedRect: closeRect, xRadius: 4, yRadius: 4).fill()
-            }
-            if let close = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Cerrar pestaña")?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(10), weight: .bold))
-            {
-                let tinted = close.tinted(AppTheme.muted)
-                let size = tinted.size
-                tinted.draw(
-                    in: NSRect(
-                        x: closeRect.midX - size.width / 2, y: closeRect.midY - size.height / 2, width: size.width,
-                        height: size.height))
-            }
-        } else if item.status != .idle {
-            let color = item.status == .failed ? AppTheme.danger : AppTheme.accent
-            color.setFill()
-            NSBezierPath(ovalIn: NSRect(x: bounds.maxX - 15, y: bounds.midY - 3, width: 6, height: 6)).fill()
-        }
-    }
-
-    private static let truncating: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
-        return style
-    }()
-}
-
-final class SymbolButton: NSView {
-    var onClick: (() -> Void)?
-    private let symbol: String
-    private var hovering = false
-
-    init(symbol: String, help: String) {
-        self.symbol = symbol
-        super.init(frame: .zero)
-        toolTip = help
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(help)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-        super.updateTrackingAreas()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        needsDisplay = true
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovering = false
-        needsDisplay = true
-    }
-
-    override func mouseDown(with event: NSEvent) {}
-
-    override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if hovering {
-            AppTheme.foreground.withAlphaComponent(0.08).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-        }
-        guard
-            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
-                .withSymbolConfiguration(.init(pointSize: AppTheme.size(14), weight: .medium))
-        else { return }
-        let tinted = image.tinted(hovering ? AppTheme.foreground : AppTheme.muted)
-        let size = tinted.size
-        tinted.draw(
-            in: NSRect(
-                x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width,
-                height: size.height))
-    }
-}
-
-extension NSImage {
-    func tinted(_ color: NSColor) -> NSImage {
-        let image = NSImage(size: size, flipped: false) { rect in
-            self.draw(in: rect)
-            color.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-        image.isTemplate = false
-        return image
-    }
 }

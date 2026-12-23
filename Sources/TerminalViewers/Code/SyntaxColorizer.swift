@@ -11,8 +11,8 @@ final class SyntaxColorizer {
     private var generation = 0
     private var colored = IndexSet()
     private var applied: SyntaxRuns?
-    private var fullPass: DispatchWorkItem?
-    private let queue = DispatchQueue(label: "terminal-h.viewers.highlight", qos: .userInitiated)
+    private let fullPass = Debouncer(
+        queue: DispatchQueue(label: "terminal-h.viewers.highlight", qos: .userInitiated))
 
     init(language: SyntaxLanguage, theme: ViewerTheme, storage: NSTextStorage) {
         self.language = language
@@ -27,7 +27,7 @@ final class SyntaxColorizer {
     func documentDidLoad() {
         generation += 1
         colored = IndexSet()
-        fullPass?.cancel()
+        fullPass.cancel()
         applied = nil
         guard let storage else { return }
         resetColor(NSRange(location: 0, length: storage.length))
@@ -81,14 +81,14 @@ final class SyntaxColorizer {
     }
 
     private func scheduleFullPass(after delay: TimeInterval) {
-        fullPass?.cancel()
+        fullPass.cancel()
         guard let storage else { return }
         let expectedGeneration = generation
         let text = storage.string
         let length = storage.length
         let language = language
         let previous = applied
-        let work = DispatchWorkItem { [weak self] in
+        fullPass.schedule(after: delay) { [weak self] in
             let fresh = SyntaxRuns(tokens: SyntaxHighlighter.tokens(in: text, language: language), length: length)
             let changes = previous.map { SyntaxRuns.differences(from: $0, to: fresh) } ?? fresh.runs
             DispatchQueue.main.async {
@@ -97,8 +97,6 @@ final class SyntaxColorizer {
                 self.applied = fresh
             }
         }
-        fullPass = work
-        queue.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func continuationPaint(_ range: NSRange) -> SyntaxRuns? {

@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 
 final class WorkspaceTab {
@@ -8,6 +9,8 @@ final class WorkspaceTab {
     var panes: [any WorkspacePane] { container.panes }
 
     var currentPane: (any WorkspacePane)? { activePane ?? container.panes.first }
+
+    var firstTerminal: TerminalPane? { panes.lazy.compactMap { $0 as? TerminalPane }.first }
 
     var item: TabItem {
         let pane = currentPane

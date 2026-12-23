@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum LaunchSafety {
     static let machOMagics: Set<UInt32> = [
@@ -20,6 +20,14 @@ enum LaunchSafety {
         if isDirectory.boolValue { return false }
         if FileManager.default.isExecutableFile(atPath: url.path) { return true }
         return startsLikeAProgram(header(of: url))
+    }
+
+    static func open(_ url: URL) {
+        if mustRevealInsteadOfOpening(url) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     static func startsLikeAProgram(_ header: Data) -> Bool {

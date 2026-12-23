@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 final class ViewerZoomControl: NSStackView {
     private enum Layout {
@@ -58,15 +59,7 @@ final class ViewerZoomControl: NSStackView {
     }
 
     private func add(_ title: String, step: ViewerZoomStep) {
-        let item = NSMenuItem(title: title, action: #selector(choose(_:)), keyEquivalent: "")
-        item.target = self
-        item.representedObject = step
-        valueButton.menu?.addItem(item)
-    }
-
-    @objc private func choose(_ sender: NSMenuItem) {
-        guard let step = sender.representedObject as? ViewerZoomStep else { return }
-        onZoom?(step)
+        valueButton.menu?.add(title) { [weak self] in self?.onZoom?(step) }
     }
 
     @objc private func zoomIn() { onZoom?(.zoomIn) }

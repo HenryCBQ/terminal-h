@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 import TerminalCore
 import os
 
@@ -9,16 +10,18 @@ struct VTSurfaceOptions {
     let workingDirectory: String?
 }
 
+struct VTCellPosition: Equatable {
+    let column: Int
+    let row: Int
+}
+
 final class VTSurfaceView: NSView, TerminalSurface {
     static let padding = CGSize(width: 18, height: 12)
-    static let blinkInterval: TimeInterval = 0.6
     static let scrollbarLinger: TimeInterval = 1.2
     static let scrollbarWidth: CGFloat = 4
     static let scrollbarHoverWidth: CGFloat = 9
     static let renderHoldTimeout: TimeInterval = 1
-    static let idleFramesBeforePause = 4
     static let colorCacheLimit = 4_096
-    static let backgroundRefreshInterval: TimeInterval = 0.25
     static let blockResolveInterval: TimeInterval = 0.5
     static let signposter = OSSignposter(subsystem: "dev.personal.terminal-h", category: .pointsOfInterest)
 
@@ -50,8 +53,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var keyTextAccumulator: [String]?
     var scrollRemainder: CGFloat = 0
     var pressedCell: VTCellPosition?
-    private var liveResizeScheduled = false
-    private static let liveResizeInterval: TimeInterval = 0.05
+    var liveResizeScheduled = false
     var linkPressSwallowed = false
     var isSelecting = false
     var pointerOverLink = false
@@ -66,16 +68,12 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var lastBlockVersion = -1
     var lastBlockResolve = Date.distantPast
     var colorCache: [UInt32: CGColor] = [:]
-    private var blinkTimer: Timer?
-    private var displayLink: CADisplayLink?
-    private var idleFrames = 0
-    private var holdRecheckScheduled = false
-    private var holdSkippedSince: Date?
-    private var isFirstResponder = false
-    private var keyObservers: [NSObjectProtocol] = []
-    private var backgroundRefreshScheduled = false
-    private let refreshLock = NSLock()
-    private var refreshPending = false
+    var blinkTimer: Timer?
+    var holdRecheckScheduled = false
+    var holdSkippedSince: Date?
+    var isFirstResponder = false
+    var keyObservers: [NSObjectProtocol] = []
+    let frames = VTFrameScheduler()
     private let clipboard = PasteboardClipboard()
     var findSearch: VTSearch?
     var findState = FindState()
@@ -110,6 +108,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
         registerForDraggedTypes([.fileURL, .string])
         session.delegate = self
         session.clipboard = clipboard
+        frames.onFrame = { [weak self] in self?.refresh() }
+        frames.onBackgroundFrame = { [weak self] in self?.updateBlocks(force: false) }
         session.onOutput = { [weak self] in self?.scheduleRefresh() }
         session.confirmUnsafePaste = { [weak self] text in self?.confirmUnsafePaste(text) ?? false }
     }
@@ -119,7 +119,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     deinit {
         keyObservers.forEach(NotificationCenter.default.removeObserver)
         blinkTimer?.invalidate()
-        displayLink?.invalidate()
+        frames.stop()
         selectionGesture.free(terminal: terminal)
         session.terminate()
     }
@@ -148,11 +148,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
         self.palette = palette
         terminal.apply(palette: palette)
         colorCache.removeAll()
-        layer?.backgroundColor =
-            NSColor(
-                srgbRed: palette.background.red, green: palette.background.green, blue: palette.background.blue,
-                alpha: 1
-            ).cgColor
+        layer?.backgroundColor = CGColor.make(palette.background)
         lastBlockVersion = -1
         scheduleRefresh()
         needsDisplay = true
@@ -186,18 +182,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     func terminate() {
         blinkTimer?.invalidate()
-        displayLink?.invalidate()
-        displayLink = nil
+        frames.stop()
         session.terminate()
-    }
-
-    func adjustFontSize(by delta: CGFloat) {
-        let size = min(max(font.size + delta, VTFont.minimumSize), VTFont.maximumSize)
-        applyFont(size: size)
-    }
-
-    func resetFontSize() {
-        applyFont(size: CGFloat(config.fontSize))
     }
 
     func apply(_ newConfig: AppConfig) {
@@ -212,335 +198,21 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     func writePaste(_ text: String) { session.paste(text) }
 
-    func scheduleRefresh() {
-        refreshLock.lock()
-        let wake = !refreshPending
-        refreshPending = true
-        refreshLock.unlock()
-        guard wake else { return }
-        if Thread.isMainThread {
-            wakeDisplay()
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.wakeDisplay() }
-        }
-    }
-
-    private func wakeDisplay() {
-        guard let displayLink else {
-            if window == nil {
-                scheduleBackgroundRefresh()
-            } else {
-                displayTick()
-            }
-            return
-        }
-        idleFrames = 0
-        displayLink.isPaused = false
-    }
-
-    private func scheduleBackgroundRefresh() {
-        guard !backgroundRefreshScheduled else { return }
-        backgroundRefreshScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundRefreshInterval) { [weak self] in
-            guard let self else { return }
-            self.backgroundRefreshScheduled = false
-            guard self.window == nil else { return }
-            self.refreshLock.lock()
-            self.refreshPending = false
-            self.refreshLock.unlock()
-            self.updateBlocks(force: false)
-        }
-    }
-
-    private func markRefreshPending() {
-        refreshLock.lock()
-        refreshPending = true
-        refreshLock.unlock()
-    }
-
-    fileprivate func displayTick() {
-        refreshLock.lock()
-        let pending = refreshPending
-        refreshPending = false
-        refreshLock.unlock()
-        guard pending else {
-            idleFrames += 1
-            if idleFrames >= Self.idleFramesBeforePause { displayLink?.isPaused = true }
-            return
-        }
-        idleFrames = 0
-        refresh()
-    }
-
-    private func refresh() {
-        if let heldSince = terminal.renderHoldStart {
-            let waitingSince = holdSkippedSince ?? heldSince
-            holdSkippedSince = waitingSince
-            let remaining = Self.renderHoldTimeout - Date().timeIntervalSince(waitingSince)
-            if remaining > 0 {
-                scheduleHoldRecheck(after: remaining)
-                return
-            }
-        }
-        holdSkippedSince = nil
-        let interval = Self.signposter.beginInterval("frame")
-        defer { Self.signposter.endInterval("frame", interval) }
-
-        let previousCursor = frameState.cursor
-        let dirty = reader.update(from: terminal, into: &frameState)
-        switch dirty {
-        case .none: break
-        case .all: needsDisplay = true
-        case .rows(let rows): rows.forEach { setNeedsDisplay(rowRect($0)) }
-        }
-        if previousCursor != frameState.cursor {
-            setNeedsDisplay(rowRect(previousCursor.row))
-            setNeedsDisplay(rowRect(frameState.cursor.row))
-        }
-        let scrolled = updateScrollbar()
-        let now = Date()
-        let stale = dirty != .none && now.timeIntervalSince(lastBlockResolve) >= Self.blockResolveInterval
-        updateBlocks(force: scrolled || stale)
-        updateFindHighlights()
-    }
-
-    private func scheduleHoldRecheck(after delay: TimeInterval) {
-        guard !holdRecheckScheduled else { return }
-        holdRecheckScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self else { return }
-            self.holdRecheckScheduled = false
-            self.scheduleRefresh()
-        }
-    }
-
-    @discardableResult
-    private func updateScrollbar() -> Bool {
-        let current = terminal.scrollbar
-        guard current != scrollbar else { return false }
-        let wasVisible = scrollbar.isScrolledBack
-        scrollbar = current
-        if wasVisible || current.isScrolledBack || Date() < scrollbarVisibleUntil { setNeedsDisplay(scrollbarTrack) }
-        return true
-    }
-
-    func revealScrollbar() {
-        scrollbarVisibleUntil = Date().addingTimeInterval(Self.scrollbarLinger)
-        setNeedsDisplay(scrollbarTrack)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scrollbarLinger + 0.05) { [weak self] in
-            guard let self else { return }
-            self.setNeedsDisplay(self.scrollbarTrack)
-        }
-    }
-
-    var scrollbarTrack: NSRect {
-        NSRect(
-            x: bounds.maxX - VTScrollbarGeometry.hitWidth, y: 0, width: VTScrollbarGeometry.hitWidth,
-            height: bounds.height)
-    }
-
-    var origin: CGPoint { CGPoint(x: Self.padding.width, y: Self.padding.height) }
-
-    func rowRect(_ row: Int) -> NSRect {
-        NSRect(x: 0, y: origin.y + CGFloat(row) * font.cellHeight - 1, width: bounds.width, height: font.cellHeight + 2)
-    }
-
-    func cellRect(column: Int, row: Int, width: Int = 1) -> NSRect {
-        NSRect(
-            x: origin.x + CGFloat(column) * font.cellWidth, y: origin.y + CGFloat(row) * font.cellHeight,
-            width: font.cellWidth * CGFloat(width), height: font.cellHeight)
-    }
-
-    var gridSize: (columns: UInt16, rows: UInt16) {
-        let width = bounds.width - Self.padding.width * 2
-        let height = bounds.height - Self.padding.height * 2
-        let columns = max(Int(width / font.cellWidth), 2)
-        let rows = max(Int(height / font.cellHeight), 1)
-        return (UInt16(min(columns, Int(UInt16.max))), UInt16(min(rows, Int(UInt16.max))))
-    }
-
-    private var sessionGrid: SessionGrid {
-        let size = gridSize
-        let scale = window?.backingScaleFactor ?? 2
-        return SessionGrid(
-            columns: size.columns, rows: size.rows, cellWidthPixels: UInt32((font.cellWidth * scale).rounded()),
-            cellHeightPixels: UInt32((font.cellHeight * scale).rounded()),
-            widthPixels: UInt16(clamping: Int(bounds.width * scale)),
-            heightPixels: UInt16(clamping: Int(bounds.height * scale)))
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        guard inLiveResize else {
-            updateGrid()
-            return
-        }
-        guard !liveResizeScheduled else { return }
-        liveResizeScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.liveResizeInterval) { [weak self] in
-            guard let self else { return }
-            self.liveResizeScheduled = false
-            self.updateGrid()
-        }
-    }
-
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        updateGrid()
-    }
-
-    override func viewDidChangeBackingProperties() {
-        super.viewDidChangeBackingProperties()
-        guard let scale = window?.backingScaleFactor else { return }
-        layer?.contentsScale = scale
-        if font.scale != scale || font.family != config.fontFamily {
-            font = VTFont(family: config.fontFamily, size: font.size, scale: scale)
-        }
-        updateGrid()
-        needsDisplay = true
-    }
+    func scheduleRefresh() { frames.request() }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        displayLink?.invalidate()
-        displayLink = nil
+        frames.attach(to: self)
         observeKeyState()
         guard !session.isClosed else { return }
         guard window != nil else {
-            if session.isRunning { wakeDisplay() }
+            if session.isRunning { frames.wake() }
             return
         }
         viewDidChangeBackingProperties()
         if !session.isRunning { session.start(grid: sessionGrid) }
-        let link = displayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.tick(_:)))
-        link.isPaused = true
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-        markRefreshPending()
         needsDisplay = true
-        wakeDisplay()
+        frames.requestNow()
     }
 
-    private func applyFont(size: CGFloat) {
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        font = VTFont(family: config.fontFamily, size: size, scale: scale)
-        updateGrid()
-        needsDisplay = true
-    }
-
-    private func updateGrid() {
-        guard bounds.width > 0, bounds.height > 0 else { return }
-        let grid = sessionGrid
-        let pixels = terminal.cellPixels
-        guard
-            grid.columns != terminal.columns || grid.rows != terminal.rows
-                || grid.cellWidthPixels != pixels.width || grid.cellHeightPixels != pixels.height
-        else { return }
-        session.resize(grid)
-    }
-
-    private func observeKeyState() {
-        keyObservers.forEach(NotificationCenter.default.removeObserver)
-        keyObservers = []
-        updateFocus()
-        guard let window else { return }
-        keyObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateFocus() }
-            }
-        }
-    }
-
-    private func updateFocus() {
-        let value = isFirstResponder && window?.isKeyWindow == true
-        guard focused != value else { return }
-        focused = value
-        session.reportFocus(value)
-        restartBlink()
-    }
-
-    func restartBlink() {
-        blinkTimer?.invalidate()
-        blinkVisible = true
-        setNeedsDisplay(rowRect(frameState.cursor.row))
-        guard focused, config.cursorBlink else { return }
-        let timer = Timer(timeInterval: Self.blinkInterval, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.blinkVisible.toggle()
-            if self.frameState.cursor.blinking { self.setNeedsDisplay(self.rowRect(self.frameState.cursor.row)) }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        blinkTimer = timer
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted {
-            isFirstResponder = true
-            updateFocus()
-            delegate?.terminalSurfaceDidFocus(self)
-        }
-        return accepted
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let accepted = super.resignFirstResponder()
-        if accepted {
-            inputContext?.discardMarkedText()
-            unmarkText()
-            isFirstResponder = false
-            updateFocus()
-        }
-        return accepted
-    }
-}
-
-extension VTSurfaceView: TerminalSessionDelegate {
-    func sessionDidChangeTitle(_ title: String) {
-        delegate?.terminalSurface(self, didChangeTitle: title)
-    }
-
-    func sessionDidChangeWorkingDirectory(_ path: String) {
-        delegate?.terminalSurface(self, didChangeWorkingDirectory: path)
-    }
-
-    func sessionDidRingBell() {
-        guard let window, !(NSApp.isActive && window.isKeyWindow) else { return }
-        NSApp.requestUserAttention(.informationalRequest)
-    }
-
-    func sessionDidExit() {
-        blinkTimer?.invalidate()
-        displayLink?.invalidate()
-        displayLink = nil
-        delegate?.terminalSurfaceDidClose(self)
-    }
-}
-
-private final class DisplayLinkTarget: NSObject {
-    private weak var view: VTSurfaceView?
-
-    init(_ view: VTSurfaceView) {
-        self.view = view
-    }
-
-    @objc func tick(_ link: CADisplayLink) {
-        guard let view else {
-            link.invalidate()
-            return
-        }
-        view.displayTick()
-    }
-}
-
-private final class PasteboardClipboard: SessionClipboard {
-    func write(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-}
-
-struct VTCellPosition: Equatable {
-    let column: Int
-    let row: Int
 }

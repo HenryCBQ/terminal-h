@@ -1,7 +1,7 @@
 import AppKit
+import InterfaceKit
 
 extension VTSurfaceView {
-    private static let escapeKeyCode: UInt16 = 0x35
 
     private static let firstPrintableScalar: UInt32 = 0x20
     private static let functionKeyRange: ClosedRange<UInt32> = 0xF700...0xF8FF
@@ -23,7 +23,7 @@ extension VTSurfaceView {
             return
         }
         NSCursor.setHiddenUntilMouseMoves(true)
-        if selectedBlockID != nil, event.keyCode == Self.escapeKeyCode, markedText.length == 0 {
+        if selectedBlockID != nil, event.keyCode == KeyCode.escape, markedText.length == 0 {
             deselectBlock()
             return
         }
