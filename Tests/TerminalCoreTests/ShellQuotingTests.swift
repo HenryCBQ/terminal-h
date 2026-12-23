@@ -35,4 +35,9 @@ struct ShellQuotingTests {
     @Test func completionKeepsALeadingTildeOnly() {
         #expect(CommandCompletion.escaped("~/a~b") == "~/a\\~b")
     }
+
+    @Test func aLeadingEqualsSignIsQuotedForZsh() {
+        #expect(ShellQuoting.escape("=ls") == "'=ls'")
+        #expect(ShellQuoting.escape("a=b") == "a=b")
+    }
 }

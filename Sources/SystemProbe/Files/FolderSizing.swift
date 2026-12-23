@@ -13,7 +13,7 @@ public struct FolderSize: Equatable, Sendable {
 }
 
 public enum FolderSizing {
-    public static let itemLimit = 150_000
+    public static let itemLimit = 400_000
     private static let cancellationStride = 2048
     private static let formatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
@@ -33,10 +33,11 @@ public enum FolderSizing {
         var isPartial = false
         var subfolders: [String: Int64] = [:]
         var currentSubfolder: String?
-        FileTreeWalk.walk(url.path, readsSizes: true) { entry in
+        FileTreeWalk.walk(url.path, readsSizes: true, staysOnVolume: true) { entry in
             count += 1
             if count > itemLimit || (count % cancellationStride == 0 && isCancelled()) {
                 isPartial = true
+                currentSubfolder.map { _ = subfolders.removeValue(forKey: $0) }
                 return .stop
             }
             if entry.level == 1 {
@@ -48,7 +49,7 @@ public enum FolderSizing {
             total += entry.allocatedBytes
             return .proceed
         }
-        return FolderSize(bytes: total, isPartial: isPartial, subfolders: isPartial ? [:] : subfolders)
+        return FolderSize(bytes: total, isPartial: isPartial, subfolders: subfolders)
     }
 
     public static func format(_ bytes: Int64, isPartial: Bool = false) -> String {

@@ -35,7 +35,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
     }
 
     private enum Layout {
-        static let horizontalInset: CGFloat = 14
+        static let horizontalInset: CGFloat = 18
         static let verticalInset: CGFloat = 11
         static let maximumLines: CGFloat = 8
         static let contextSpacing: CGFloat = 6

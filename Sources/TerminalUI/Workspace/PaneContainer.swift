@@ -48,6 +48,42 @@ final class PaneContainer: NSView {
         return result
     }
 
+    func replace(_ pane: any WorkspacePane, with newPane: any WorkspacePane) {
+        guard let parent = pane.superview else { return }
+        guard parent !== self else {
+            setRoot(newPane)
+            return
+        }
+        newPane.frame = pane.frame
+        newPane.autoresizingMask = [.width, .height]
+        parent.replaceSubview(pane, with: newPane)
+    }
+
+    func copyLayout(of source: PaneContainer, makePane: (any WorkspacePane) -> any WorkspacePane) {
+        frame = source.frame
+        guard let root = source.subviews.first else { return }
+        setRoot(Self.copy(of: root, makePane: makePane))
+    }
+
+    private static func copy(of view: NSView, makePane: (any WorkspacePane) -> any WorkspacePane) -> NSView {
+        let result: NSView
+        if let pane = view as? any WorkspacePane {
+            result = makePane(pane)
+        } else {
+            let split = ThinSplitView(frame: view.frame)
+            split.isVertical = (view as? NSSplitView)?.isVertical ?? true
+            split.dividerStyle = .thin
+            for child in view.subviews {
+                split.addSubview(copy(of: child, makePane: makePane))
+                split.setHoldingPriority(holdingPriority, forSubviewAt: split.subviews.count - 1)
+            }
+            result = split
+        }
+        result.frame = view.frame
+        result.autoresizingMask = [.width, .height]
+        return result
+    }
+
     func split(_ pane: any WorkspacePane, direction: SplitDirection, adding newPane: any WorkspacePane) {
         guard let parent = pane.superview else { return }
         let split = ThinSplitView()

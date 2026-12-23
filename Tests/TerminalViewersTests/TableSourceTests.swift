@@ -54,4 +54,16 @@ struct TableSourceTests {
         source.encoding = .utf8(byteOrderMark: false)
         #expect(try source.serialized(rows: [["a", "😀"]]) == Data("a;😀\n".utf8))
     }
+
+    @Test func csvKeepsEveryKindOfLineEnding() throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        for text in ["a,b\rc,d\r", "a,\"x\r\ny\r\nz\"\nc,d\n"] {
+            let file = try directory.file("datos.csv", text: text)
+            let source = try TableSource.csv(
+                url: file, delimiter: nil, plan: FileLoadPlan(readLength: nil, isTruncated: false))
+            let rows = try #require(source.sheets.first?.rows)
+            #expect(try source.serialized(rows: rows) == Data(text.utf8))
+        }
+    }
 }

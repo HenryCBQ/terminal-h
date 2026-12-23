@@ -76,4 +76,11 @@ struct PseudoTerminalTests {
         #expect(shell.foregroundProcess == nil)
         shell.close()
     }
+
+    @Test func aPipelineWhoseFirstProcessEndedIsStillReported() throws {
+        let pty = try spawn("set -m; true | sleep 30; :")
+        Thread.sleep(forTimeInterval: 0.4)
+        #expect(pty.foregroundProcess?.name == "sleep")
+        pty.close()
+    }
 }

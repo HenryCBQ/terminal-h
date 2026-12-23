@@ -19,12 +19,14 @@ if [[ $- == *i* && -n "$TERMINAL_H_PROMPT_FILE" ]] &&
 
     _th_precmd() {
         builtin local ret=$1
-        if [[ $PS1 == "$_th_ok" || $PS1 == "$_th_fail" ]]; then
-            :
-        elif [[ $PS1 == *"$_th_ok"* || $PS1 == *"$_th_fail"* ]]; then
-            builtin return 0
+        builtin local marker=$_th_ok
+        (( ret == 0 )) || marker=$_th_fail
+        if [[ $PS1 == *"$_th_ok"* || $PS1 == *"$_th_fail"* ]]; then
+            PS1=${PS1//"$_th_ok"/"$marker"}
+            PS1=${PS1//"$_th_fail"/"$marker"}
         else
             _th_user_ps1=$PS1
+            PS1=$marker
         fi
         if [[ -n $_th_user_ps1 ]]; then
             builtin local rendered
@@ -33,7 +35,6 @@ if [[ $- == *i* && -n "$TERMINAL_H_PROMPT_FILE" ]] &&
             rendered=${rendered//[$'\001\002']/}
             builtin printf '%s' "$rendered" 2>/dev/null >|"$_th_prompt_file"
         fi
-        if (( ret == 0 )); then PS1=$_th_ok; else PS1=$_th_fail; fi
     }
 
     _th_definition=$(builtin declare -f __ghostty_precmd)

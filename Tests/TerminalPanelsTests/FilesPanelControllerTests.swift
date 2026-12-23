@@ -15,7 +15,7 @@ struct FilesPanelControllerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let panel = FilesPanelController(
             palette: .midnight,
-            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
+            actions: SidebarActions(openFile: { _, _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
         panel.view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
         panel.update(SidebarContext(workingDirectory: root.path))
         panel.setActive(true)
@@ -46,7 +46,7 @@ struct FilesPanelControllerTests {
     private func makePanel() -> FilesPanelController {
         let panel = FilesPanelController(
             palette: .midnight,
-            actions: SidebarActions(openFile: { _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
+            actions: SidebarActions(openFile: { _, _ in }, insertText: { _ in }, changeDirectory: { _ in true }))
         panel.view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
         return panel
     }

@@ -50,7 +50,7 @@ final class FileNode: NSObject {
     func node(atResolvedPath path: String) -> FileNode? {
         if resolvedPath == path { return self }
         guard path.hasPrefix(resolvedPath == "/" ? "/" : resolvedPath + "/") else { return nil }
-        for child in children ?? [] where child.isExpandable {
+        for child in children ?? [] {
             if let found = child.node(atResolvedPath: path) { return found }
         }
         return nil

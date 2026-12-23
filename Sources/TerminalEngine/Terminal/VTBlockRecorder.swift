@@ -108,9 +108,16 @@ final class VTBlockRecorder {
     func output(of id: Int, until endRow: Int, terminal: GhosttyTerminal) -> String? {
         guard let entry = entries.first(where: { $0.id == id }), let output = entry.output else { return nil }
         var start = GhosttyGridRef()
-        guard ghostty_tracked_grid_ref_snapshot(output, &start) == GHOSTTY_SUCCESS,
-            let startRow = Self.screenRow(output), endRow >= startRow
-        else { return "" }
+        if let startRow = Self.screenRow(output) {
+            guard endRow >= startRow, ghostty_tracked_grid_ref_snapshot(output, &start) == GHOSTTY_SUCCESS else {
+                return ""
+            }
+        } else {
+            var first = GhosttyPoint()
+            first.tag = GHOSTTY_POINT_TAG_SCREEN
+            first.value.coordinate = GhosttyPointCoordinate(x: 0, y: 0)
+            guard ghostty_terminal_grid_ref(terminal, first, &start) == GHOSTTY_SUCCESS else { return nil }
+        }
         var end = GhosttyGridRef()
         var point = GhosttyPoint()
         point.tag = GHOSTTY_POINT_TAG_SCREEN

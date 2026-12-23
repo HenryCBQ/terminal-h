@@ -10,7 +10,7 @@ public enum ShellQuoting {
 
     public static func escape(_ text: String) -> String {
         guard !text.isEmpty else { return "''" }
-        if text.unicodeScalars.allSatisfy(safeScalars.contains) { return text }
+        if !text.hasPrefix("="), text.unicodeScalars.allSatisfy(safeScalars.contains) { return text }
         return "'" + insideSingleQuotes(text) + "'"
     }
 

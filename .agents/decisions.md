@@ -144,11 +144,13 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 ## Default font size 14, zoom of the chrome
 
 - `fontSize` defaults to 14; the command editor uses `fontSize + 1`. ⌘+/⌘- scale every chrome element through `AppTheme.scale`; the sidebar follows at 60 % (`AppTheme.sidebarScale`) and is rebuilt 0.35 s after the last zoom step, because it grew out of proportion and rebuilding it on every step made zoom stutter.
+- With a file viewer active, ⌘+/⌘-/⌘0 zoom the document instead (`FileViewerController.zoom`); a viewer with nothing to zoom hands them back to the app. Text zoom (code, Markdown, tables) multiplies the app font and is remembered; images and PDFs start fitted. Pinch follows the same path. The user found viewers stuck at a fixed size.
+- The terminal cell is 1.12 times the font height (`VTFont.lineSpacing`), and box drawing fills the cell, so frames stay joined. The user found the interface uncomfortable and the text cramped; do not go back to the bare font height to gain rows.
 
 ## Folder sizes in the explorer
 
-- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` with `fts` (`FileTreeWalk`, `st_blocks`) on a utility-QoS concurrent queue, three folders at a time, only for rows that are displayed. Measuring a folder also records the size of each of its immediate subfolders, so expanding it shows their sizes without another walk. A folder over 150 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and invalidated per changed folder and its ancestors only (never its siblings or descendants; a walk in progress under or above the change is cancelled) by the FSEvents watcher; they survive hiding the panel, measuring pauses while it is hidden, and on show the watcher replays FSEvents history since its last event, so only changed folders are re-measured. They are dropped only when the root changes or FSEvents asks for a rescan. Listing a folder also happens off the main thread.
-- **Why:** the user asked to see folder weights; measuring only visible rows and in the background keeps the sidebar instant. One folder at a time with `FileManager` felt slow (a dozen project folders, several GB, took about 12 s, and every expanded subfolder was walked again); `fts` is about twice as fast on a warm cache, and concurrency plus the subfolder sizes remove most of the waiting.
+- **Decision:** the explorer shows each file's logical size and each visible folder's allocated size, measured recursively by `FolderSizeCache` with `fts` (`FileTreeWalk`, `st_blocks`, one volume) on a user-initiated concurrent queue, four folders at a time, only for displayed rows. Measuring a folder also records the size of each immediate subfolder. A folder over 400 000 items stops early and shows "> size". Sizes are keyed by the symlink-resolved path and are stale-while-revalidate: a change marks the folder and its ancestors stale, the last size stays on screen, and a walk in progress is never restarted. A stale folder rests 3 s, or 20 times what it took to measure (up to 120 s), before it is measured again. Sizes survive navigation and hiding the panel; measuring pauses while it is hidden.
+- **Why:** what felt slow was not the walk but throwing sizes away when navigating and restarting walks on every change, so a busy folder never finished. `getattrlistbulk` was measured at only 15–20 % faster than `fts` and was not worth it. Unreadable folders are remembered, or they would be measured forever.
 
 ## Per-process network usage comes from nettop
 
@@ -176,8 +178,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Git status comes from the git CLI
 
-- **Decision:** the explorer runs `git status --porcelain=v1 -z` (`GitStatusProbe`) off the main thread, through `BoundedCommand` (the one subprocess runner with a timeout), with `core.fsmonitor=false`, `GIT_OPTIONAL_LOCKS=0`, a 3 s timeout, debounced 1 s after file-system events, and only for the visible folder. `/usr/bin/git` is used only when the Command Line Tools or Xcode are installed, so the stub never pops the install dialog.
-- **Why:** parsing the index ourselves means libgit2 or a reimplementation; the CLI is already on the machine and fast. fsmonitor is off so a repository's config cannot launch a hook program from the explorer.
+- **Decision:** the explorer runs `git status --porcelain=v1 -z` (`GitStatusProbe`) off the main thread, through `BoundedCommand` (the one subprocess runner with a timeout), with `core.fsmonitor=false`, with every `filter.*` driver defined by the repository itself emptied (`filterOverrides`), `GIT_OPTIONAL_LOCKS=0`, a 3 s timeout, debounced 1 s after file-system events, and only for the visible folder. `/usr/bin/git` is used only when the Command Line Tools or Xcode are installed, so the stub never pops the install dialog.
+- **Why:** parsing the index ourselves means libgit2 or a reimplementation; the CLI is already on the machine and fast. fsmonitor and local filters are off so a repository's config cannot launch a program from the explorer; filters from the user's global config (LFS) still run.
 - **Consequence:** no git, no badges; nothing else breaks. A read that fails or times out (`Reading.unavailable`) keeps the last badges instead of clearing them; only `notARepository` clears them.
 
 ## Saving an XLSX patches the edited sheets only
@@ -223,7 +225,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## Prebuilt releases: built on the publishing Mac, curl installer
 
-- **Decision:** `make release` (`scripts/release.sh`) runs on the Mac that holds the "terminal-h firma local" identity. It refuses without `gh`, without that identity, on a dirty or unpushed `main`, or when the tag exists; then it runs `make verify` and `make dmg`, checks the app's `Authority`, tags `v<VERSION>`, pushes the tag, publishes `terminal-h-<version>.dmg` with `gh release create` and deletes `build/`. `get.sh` (`curl … | sh`) resolves the latest tag through the `releases/latest` redirect, downloads the DMG with `curl`, mounts it read-only, checks `codesign --verify --deep --strict`, installs like `install.sh` and writes `th`.
+- **Decision:** `make release` (`scripts/release.sh`) runs on the Mac that holds the "terminal-h firma local" identity. It refuses without `gh`, without that identity, on a dirty or unpushed `main`, or when the tag exists (a tag on HEAD without a release is resumed); then it runs `make verify` and `make dmg`, checks the app's `Authority`, tags `v<VERSION>`, pushes the tag, publishes `terminal-h-<version>.dmg` with `gh release create` and deletes `build/`. `get.sh` (`curl … | sh`) resolves the latest tag through the `releases/latest` redirect, downloads the DMG with `curl`, mounts it read-only, checks `codesign --verify --deep --strict`, installs like `install.sh` and writes `th`.
 - **Why:** the user wants to install on any Mac without Xcode and still pays nothing. Files fetched by `curl` carry no quarantine attribute, so Gatekeeper never prompts; a browser-downloaded DMG needs "Open Anyway" once, because only notarization (paid) avoids that. Signing every release with one certificate lets macOS keep permissions across versions. A GitHub Actions build was tried and dropped: it rebuilt the engine on every run (over ten minutes with the queue), and the runner's older Xcode (26.6) diverged from the local toolchain. Keeping the private key only in the local keychain also means no signing secret lives on GitHub.
 - **Consequence:** releases come from one Mac. Losing that identity means a new one, and every installed copy asks for permissions once more; a `.p12` backup from Keychain Access avoids it. Do not add a CI release workflow back without revisiting this.
 
@@ -307,3 +309,19 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** ⌘T opens the tab in `~`, and the files sidebar follows it there. Splits keep the folder of the pane they split, a new window keeps the active folder, and `th carpeta` or ⌘click on a folder still open a tab in that folder.
 - **Why:** the user asked for it: inheriting the folder of whichever tab was active made a new tab start somewhere arbitrary.
+
+## An unedited file tab is reused
+
+- **Decision:** a file opens as a preview (`FileViewerPane.isPreview`, italic title). Opening another file replaces it in place; editing it or double-clicking its tab keeps it. ⌘click, ⌘↵ and «Abrir en otra pestaña» in the explorer, ⌘click in the terminal and several files opened at once always use a new tab.
+- **Why:** the user asked for it: browsing files piled up tabs.
+- **Consequence:** never replace a viewer with unsaved changes, and pass `inNewTab` through any new way to open a file.
+
+## The git branch is watched, not only read after a command
+
+- **Decision:** `GitBranchMonitor` keeps one kqueue source per git directory of the open panes, and also refreshes after each command and when the window becomes key. A change updates the status bar and replaces the branch name inside the prompt text shown above the editor.
+- **Why:** the shell renders its prompt only before each command, so a branch switched from another terminal or an editor stayed stale.
+
+## Markdown fills the window
+
+- **Decision:** the preview has no maximum text width; its side margin is 4 % of the width, between 28 and 72 points, and every measure in `MarkdownStyle` scales with the text size.
+- **Why:** the user found the 820-point column cramped. Do not restore a reading column.

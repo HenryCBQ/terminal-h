@@ -122,17 +122,22 @@ final class StylesReader: XMLElementReader {
         if name == "cellXfs" { insideCellFormats = false }
     }
 
-    func dateStyles() -> Set<Int> {
-        var styles: Set<Int> = []
-        for (index, formatID) in cellFormatIDs.enumerated()
-        where XLSXDateFormat.isDate(formatID: formatID, customCode: customFormats[formatID]) {
-            styles.insert(index)
+    func dateStyles() -> [Int: XLSXDateKind] {
+        var styles: [Int: XLSXDateKind] = [:]
+        for (index, formatID) in cellFormatIDs.enumerated() {
+            styles[index] = XLSXDateFormat.kind(formatID: formatID, customCode: customFormats[formatID])
         }
         return styles
     }
 }
 
 enum OOXMLText {
+    static func protectingEscapes(_ text: String) -> String {
+        guard text.contains("_x") else { return text }
+        return text.replacingOccurrences(
+            of: "_(?=x[0-9A-Fa-f]{4}_)", with: "_x005F_", options: .regularExpression)
+    }
+
     static func unescape(_ text: String) -> String {
         guard text.contains("_x") else { return text }
         var result = ""

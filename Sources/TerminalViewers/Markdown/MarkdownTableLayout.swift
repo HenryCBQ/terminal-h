@@ -17,7 +17,7 @@ struct MarkdownTableLayout: Equatable {
     let naturalWidth: Double
     let columnPercentages: [Double]
 
-    init(rows: [[String]], columnCount: Int, cellChrome: Double) {
+    init(rows: [[String]], columnCount: Int, cellChrome: Double, characterWidth: Double = averageCharacterWidth) {
         guard columnCount > 0 else {
             naturalWidth = 0
             columnPercentages = []
@@ -42,7 +42,7 @@ struct MarkdownTableLayout: Equatable {
         let scale = Self.totalPercentage / raised.reduce(0, +)
         columnPercentages = raised.map { $0 * scale }
         naturalWidth = natural.reduce(0.0) { total, characters in
-            total + Double(characters) * Self.averageCharacterWidth * Self.naturalWidthSlack + cellChrome
+            total + Double(characters) * characterWidth * Self.naturalWidthSlack + cellChrome
         }
     }
 

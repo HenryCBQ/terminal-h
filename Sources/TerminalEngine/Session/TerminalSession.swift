@@ -289,11 +289,15 @@ final class TerminalSession {
     }
 
     private func wireTerminal() {
+        let hostNames: Set<String> = [Self.currentHostName()]
         terminal.onRenderHoldEnded = { [weak self] in
             DispatchQueue.main.async { self?.onOutput?() }
         }
         terminal.onTitleChanged = { [weak self] title in self?.enqueueTitle(title) }
         terminal.onWorkingDirectoryChanged = { [weak self] path in
+            guard Self.isLocalReport(path, hostNames: hostNames.union([Self.currentHostName()])) else {
+                return
+            }
             let resolved = Self.resolvedDirectory(path)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -338,6 +342,25 @@ final class TerminalSession {
         titleLock.unlock()
         guard let title else { return }
         delegate?.sessionDidChangeTitle(title)
+    }
+
+    static func isLocalReport(_ report: String, hostNames: Set<String>) -> Bool {
+        guard let scheme = ["kitty-shell-cwd://", "file://"].first(where: { report.lowercased().hasPrefix($0) })
+        else { return true }
+        let host = report.dropFirst(scheme.count).prefix { $0 != "/" }
+        guard !host.isEmpty else { return true }
+        let name = shortName(String(host))
+        return name == "localhost" || hostNames.contains { shortName($0) == name }
+    }
+
+    private static func currentHostName() -> String {
+        var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        guard gethostname(&buffer, buffer.count - 1) == 0 else { return "localhost" }
+        return String(cString: buffer)
+    }
+
+    private static func shortName(_ host: String) -> String {
+        (host.split(separator: ".").first.map(String.init) ?? host).lowercased()
     }
 
     static func resolvedDirectory(_ path: String) -> String {

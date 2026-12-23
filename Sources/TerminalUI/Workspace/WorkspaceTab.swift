@@ -18,7 +18,8 @@ final class WorkspaceTab {
             return TabItem(id: ObjectIdentifier(self), label: label, status: status)
         }
         let document = TabLabel(title: pane.title, symbol: "doc.text", detail: pane.workingDirectory ?? "")
-        return TabItem(id: ObjectIdentifier(self), label: document, status: status)
+        let isPreview = (pane as? FileViewerPane)?.isPreview ?? false
+        return TabItem(id: ObjectIdentifier(self), label: document, status: status, isPreview: isPreview)
     }
 
     var status: TabStatus {

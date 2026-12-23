@@ -11,6 +11,7 @@ public enum CSVParser {
     private static let lineFeed = UInt8(ascii: "\n")
     private static let carriageReturn = UInt8(ascii: "\r")
     private static let comma = UInt8(ascii: ",")
+    private static let semicolon = UInt8(ascii: ";")
     private static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
 
     public static func detectDelimiter(in sample: String) -> Character {
@@ -84,8 +85,20 @@ public enum CSVParser {
             }
             best = (delimiter, typical.lines, typical.count)
         }
-        return best?.delimiter ?? comma
+        guard let best, best.delimiter == comma, commasAreDecimal(counts),
+            let semicolonIndex = candidateDelimiters.firstIndex(of: semicolon),
+            let semicolons = mostFrequentPositive(counts.map { $0[semicolonIndex] }),
+            semicolons.lines >= best.consistent
+        else { return best?.delimiter ?? comma }
+        return semicolon
     }
+
+    private static func commasAreDecimal(_ counts: [[Int]]) -> Bool {
+        guard let commaIndex = candidateDelimiters.firstIndex(of: comma) else { return false }
+        return counts.allSatisfy { $0[commaIndex] == $0[candidateDelimiters.count] }
+    }
+
+    private static func isDigit(_ byte: UInt8) -> Bool { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) }
 
     private static func mostFrequentPositive(_ counts: [Int]) -> (count: Int, lines: Int)? {
         var frequency: [Int: Int] = [:]
@@ -98,7 +111,7 @@ public enum CSVParser {
     private static func delimiterCountsPerLine(in bytes: UnsafeBufferPointer<UInt8>) -> [[Int]] {
         let limit = min(bytes.count, detectionByteLimit)
         var lines: [[Int]] = []
-        var current = [Int](repeating: 0, count: candidateDelimiters.count)
+        var current = [Int](repeating: 0, count: candidateDelimiters.count + 1)
         var lineHasContent = false
         var insideQuotes = false
         var index = 0
@@ -113,13 +126,16 @@ public enum CSVParser {
             if insideQuotes { continue }
             if byte == lineFeed || byte == carriageReturn {
                 if lineHasContent { lines.append(current) }
-                current = [Int](repeating: 0, count: candidateDelimiters.count)
+                current = [Int](repeating: 0, count: candidateDelimiters.count + 1)
                 lineHasContent = false
                 continue
             }
             lineHasContent = true
             if let position = candidateDelimiters.firstIndex(of: byte) {
                 current[position] += 1
+                if byte == comma, index >= 2, index < limit, isDigit(bytes[index - 2]), isDigit(bytes[index]) {
+                    current[candidateDelimiters.count] += 1
+                }
             }
         }
         let reachedEnd = index >= bytes.count
@@ -136,7 +152,9 @@ public enum CSVParser {
             if byte == quote {
                 insideQuotes.toggle()
             } else if !insideQuotes && byte == lineFeed {
-                return index > 0 && bytes[index - 1] == carriageReturn ? .crlf : .lf
+                return .lf
+            } else if !insideQuotes && byte == carriageReturn {
+                return index + 1 < bytes.count && bytes[index + 1] == lineFeed ? .crlf : .cr
             }
         }
         return .lf

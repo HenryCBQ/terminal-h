@@ -61,7 +61,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate, NSM
         action: #selector(changeMarkdownMode(_:)))
     private lazy var outlineButton: NSPopUpButton = {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
-        button.controlSize = .small
+        button.controlSize = ViewerControls.controlSize
         button.font = .systemFont(ofSize: ViewerControls.fontSize)
         button.bezelStyle = .push
         button.setContentHuggingPriority(.required, for: .horizontal)
@@ -137,6 +137,8 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate, NSM
     }
 
     var isEditable: Bool { !isTruncated }
+
+    var zoomMode: ViewerZoomMode { .text }
 
     var focusView: NSView? {
         if kind == .markdown, markdownMode == .preview { return markdownView }
@@ -233,7 +235,8 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate, NSM
         where file.resolvingSymlinksInPath() == documentURL?.resolvingSymlinksInPath():
             if let anchor { reveal(anchor: anchor) }
         case .file(let file, let anchor):
-            host?.openLinkedFile(file, anchor: anchor)
+            let inNewTab = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
+            host?.openLinkedFile(file, anchor: anchor, inNewTab: inNewTab)
         case .unsupported:
             NSSound.beep()
         }
@@ -577,6 +580,7 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate, NSM
     }
 
     private func styleMarkdownView(_ textView: MarkdownTextView) {
+        textView.metrics = MarkdownStyle(theme: theme)
         textView.backgroundColor = theme.background
         markdownScroll?.backgroundColor = theme.background
         textView.codeBackground = theme.subtleFill
@@ -601,7 +605,9 @@ final class TextDocumentViewer: NSObject, ViewerContent, NSTextViewDelegate, NSM
             let rendered = renderer.render(text)
             DispatchQueue.main.async {
                 guard let self, let markdownView, self.textRevision == revision else { return }
+                let position = markdownView.readingPosition
                 markdownView.textStorage?.setAttributedString(rendered)
+                markdownView.restore(position)
                 self.markdownNeedsRender = false
                 self.markdownRenderingRevision = nil
                 let completions = self.markdownCompletions

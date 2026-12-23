@@ -10,7 +10,7 @@ struct VTSurfaceOptions {
 }
 
 final class VTSurfaceView: NSView, TerminalSurface {
-    static let padding = CGSize(width: 14, height: 8)
+    static let padding = CGSize(width: 18, height: 12)
     static let blinkInterval: TimeInterval = 0.6
     static let scrollbarLinger: TimeInterval = 1.2
     static let scrollbarWidth: CGFloat = 4
@@ -53,6 +53,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     private var liveResizeScheduled = false
     private static let liveResizeInterval: TimeInterval = 0.05
     var linkPressSwallowed = false
+    var isSelecting = false
     var pointerOverLink = false
     var scrollbar = VTScrollbar(total: 0, offset: 0, length: 0)
     var scrollbarVisibleUntil = Date.distantPast
@@ -69,6 +70,9 @@ final class VTSurfaceView: NSView, TerminalSurface {
     private var displayLink: CADisplayLink?
     private var idleFrames = 0
     private var holdRecheckScheduled = false
+    private var holdSkippedSince: Date?
+    private var isFirstResponder = false
+    private var keyObservers: [NSObjectProtocol] = []
     private var backgroundRefreshScheduled = false
     private let refreshLock = NSLock()
     private var refreshPending = false
@@ -113,6 +117,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     required init?(coder: NSCoder) { nil }
 
     deinit {
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
         blinkTimer?.invalidate()
         displayLink?.invalidate()
         selectionGesture.free(terminal: terminal)
@@ -269,12 +274,15 @@ final class VTSurfaceView: NSView, TerminalSurface {
 
     private func refresh() {
         if let heldSince = terminal.renderHoldStart {
-            let remaining = Self.renderHoldTimeout - Date().timeIntervalSince(heldSince)
+            let waitingSince = holdSkippedSince ?? heldSince
+            holdSkippedSince = waitingSince
+            let remaining = Self.renderHoldTimeout - Date().timeIntervalSince(waitingSince)
             if remaining > 0 {
                 scheduleHoldRecheck(after: remaining)
                 return
             }
         }
+        holdSkippedSince = nil
         let interval = Self.signposter.beginInterval("frame")
         defer { Self.signposter.endInterval("frame", interval) }
 
@@ -396,7 +404,12 @@ final class VTSurfaceView: NSView, TerminalSurface {
         super.viewDidMoveToWindow()
         displayLink?.invalidate()
         displayLink = nil
-        guard window != nil, !session.isClosed else { return }
+        observeKeyState()
+        guard !session.isClosed else { return }
+        guard window != nil else {
+            if session.isRunning { wakeDisplay() }
+            return
+        }
         viewDidChangeBackingProperties()
         if !session.isRunning { session.start(grid: sessionGrid) }
         let link = displayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.tick(_:)))
@@ -426,7 +439,20 @@ final class VTSurfaceView: NSView, TerminalSurface {
         session.resize(grid)
     }
 
-    func setFocused(_ value: Bool) {
+    private func observeKeyState() {
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
+        keyObservers = []
+        updateFocus()
+        guard let window else { return }
+        keyObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateFocus() }
+            }
+        }
+    }
+
+    private func updateFocus() {
+        let value = isFirstResponder && window?.isKeyWindow == true
         guard focused != value else { return }
         focused = value
         session.reportFocus(value)
@@ -450,7 +476,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {
-            setFocused(true)
+            isFirstResponder = true
+            updateFocus()
             delegate?.terminalSurfaceDidFocus(self)
         }
         return accepted
@@ -461,7 +488,8 @@ final class VTSurfaceView: NSView, TerminalSurface {
         if accepted {
             inputContext?.discardMarkedText()
             unmarkText()
-            setFocused(false)
+            isFirstResponder = false
+            updateFocus()
         }
         return accepted
     }

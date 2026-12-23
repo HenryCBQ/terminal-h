@@ -4,7 +4,7 @@ public enum ConfigText {
     public static func setting(_ key: String, to value: String, in text: String) -> String {
         let escaped = value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let quotedKey = NSRegularExpression.escapedPattern(for: "\"\(key)\"")
-        let pattern = quotedKey + #"(\s*:\s*)"(?:[^"\\]|\\.)*""#
+        let pattern = quotedKey + #"(\s*:\s*)(?:"(?:[^"\\]|\\.)*"|null|true|false|-?[0-9.eE+-]+)"#
         if let regex = try? NSRegularExpression(pattern: pattern),
             let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
             let range = Range(match.range, in: text), let separator = Range(match.range(at: 1), in: text)

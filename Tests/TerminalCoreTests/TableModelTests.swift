@@ -118,4 +118,9 @@ struct TableModelTests {
         #expect(TableModel.order(rows: rows, dataRows: 0..<3, sort: nil, filter: "a", isCancelled: { true }) == nil)
         #expect(TableModel.order(rows: rows, dataRows: 0..<3, sort: nil, filter: "a") == [0])
     }
+
+    @Test func textThatLooksLikeNotANumberSortsAsText() {
+        #expect(TableModel.SortKey.number(from: "-nan") == nil)
+        #expect(TableModel.SortKey.number(from: "+inf") == nil)
+    }
 }

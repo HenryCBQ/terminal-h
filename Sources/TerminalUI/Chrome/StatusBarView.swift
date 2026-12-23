@@ -6,15 +6,14 @@ struct StatusInfo: Equatable {
     var directory: String?
     var branch: String?
     var activity = ShellActivity()
-    var paneKind = ""
 }
 
 final class StatusBarView: NSView {
-    static var height: CGFloat { AppTheme.size(22) }
+    static var height: CGFloat { AppTheme.size(26) }
 
     private enum Layout {
-        static let margin: CGFloat = 12
-        static let gap: CGFloat = 14
+        static let margin: CGFloat = 18
+        static let gap: CGFloat = 18
         static let symbolAllowance: CGFloat = 16
         static let symbolSpacing: CGFloat = 5
         static let minimumItemWidth: CGFloat = 24
@@ -53,8 +52,7 @@ final class StatusBarView: NSView {
 
     override func accessibilityValue() -> Any? {
         [
-            info.directory, info.branch, info.paneKind.isEmpty ? nil : info.paneKind,
-            Self.summary(of: info.activity)?.text,
+            info.directory, info.branch, Self.summary(of: info.activity)?.text,
         ]
         .compactMap { $0 }.joined(separator: ", ")
     }
@@ -75,12 +73,7 @@ final class StatusBarView: NSView {
             x = drawItem(symbol: "folder", text: directory, color: AppTheme.muted, at: x, limit: limit) + Layout.gap
         }
         if let branch = info.branch {
-            x =
-                drawItem(symbol: "arrow.triangle.branch", text: branch, color: AppTheme.muted, at: x, limit: limit)
-                + Layout.gap
-        }
-        if !info.paneKind.isEmpty {
-            _ = drawItem(symbol: nil, text: info.paneKind, color: AppTheme.muted, at: x, limit: limit)
+            _ = drawItem(symbol: "arrow.triangle.branch", text: branch, color: AppTheme.muted, at: x, limit: limit)
         }
     }
 
@@ -119,7 +112,7 @@ final class StatusBarView: NSView {
         NSAttributedString(
             string: text,
             attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: AppTheme.size(11), weight: .regular),
+                .font: NSFont.monospacedDigitSystemFont(ofSize: AppTheme.size(12), weight: .regular),
                 .foregroundColor: color,
                 .paragraphStyle: truncating,
             ])

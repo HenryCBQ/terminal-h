@@ -12,9 +12,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 [[ -x "$BIN" ]] || { echo "✗ Falta $APP: ejecuta make app"; exit 1; }
 rm -rf "${TERMINAL_H_BUILD_DIR:-$HOME/.cache/terminal-h}/bench"
-if [[ ! -s "$SAMPLE" ]]; then
-  echo "▸ Generando archivo de prueba de 25 MB…"
-  python3 -I - "$SAMPLE" <<'PY'
+echo "▸ Generando archivo de prueba de 25 MB…"
+python3 -I - "$SAMPLE" <<'PY'
 import sys
 lines, size, i = [], 0, 0
 while size < 25 * 1024 * 1024:
@@ -25,7 +24,6 @@ while size < 25 * 1024 * 1024:
     i += 1
 open(sys.argv[1], "w").write("\n".join(lines) + "\n")
 PY
-fi
 
 cat > "$WORK/bench.zsh" <<EOF
 #!/bin/zsh

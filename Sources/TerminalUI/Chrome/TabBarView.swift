@@ -11,6 +11,34 @@ struct TabItem: Equatable {
     let id: ObjectIdentifier
     let label: TabLabel
     let status: TabStatus
+    var isPreview = false
+}
+
+enum TabAction: Int, CaseIterable {
+    case duplicate
+    case keepOpen
+    case close
+    case closeOthers
+    case closeToTheRight
+
+    var title: String {
+        switch self {
+        case .duplicate: return AppCommand.duplicateTab.title
+        case .keepOpen: return "Mantener abierta"
+        case .close: return AppCommand.closeTab.title
+        case .closeOthers: return "Cerrar las demás"
+        case .closeToTheRight: return "Cerrar las de la derecha"
+        }
+    }
+
+    func isAvailable(at index: Int, in items: [TabItem]) -> Bool {
+        switch self {
+        case .duplicate, .close: return true
+        case .keepOpen: return items[index].isPreview
+        case .closeOthers: return items.count > 1
+        case .closeToTheRight: return index < items.count - 1
+        }
+    }
 }
 
 final class TabBarView: NSView {
@@ -29,6 +57,7 @@ final class TabBarView: NSView {
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
     var onMove: ((Int, Int) -> Void)?
+    var onAction: ((TabAction, Int) -> Void)?
     var onNewTab: (() -> Void)?
     var onToggleSidebar: (() -> Void)?
 
@@ -112,6 +141,14 @@ final class TabBarView: NSView {
                 guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
                 self.onClose?(index)
             }
+            button.onKeepOpen = { [weak self, weak button] in
+                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return }
+                self.onAction?(.keepOpen, index)
+            }
+            button.menuProvider = { [weak self, weak button] in
+                guard let self, let button, let index = self.buttons.firstIndex(of: button) else { return nil }
+                return self.contextMenu(forTabAt: index)
+            }
             button.onDrag = { [weak self, weak button] phase, x in
                 guard let self, let button else { return }
                 self.drag(button, phase: phase, x: x)
@@ -193,6 +230,24 @@ final class TabBarView: NSView {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: overflowButton.bounds.height + 2), in: overflowButton)
     }
 
+    func contextMenu(forTabAt index: Int) -> NSMenu {
+        let menu = NSMenu()
+        for action in TabAction.allCases where action.isAvailable(at: index, in: items) {
+            if action == .close { menu.addItem(.separator()) }
+            let entry = NSMenuItem(title: action.title, action: #selector(performTabAction(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = index
+            entry.representedObject = action
+            menu.addItem(entry)
+        }
+        return menu
+    }
+
+    @objc private func performTabAction(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? TabAction else { return }
+        onAction?(action, sender.tag)
+    }
+
     @objc private func chooseTab(_ sender: NSMenuItem) {
         onSelect?(sender.tag)
     }
@@ -251,6 +306,8 @@ final class TabButton: NSView {
 
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
+    var onKeepOpen: (() -> Void)?
+    var menuProvider: (() -> NSMenu?)?
     var onDrag: ((DragPhase, CGFloat) -> Void)?
 
     private var item: TabItem?
@@ -320,6 +377,8 @@ final class TabButton: NSView {
         }
     }
 
+    override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if showsClose, closeRect.insetBy(dx: -3, dy: -3).contains(point) {
@@ -328,6 +387,7 @@ final class TabButton: NSView {
         }
         pressLocation = superview?.convert(event.locationInWindow, from: nil).x
         isDragging = false
+        if event.clickCount == 2, item?.isPreview == true { onKeepOpen?() }
         onSelect?()
     }
 
@@ -353,6 +413,11 @@ final class TabButton: NSView {
     }
 
     private var showsClose: Bool { hovering }
+
+    private var titleFont: NSFont {
+        let font = AppTheme.font(12, weight: isSelected ? .semibold : .medium)
+        return item?.isPreview == true ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
+    }
 
     private var closeRect: NSRect {
         let side = AppTheme.size(15)
@@ -387,7 +452,7 @@ final class TabButton: NSView {
         let title = NSAttributedString(
             string: item.label.title,
             attributes: [
-                .font: AppTheme.font(12, weight: isSelected ? .semibold : .medium),
+                .font: titleFont,
                 .foregroundColor: textColor,
                 .paragraphStyle: Self.truncating,
             ])

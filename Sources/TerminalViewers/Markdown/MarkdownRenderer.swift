@@ -8,16 +8,17 @@ struct MarkdownRenderer {
     }
 
     private struct BlockContext {
+        let style: MarkdownStyle
         var listDepth = 0
         var quoteDepth = 0
         var listItem: (identity: Int, ordinal: Int, ordered: Bool)?
 
         var leadingIndent: CGFloat {
-            CGFloat(quoteDepth) * MarkdownStyle.quoteIndent + CGFloat(max(0, listDepth - 1)) * MarkdownStyle.listIndent
+            CGFloat(quoteDepth) * style.quoteIndent + CGFloat(max(0, listDepth - 1)) * style.listIndent
         }
 
         var contentIndent: CGFloat {
-            leadingIndent + (listDepth > 0 ? MarkdownStyle.listIndent : 0)
+            leadingIndent + (listDepth > 0 ? style.listIndent : 0)
         }
     }
 
@@ -67,7 +68,7 @@ struct MarkdownRenderer {
                 index = end
                 continue
             }
-            var context = Self.context(of: block.intent)
+            var context = context(of: block.intent)
             if let item = context.listItem, seenListItems.contains(item.identity) {
                 context.listItem = nil
             } else if let item = context.listItem {
@@ -127,7 +128,7 @@ struct MarkdownRenderer {
             let current = output.attribute(.paragraphStyle, at: location - 1, effectiveRange: nil) as? NSParagraphStyle,
             let widened = current.mutableCopy() as? NSMutableParagraphStyle
         else { return }
-        widened.paragraphSpacing = max(current.paragraphSpacing, MarkdownStyle.blockSpacing * 1.5)
+        widened.paragraphSpacing = max(current.paragraphSpacing, style.blockSpacing * 1.5)
         let paragraph = output.mutableString.paragraphRange(for: NSRange(location: location - 1, length: 0))
         output.addAttribute(.paragraphStyle, value: widened, range: paragraph)
     }
@@ -136,8 +137,8 @@ struct MarkdownRenderer {
         intent?.components.first { if case .table = $0.kind { return true } else { return false } }?.identity
     }
 
-    private static func context(of intent: PresentationIntent?) -> BlockContext {
-        var context = BlockContext()
+    private func context(of intent: PresentationIntent?) -> BlockContext {
+        var context = BlockContext(style: style)
         guard let components = intent?.components else { return context }
         for (position, component) in components.enumerated() {
             switch component.kind {
@@ -160,7 +161,7 @@ struct MarkdownRenderer {
     private func paragraphStyle(context: BlockContext, marker: Bool) -> NSMutableParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = MarkdownStyle.lineHeightMultiple
-        paragraph.paragraphSpacing = MarkdownStyle.blockSpacing
+        paragraph.paragraphSpacing = style.blockSpacing
         paragraph.headIndent = context.contentIndent
         paragraph.firstLineHeadIndent = marker ? context.leadingIndent : context.contentIndent
         paragraph.tabStops = [NSTextTab(textAlignment: .left, location: context.contentIndent)]
@@ -172,11 +173,12 @@ struct MarkdownRenderer {
     ) {
         let paragraph = paragraphStyle(context: context, marker: context.listItem != nil)
         if context.listDepth > 0 {
-            paragraph.paragraphSpacing = MarkdownStyle.blockSpacing / 2
+            paragraph.paragraphSpacing = style.blockSpacing / 2
         }
         let color = context.quoteDepth > 0 ? style.muted : style.text
         let start = output.length
         let body = NSMutableAttributedString(attributedString: inline(content, font: style.bodyFont, color: color))
+        guard body.length > 0 || content.characters.isEmpty else { return }
         if let item = context.listItem {
             var marker =
                 item.ordered
@@ -213,8 +215,8 @@ struct MarkdownRenderer {
     ) {
         let font = style.headingFont(level: level)
         let paragraph = paragraphStyle(context: context, marker: false)
-        paragraph.paragraphSpacingBefore = output.length == 0 ? 0 : MarkdownStyle.headingSpacingBefore
-        paragraph.paragraphSpacing = MarkdownStyle.headingSpacingAfter
+        paragraph.paragraphSpacingBefore = output.length == 0 ? 0 : style.headingSpacingBefore
+        paragraph.paragraphSpacing = style.headingSpacingAfter
         paragraph.lineHeightMultiple = 1.1
         let start = output.length
         output.append(inline(content, font: font, color: style.text))
@@ -236,7 +238,7 @@ struct MarkdownRenderer {
             block.addAttribute(.foregroundColor, value: style.tokenColor(token.kind), range: range)
         }
         block.append(NSAttributedString(string: "\n", attributes: [.font: style.codeFont]))
-        let indent = context.contentIndent + MarkdownStyle.codePadding
+        let indent = context.contentIndent + style.codePadding
         let lines = (block.string as NSString)
         var location = 0
         let lastLine = lines.lineRange(for: NSRange(location: max(0, block.length - 1), length: 0)).location
@@ -245,12 +247,12 @@ struct MarkdownRenderer {
             let paragraph = NSMutableParagraphStyle()
             paragraph.headIndent = indent
             paragraph.firstLineHeadIndent = indent
-            paragraph.tailIndent = -MarkdownStyle.codePadding
+            paragraph.tailIndent = -style.codePadding
             paragraph.lineBreakMode = .byWordWrapping
             paragraph.lineHeightMultiple = 1.1
-            paragraph.paragraphSpacingBefore = location == 0 ? MarkdownStyle.codePadding + 4 : 0
+            paragraph.paragraphSpacingBefore = location == 0 ? style.codePadding + 4 : 0
             paragraph.paragraphSpacing =
-                lineRange.location == lastLine ? MarkdownStyle.codePadding + MarkdownStyle.blockSpacing : 0
+                lineRange.location == lastLine ? style.codePadding + style.blockSpacing : 0
             block.addAttribute(.paragraphStyle, value: paragraph, range: lineRange)
             location = NSMaxRange(lineRange)
         }
@@ -260,8 +262,8 @@ struct MarkdownRenderer {
 
     private func appendRule(context: BlockContext, to output: NSMutableAttributedString) {
         let paragraph = paragraphStyle(context: context, marker: false)
-        paragraph.paragraphSpacingBefore = MarkdownStyle.blockSpacing
-        paragraph.paragraphSpacing = MarkdownStyle.blockSpacing * 2
+        paragraph.paragraphSpacingBefore = style.blockSpacing
+        paragraph.paragraphSpacing = style.blockSpacing * 2
         output.append(
             NSAttributedString(
                 string: "\u{00A0}\n",
@@ -280,11 +282,11 @@ struct MarkdownRenderer {
         }
         let layout = MarkdownTableLayout(
             rows: plainRows, columnCount: columnCount,
-            cellChrome: MarkdownStyle.cellPadding * 2 + MarkdownStyle.cellBorder)
+            cellChrome: Double(style.cellPadding * 2 + MarkdownStyle.cellBorder), characterWidth: style.characterWidth)
         let table = NSTextTable()
         table.numberOfColumns = columnCount
         table.layoutAlgorithm = .fixedLayoutAlgorithm
-        if layout.naturalWidth < MarkdownStyle.compactTableWidth {
+        if layout.naturalWidth < style.compactTableWidth {
             table.setContentWidth(CGFloat(layout.naturalWidth), type: .absoluteValueType)
         } else {
             table.setContentWidth(100, type: .percentageValueType)
@@ -318,7 +320,7 @@ struct MarkdownRenderer {
     ) -> NSTextTableBlock {
         let cell = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
         cell.setContentWidth(width, type: .percentageValueType)
-        cell.setWidth(MarkdownStyle.cellPadding, type: .absoluteValueType, for: .padding)
+        cell.setWidth(style.cellPadding, type: .absoluteValueType, for: .padding)
         var edges: [NSRectEdge] = [.maxX, .maxY]
         if column == 0 { edges.append(.minX) }
         if row == 0 { edges.append(.minY) }
@@ -329,7 +331,7 @@ struct MarkdownRenderer {
         cell.verticalAlignment = .topAlignment
         if isHeader { cell.backgroundColor = style.tableHeaderFill }
         if isLastRow {
-            cell.setWidth(MarkdownStyle.blockSpacing, type: .absoluteValueType, for: .margin, edge: .maxY)
+            cell.setWidth(style.blockSpacing, type: .absoluteValueType, for: .margin, edge: .maxY)
         }
         return cell
     }
@@ -388,6 +390,14 @@ struct MarkdownRenderer {
         }
     }
 
+    static func withoutTags(_ html: String) -> String {
+        guard html.contains("<") else { return html }
+        return html.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\u{2028}", options: .regularExpression)
+            .replacingOccurrences(of: "(?s)<!--.*?-->", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "</?[A-Za-z][^>]*>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .newlines)
+    }
+
     private func inline(_ content: AttributedSubstring, font: NSFont, color: NSColor) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in content.runs {
@@ -396,6 +406,10 @@ struct MarkdownRenderer {
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.lineBreak) {
                 text = "\u{2028}"
+            }
+            if intent.contains(.inlineHTML) || intent.contains(.blockHTML) {
+                text = Self.withoutTags(text)
+                if text.isEmpty { continue }
             }
             var runFont = font
             if intent.contains(.stronglyEmphasized) {
@@ -443,9 +457,8 @@ extension MarkdownRenderer {
         else { return nil }
         let limit = MarkdownStyle.maximumImageSize
         let scale = min(1, limit.width / image.size.width, limit.height / image.size.height)
-        let attachment = NSTextAttachment()
-        attachment.image = image
-        attachment.bounds = NSRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
+        let attachment = MarkdownImageAttachment(
+            image: image, size: NSSize(width: image.size.width * scale, height: image.size.height * scale))
         return NSAttributedString(attachment: attachment)
     }
 

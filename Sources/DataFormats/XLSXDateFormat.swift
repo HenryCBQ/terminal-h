@@ -1,45 +1,57 @@
 import Foundation
 
-enum XLSXDateFormat {
-    static let builtinDateFormats: Set<Int> = Set(14...22).union(45...47)
-    private static let dateLetters: Set<Character> = ["d", "m", "y", "h"]
+enum XLSXDateKind: Equatable, Sendable {
+    case date
+    case time
+    case elapsed
+}
 
-    static func isDate(formatID: Int, customCode: String?) -> Bool {
-        if let customCode {
-            return isDateCode(customCode)
-        }
-        return builtinDateFormats.contains(formatID)
+enum XLSXDateFormat {
+    private static let timeFormats: Set<Int> = [18, 19, 20, 21, 45, 47]
+    private static let elapsedFormat = 46
+    private static let dateFormats: Set<Int> = [14, 15, 16, 17, 22]
+
+    static func kind(formatID: Int, customCode: String?) -> XLSXDateKind? {
+        if let customCode { return kind(ofCode: customCode) }
+        if dateFormats.contains(formatID) { return .date }
+        if timeFormats.contains(formatID) { return .time }
+        return formatID == elapsedFormat ? .elapsed : nil
     }
 
-    static func isDateCode(_ code: String) -> Bool {
+    static func kind(ofCode code: String) -> XLSXDateKind? {
         var insideQuotes = false
-        var insideBrackets = false
+        var bracket: String?
         var skipNext = false
-        for character in code {
+        var letters = Set<Character>()
+        for character in code.lowercased() {
             if skipNext {
                 skipNext = false
-                continue
-            }
-            if insideQuotes {
-                if character == "\"" { insideQuotes = false }
-                continue
-            }
-            if insideBrackets {
-                if character == "]" { insideBrackets = false }
-                continue
-            }
-            switch character {
-            case "\"": insideQuotes = true
-            case "[": insideBrackets = true
-            case "\\", "_", "*": skipNext = true
-            default:
-                if dateLetters.contains(Character(character.lowercased())) { return true }
+            } else if insideQuotes {
+                insideQuotes = character != "\""
+            } else if let content = bracket {
+                if character != "]" {
+                    bracket = content + String(character)
+                    continue
+                }
+                if let first = content.first, "hms".contains(first), content.allSatisfy({ $0 == first }) {
+                    return .elapsed
+                }
+                bracket = nil
+            } else {
+                switch character {
+                case "\"": insideQuotes = true
+                case "[": bracket = ""
+                case "\\", "_", "*": skipNext = true
+                case "d", "m", "y", "h", "s": letters.insert(character)
+                default: break
+                }
             }
         }
-        return false
+        if letters.contains("d") || letters.contains("y") || letters == ["m"] { return .date }
+        return letters.contains("h") || letters.contains("m") ? .time : nil
     }
 
-    static func format(serial: Double, date1904: Bool) -> String? {
+    static func format(serial: Double, date1904: Bool, kind: XLSXDateKind = .date) -> String? {
         guard serial.isFinite, serial >= 0, serial < 2_958_466 else { return nil }
         var wholeDays = Int(serial.rounded(.down))
         var minutes = Int(((serial - Double(wholeDays)) * 1440).rounded())
@@ -47,8 +59,13 @@ enum XLSXDateFormat {
             wholeDays += 1
             minutes -= 1440
         }
+        if kind == .elapsed {
+            let total = wholeDays * 1440 + minutes
+            return String(format: "%d:%02d", total / 60, total % 60)
+        }
         let hasTime = minutes > 0
         let time = String(format: "%02d:%02d", minutes / 60, minutes % 60)
+        if kind == .time { return time }
         if !date1904 && wholeDays == 0 {
             return hasTime ? time : "1900-01-00"
         }

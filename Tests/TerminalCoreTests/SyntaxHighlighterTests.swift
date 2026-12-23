@@ -311,4 +311,9 @@ struct SyntaxHighlighterTests {
         #expect(tokens.count > repeats * 20)
         #expect(elapsed < .seconds(2))
     }
+
+    @Test func aBlockScalarInsideAListEndsAtTheNextKey() {
+        let tokens = TokenText.highlight("- run: |\n    echo\n  name: x", as: .yaml)
+        #expect(tokens.contains { $0.text == "name" && $0.kind == .key })
+    }
 }

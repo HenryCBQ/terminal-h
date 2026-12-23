@@ -72,7 +72,11 @@ public enum TextFileCodec {
     }
 
     public static func encode(_ text: String, encoding: TextEncoding, lineEnding: LineEnding) -> Data? {
-        let body = lineEnding == .lf ? text : text.replacingOccurrences(of: "\n", with: lineEnding.separator)
+        let body =
+            lineEnding == .lf
+            ? text
+            : text.replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\n", with: lineEnding.separator)
         switch encoding {
         case .utf8(let byteOrderMark):
             let bytes = Data(body.utf8)

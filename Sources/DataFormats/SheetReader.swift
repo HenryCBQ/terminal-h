@@ -3,7 +3,7 @@ import Foundation
 final class SheetReader: XMLElementReader {
     struct Context {
         let sharedStrings: [String]
-        let dateStyles: Set<Int>
+        let dateStyles: [Int: XLSXDateKind]
         let usesDate1904: Bool
     }
 
@@ -30,6 +30,11 @@ final class SheetReader: XMLElementReader {
     private var phoneticDepth = 0
     private var cellBudget = Limits.maximumCells
 
+    static func rowIndex(_ declared: String) -> Int? {
+        guard let row = Int(declared), (1...Limits.maximumRow).contains(row) else { return nil }
+        return row - 1
+    }
+
     init(context: Context) {
         self.context = context
     }
@@ -37,7 +42,7 @@ final class SheetReader: XMLElementReader {
     override func start(_ name: String, _ attributes: [String: String]) {
         switch name {
         case "row":
-            let declared = Self.attribute(attributes, "r").flatMap(Int.init).map { $0 - 1 }
+            let declared = Self.attribute(attributes, "r").flatMap(Self.rowIndex)
             currentRowIndex = min(max(declared ?? nextRowIndex, nextRowIndex), Limits.maximumRow - 1)
             currentRow = []
             nextColumnIndex = 0
@@ -144,8 +149,8 @@ final class SheetReader: XMLElementReader {
     private func numericText() -> String {
         let raw = cellValue.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty, let number = Double(raw) else { return raw }
-        if context.dateStyles.contains(cellStyle),
-            let date = XLSXDateFormat.format(serial: number, date1904: context.usesDate1904)
+        if let kind = context.dateStyles[cellStyle],
+            let date = XLSXDateFormat.format(serial: number, date1904: context.usesDate1904, kind: kind)
         {
             return date
         }

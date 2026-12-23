@@ -4,14 +4,15 @@ import TerminalCore
 
 final class FilesPanelController: NSViewController, SidebarPanel {
     private enum Layout {
-        static var rowHeight: CGFloat { PanelStyle.scaled(25) }
+        static var rowHeight: CGFloat { PanelStyle.scaled(27) }
         static var indentation: CGFloat { PanelStyle.scaled(12) }
-        static var headerHeight: CGFloat { PanelStyle.scaled(34) }
+        static var headerHeight: CGFloat { PanelStyle.scaled(40) }
         static var buttonSize: CGFloat { PanelStyle.scaled(26) }
         static let folderSymbolSize: CGFloat = 14
-        static let spacing: CGFloat = 6
+        static let spacing: CGFloat = 8
         static let gitDelay: TimeInterval = 1
         static let nameFieldSize = NSSize(width: 260, height: 24)
+        static let sizingConcurrency = 4
         static let gitMaximumWait: TimeInterval = 5
         static let indexRebuildDelay: TimeInterval = 1.5
     }
@@ -24,6 +25,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let empty = "Carpeta vacía"
         static let unreadable = "No se puede leer esta carpeta"
         static let open = "Abrir"
+        static let openInNewTab = "Abrir en otra pestaña"
         static let openDefault = "Abrir con la app predeterminada"
         static let reveal = "Mostrar en Finder"
         static let copyPath = "Copiar ruta"
@@ -39,6 +41,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         static let rootDisk = "Disco del sistema ( / )"
         static let folder = "Carpeta"
         static let folderChanges = "•"
+        static let measuring = "…"
         static let search = "Buscar archivos"
         static let searching = "Buscando…"
         static let noResults = "Sin resultados"
@@ -92,8 +95,8 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private let placesMenu = NSMenu()
     private let icons = FileIconCache(size: PanelStyle.iconSize)
     private let folderSizes = FolderSizeCache(
-        workQueue: DispatchQueue(label: "terminal-h.folder-size", qos: .utility, attributes: .concurrent),
-        concurrency: 3)
+        workQueue: DispatchQueue(label: "terminal-h.folder-size", qos: .userInitiated, attributes: .concurrent),
+        concurrency: Layout.sizingConcurrency)
     private let listingQueue = DispatchQueue(label: "terminal-h.sidebar.files", qos: .userInitiated)
     private let indexQueue = DispatchQueue(label: "terminal-h.sidebar.file-index", qos: .userInitiated)
     private let searchQueue = DispatchQueue(label: "terminal-h.sidebar.file-search", qos: .userInitiated)
@@ -153,7 +156,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
         folderSizes.setPaused(true)
-        folderSizes.onMeasured = { [weak self] path in self?.redrawSizes(of: [path]) }
+        folderSizes.onMeasured = { [weak self] paths in self?.redrawSizes(of: paths) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -230,6 +233,11 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         outline.delegate = self
         outline.target = self
         outline.doubleAction = #selector(doubleClicked)
+        outline.onCommandClick = { [weak self] row in
+            guard let node = self?.outline.item(atRow: row) as? FileNode, !node.isExpandable else { return false }
+            self?.openInNewTab(node)
+            return true
+        }
         outline.onKey = { [weak self] event in self?.handleKey(event) ?? false }
         outline.setDraggingSourceOperationMask(.copy, forLocal: false)
         outline.setDraggingSourceOperationMask(.copy, forLocal: true)
@@ -291,7 +299,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
             if needsRootLoad {
                 loadRoot()
             } else {
-                if resumeEventID == nil { folderSizes.reset() }
+                if resumeEventID == nil { folderSizes.invalidateAll() }
                 startWatching()
                 relist(root?.loadedDirectories() ?? [])
                 scheduleGitRefresh(after: 0)
@@ -304,10 +312,10 @@ final class FilesPanelController: NSViewController, SidebarPanel {
     private func setRoot(_ path: String?) {
         stopWatching()
         generation += 1
-        folderSizes.reset()
         resumeEventID = nil
         gitStatus = nil
         rootPath = Self.standardized(path)
+        folderSizes.focus(on: rootPath.map { FileListing.resolvedPath(of: URL(fileURLWithPath: $0)) })
         root = nil
         needsRootLoad = true
         if isViewLoaded { searchField.stringValue = "" }
@@ -352,7 +360,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         scheduleGitRefresh(after: Layout.gitDelay)
         switch change {
         case .everything:
-            folderSizes.reset()
+            folderSizes.invalidateAll()
             redrawSizes(of: nil)
             relist(root.loadedDirectories())
         case .directories(let paths):
@@ -506,7 +514,9 @@ final class FilesPanelController: NSViewController, SidebarPanel {
             return node.entry.size.map { FolderSizing.format($0) } ?? ""
         }
         if folderSizes.size(of: node.resolvedPath) == nil { folderSizes.request(node.resolvedPath) }
-        guard let size = folderSizes.displaySize(of: node.resolvedPath) else { return "" }
+        guard let size = folderSizes.displaySize(of: node.resolvedPath) else {
+            return folderSizes.isAwaited(node.resolvedPath) ? Copy.measuring : ""
+        }
         return FolderSizing.format(size.bytes, isPartial: size.isPartial)
     }
 
@@ -575,6 +585,9 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         case (KeyCode.returnKey, []), (KeyCode.enter, []):
             guard let node else { return false }
             open(node)
+        case (KeyCode.returnKey, .command), (KeyCode.enter, .command):
+            guard let node else { return false }
+            openInNewTab(node)
         case (KeyCode.space, []):
             guard let node else { return false }
             if node.isExpandable, searchResults == nil {
@@ -610,8 +623,18 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         } else if node.entry.isPackage {
             NSWorkspace.shared.open(node.url)
         } else {
-            actions.openFile(node.url)
+            actions.openFile(node.url, false)
         }
+    }
+
+    private func openInNewTab(_ node: FileNode) {
+        guard !node.isExpandable, !node.entry.isPackage else { return open(node) }
+        actions.openFile(node.url, true)
+    }
+
+    @objc private func openInNewTabClicked(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? FileNode else { return }
+        openInNewTab(node)
     }
 
     private func clickedNode() -> FileNode? {
@@ -694,7 +717,7 @@ final class FilesPanelController: NSViewController, SidebarPanel {
             do {
                 try Data().write(to: url, options: .withoutOverwriting)
                 self?.refreshAfterFileOperation()
-                self?.actions.openFile(url)
+                self?.actions.openFile(url, false)
             } catch {
                 self?.report(error)
             }
@@ -852,6 +875,16 @@ extension FilesPanelController: NSOutlineViewDataSource {
 
 final class FilesOutlineView: NSOutlineView {
     var onKey: ((NSEvent) -> Bool)?
+    var onCommandClick: ((Int) -> Bool)?
+
+    override func mouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        if event.modifierFlags.contains(.command), row >= 0 {
+            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            if event.clickCount > 1 || onCommandClick?(row) == true { return }
+        }
+        super.mouseDown(with: event)
+    }
 
     override func keyDown(with event: NSEvent) {
         if onKey?(event) == true { return }
@@ -898,8 +931,11 @@ extension FilesPanelController: NSMenuDelegate {
             return
         }
         if let node = clickedNode() {
-            let items: [(String, Selector)] = [
-                (Copy.open, #selector(openClicked(_:))),
+            var items: [(String, Selector)] = [(Copy.open, #selector(openClicked(_:)))]
+            if !node.isExpandable, !node.entry.isPackage {
+                items.append((Copy.openInNewTab, #selector(openInNewTabClicked(_:))))
+            }
+            items += [
                 (Copy.openDefault, #selector(openWithDefaultApp(_:))),
                 (Copy.reveal, #selector(revealInFinder(_:))),
                 (Copy.copyPath, #selector(copyPath(_:))),

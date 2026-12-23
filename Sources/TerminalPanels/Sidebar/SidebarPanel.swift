@@ -2,7 +2,7 @@ import AppKit
 import TerminalCore
 
 struct SidebarActions {
-    var openFile: (URL) -> Void
+    var openFile: (_ url: URL, _ inNewTab: Bool) -> Void
     var insertText: (String) -> Void
     var changeDirectory: (String) -> Bool
 }

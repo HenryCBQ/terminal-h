@@ -19,6 +19,7 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
     private var hidePending = false
     private var hideGeneration = 0
     private var recordedCommandID: Int?
+    private var promptContext: [PromptRun] = []
     private(set) var title = TerminalPane.defaultTitle
     private(set) var workingDirectory: String?
 
@@ -78,6 +79,11 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
         surface.execute("cd " + ShellQuoting.escape(path))
         focus()
         return true
+    }
+
+    func branchDidChange(from old: String, to new: String) {
+        promptContext = PromptText.replacing(branch: old, with: new, in: promptContext)
+        input.setContext(promptContext)
     }
 
     func perform(_ action: TerminalAction) { surface.perform(action) }
@@ -275,13 +281,16 @@ final class TerminalPane: NSView, WorkspacePane, TerminalSurfaceDelegate {
             recordedCommandID = id
             services.history.record(command, outcome: activity.lastOutcome)
         }
-        if activity.isAtPrompt { input.setContext(PromptText.context(from: surface.shellPrompt ?? "")) }
+        if activity.isAtPrompt {
+            promptContext = PromptText.context(from: surface.shellPrompt ?? "")
+            input.setContext(promptContext)
+        }
         updateEditorVisibility()
         paneDelegate?.paneDidChange(self)
     }
 
     func terminalSurface(_ surface: TerminalSurface, openFile url: URL, line: Int?) {
-        paneDelegate?.pane(self, openFile: url, line: line)
+        paneDelegate?.pane(self, openFile: url, line: line, inNewTab: true)
     }
 
     func terminalSurfaceDidClose(_ surface: TerminalSurface) { paneDelegate?.paneDidTerminate(self) }

@@ -316,6 +316,8 @@ struct JSONParser {
 }
 
 enum JSONWriter {
+    private static let maximumIndentLevel = 64
+
     private enum Byte {
         static let newline: UInt8 = 0x0A
         static let space: UInt8 = 0x20
@@ -334,7 +336,9 @@ enum JSONWriter {
         func newline() {
             guard pretty else { return }
             output.append(Byte.newline)
-            output.append(contentsOf: repeatElement(Byte.space, count: isFirstInContainer.count * indentWidth))
+            output.append(
+                contentsOf: repeatElement(
+                    Byte.space, count: min(isFirstInContainer.count, maximumIndentLevel) * indentWidth))
         }
         func beginItem() {
             guard let isFirst = isFirstInContainer.last else { return }

@@ -66,6 +66,10 @@ struct GitHeadTests {
 }
 
 struct ConfigTextTests {
+    @Test func aNullSettingIsReplacedInsteadOfDuplicated() {
+        #expect(ConfigText.setting("theme", to: "papel", in: "{\"theme\": null}") == "{\"theme\": \"papel\"}")
+    }
+
     @Test func replacesAnExistingValueKeepingTheRestOfTheFile() {
         let text = "{\n  \"fontSize\": 14,\n  \"theme\" : \"medianoche\",\n  \"shell\": \"\"\n}\n"
         let updated = ConfigText.setting("theme", to: "papel", in: text)

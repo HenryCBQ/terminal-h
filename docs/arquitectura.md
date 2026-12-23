@@ -30,9 +30,9 @@ Solo `TerminalEngine` sabe que existe libghostty-vt: lo importa con `internal im
 
 ## Paneles y barra lateral
 
-Una ventana (`WorkspaceWindowController`) tiene sus propias pestañas (`WorkspaceTab`, dibujadas por `TabBarView`; no usa las pestañas nativas de macOS). Cada pestaña tiene un árbol de paneles (`PaneContainer`). Un panel es cualquier vista que cumpla `WorkspacePane`: título, carpeta, programa en marcha, estado del shell, foco, cerrar y tema. Hay dos: `TerminalPane` (la terminal, su editor de comandos y su barra de búsqueda) y `FileViewerPane` (envuelve el visor). Cada archivo se abre en una pestaña propia; las divisiones (⌘D) son para terminales. El foco y ⌘W funcionan igual con los dos.
+Una ventana (`WorkspaceWindowController`) tiene sus propias pestañas (`WorkspaceTab`, dibujadas por `TabBarView`; no usa las pestañas nativas de macOS). Cada pestaña tiene un árbol de paneles (`PaneContainer`). Un panel es cualquier vista que cumpla `WorkspacePane`: título, carpeta, programa en marcha, estado del shell, foco, cerrar y tema. Hay dos: `TerminalPane` (la terminal, su editor de comandos y su barra de búsqueda) y `FileViewerPane` (envuelve el visor). Un archivo sin editar es provisional (`FileViewerPane.isPreview`): el siguiente que se abre ocupa su pestaña, salvo que se pida aparte (`inNewTab`). Las divisiones (⌘D) son para terminales. `GitBranchMonitor` vigila la carpeta de git de cada panel y avisa cuando cambia la rama. El foco y ⌘W funcionan igual con los dos.
 
-⌘+ y ⌘- cambian `AppTheme.scale`, que siguen las terminales (vía `TerminalEngine.apply`), el editor, las pestañas, la barra de estado y la barra lateral (`SidebarViewController.apply(scale:)`).
+Con un visor activo, ⌘+ y ⌘- hacen zoom del archivo (`FileViewerController.zoom`, con un único control en la cabecera para todos los tipos). Si no, cambian `AppTheme.scale`, que siguen las terminales (vía `TerminalEngine.apply`), el editor, las pestañas, la barra de estado y la barra lateral (`SidebarViewController.apply(scale:)`).
 
 El motor avisa del estado del shell con `ShellActivity` (en el prompt, qué corre, cómo terminó el último comando), sacado de las marcas OSC 133. De ahí salen el icono y el punto de cada pestaña, la barra de estado y cuándo se muestra el editor de comandos.
 
@@ -59,7 +59,7 @@ shell ⇄ PTY (no bloqueante) ⇄ cola de E/S ⇄ libghostty-vt ──▶ VTFram
 
 - **Lectura:** cada bloque que llega del shell se pasa a libghostty-vt en una cola propia y se pide un fotograma. El fotograma se lee en el siguiente refresco de la pantalla, solo con las filas que cambiaron.
 - **Escritura:** teclas, pegados y respuestas del motor van a una cola. Si el programa no lee, los bytes esperan ahí; ni el hilo principal ni la cola de lectura se quedan esperando nunca.
-- **Salida sincronizada** (modo 2026, la usa Claude Code): mientras el programa la pide no se dibuja, con un máximo de un segundo, para no mostrar pantallas a medio escribir.
+- **Salida sincronizada** (modo 2026, la usa Claude Code): mientras el programa la pide no se dibuja, con un máximo de un segundo desde el primer fotograma saltado, para no mostrar pantallas a medio escribir.
 - **Al cerrar** se manda `SIGHUP` al shell y se recoge el proceso; si no termina en dos segundos, `SIGKILL`.
 
 ## Cómo fluye una acción
@@ -103,7 +103,7 @@ Sources/
                   Workspace/ (WorkspaceTab, WorkspacePane, TerminalPane, FileViewerPane, PaneContainer) Palette/
   TerminalH/      main.swift  AppDelegate.swift  MainMenu.swift  AppBundle.swift
 Tests/            TerminalCoreTests/  SystemProbeTests/  DataFormatsTests/  TerminalEngineTests/
-                  TerminalPanelsTests/  TerminalViewersTests/
+                  TerminalPanelsTests/  TerminalViewersTests/  TerminalUITests/
 Resources/        Info.plist  snippets/default.json  terminfo/xterm-ghostty.terminfo  shell/{zsh,bash,fish}/ (prompt encima del editor)  AppIcon.icns
 scripts/          build-ghostty-vt.sh  gen-vt-keymap.py  build-app.sh  bench.sh  check-architecture.sh  make-icon.sh/.swift
                   make-signing-cert.sh  make-dmg.sh  release.sh  clean.sh

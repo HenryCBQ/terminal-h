@@ -49,8 +49,10 @@ enum PanelStyle {
     }
 
     static func iconButton(symbol name: String, toolTip: String, target: AnyObject?, action: Selector) -> NSButton {
-        let button = NSButton(
-            image: symbol(name, description: toolTip) ?? NSImage(), target: target, action: action)
+        let button = HoverButton()
+        button.image = symbol(name, description: toolTip)
+        button.target = target
+        button.action = action
         button.isBordered = false
         button.bezelStyle = .regularSquare
         button.imagePosition = .imageOnly
@@ -63,8 +65,8 @@ enum PanelStyle {
     static func searchField(placeholder: String, target: AnyObject?, action: Selector) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = placeholder
-        field.controlSize = .small
-        field.font = font(11.5)
+        field.controlSize = .large
+        field.font = font()
         field.sendsSearchStringImmediately = true
         field.target = target
         field.action = action

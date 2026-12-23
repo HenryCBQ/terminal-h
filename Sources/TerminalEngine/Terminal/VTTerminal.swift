@@ -21,6 +21,7 @@ final class VTTerminal {
     private(set) var rows: UInt16
     private var cellWidthPixels: UInt32 = 1
     private var cellHeightPixels: UInt32 = 1
+    private var resolvedAlternateScreen = false
     private var renderHeldSince: Date?
     private var lastTitle: String?
 
@@ -145,13 +146,15 @@ final class VTTerminal {
 
     func blockState(unlessVersion known: Int?) -> BlockState? {
         withLock { terminal -> BlockState? in
-            if let known, known == blockRecorder.version { return nil }
+            let isAlternateScreen = VTBlockRecorder.isAlternateScreen(terminal)
+            if let known, known == blockRecorder.version, isAlternateScreen == resolvedAlternateScreen { return nil }
+            resolvedAlternateScreen = isAlternateScreen
             let blocks = blockRecorder.resolve(terminal: terminal)
             var atPrompt = false
             _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_AT_PROMPT, &atPrompt)
             return BlockState(
                 version: blockRecorder.version, blocks: blocks,
-                isAlternateScreen: VTBlockRecorder.isAlternateScreen(terminal), isCursorAtPrompt: atPrompt)
+                isAlternateScreen: isAlternateScreen, isCursorAtPrompt: atPrompt)
         }
     }
 

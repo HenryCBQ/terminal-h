@@ -31,7 +31,7 @@ public final class SnippetCatalog {
     }
 
     public func ensureUserFile() {
-        guard !FileManager.default.fileExists(atPath: userFile.path) else { return }
+        guard !ConfigStore.exists(userFile) else { return }
         try? FileManager.default.createDirectory(
             at: userFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()

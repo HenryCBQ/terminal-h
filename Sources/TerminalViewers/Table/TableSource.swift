@@ -19,7 +19,7 @@ struct TableSource {
     var sheets: [TableSheet]
     let isEditable: Bool
     let delimiter: Character
-    let lineEnding: LineEnding
+    let lineEnding: CSVLineEnding
     var encoding: TextEncoding
     var format: Format = .delimited
 
@@ -30,13 +30,13 @@ struct TableSource {
 
     static func csv(url: URL, delimiter: Character?, plan: FileLoadPlan) throws -> TableSource {
         let data = try FileLoadPlan.read(url, plan: plan)
-        let decoded = TextFileCodec.decode(data)
+        let decoded = TextFileCodec.decodeText(data)
         let document = CSVParser.parse(decoded.text, delimiter: delimiter)
         let fileExtension = url.pathExtension.lowercased()
         let kindName = document.delimiter == "\t" || fileExtension == "tsv" || fileExtension == "tab" ? "TSV" : "CSV"
         return TableSource(
             kindName: kindName, sheets: [TableSheet(name: url.lastPathComponent, rows: document.rows)],
-            isEditable: !plan.isTruncated, delimiter: document.delimiter, lineEnding: decoded.lineEnding,
+            isEditable: !plan.isTruncated, delimiter: document.delimiter, lineEnding: document.lineEnding,
             encoding: decoded.encoding)
     }
 
@@ -65,8 +65,7 @@ struct TableSource {
     }
 
     func serialized(rows: [[String]]) throws -> Data {
-        let csvLineEnding: CSVLineEnding = lineEnding == .crlf ? .crlf : .lf
-        let text = CSVParser.serialize(CSVDocument(rows: rows, delimiter: delimiter, lineEnding: csvLineEnding))
+        let text = CSVParser.serialize(CSVDocument(rows: rows, delimiter: delimiter, lineEnding: lineEnding))
         guard let data = TextFileCodec.encode(text, encoding: encoding, lineEnding: .lf) else {
             throw UnrepresentableTextError(encoding: encoding)
         }

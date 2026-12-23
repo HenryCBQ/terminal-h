@@ -23,4 +23,10 @@ struct FileLoadPlanTests {
         #expect(FileLoadPlan.sample(of: file, length: 5).count == 5)
         #expect(FileLoadPlan.sample(of: file, length: 100).count == 12)
     }
+
+    @Test func aCutInTheMiddleOfACharacterIsTrimmed() {
+        #expect(FileLoadPlan.wholeLines(of: Data("añ".utf8).dropLast()) == Data("a".utf8))
+        #expect(FileLoadPlan.wholeLines(of: Data("añ".utf8)) == Data("añ".utf8))
+        #expect(FileLoadPlan.wholeLines(of: Data("a😀".utf8).dropLast()) == Data("a".utf8))
+    }
 }

@@ -23,11 +23,6 @@ enum VTPathDetector {
         pattern: #"(?:~|\.{1,2})?/?[\p{L}\p{N}_.@+\-]+(?:/[\p{L}\p{N}_.@+\-]+)*/?(?::(\d+))?(?::\d+)?"#)
     private static let trailingPunctuation = Set(".,;:!?'\")]")
 
-    static func candidate(in cells: [VTCell], column: Int) -> VTPathCandidate? {
-        let row = VTRowText(cells: cells)
-        return candidate(in: row.text, columns: row.cellOfUnit, column: column)
-    }
-
     static func candidate(in text: String, columns: [Int], column: Int) -> VTPathCandidate? {
         guard let pattern else { return nil }
         let source = text as NSString

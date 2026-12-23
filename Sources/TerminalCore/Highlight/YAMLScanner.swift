@@ -57,11 +57,13 @@ struct YAMLScanner {
             tokens.add(.punctuation, index, index + 1)
             index = cursor.skipBlanks(from: index + 1, to: contentEnd)
         }
+        var scalarParent = indent
         if let colon = keyColon(from: index, end: contentEnd) {
+            scalarParent = index - start
             tokens.add(.key, index, cursor.contentEnd(from: index, lineEnd: colon))
             index = colon + 1
         }
-        if value(from: index, end: contentEnd) { blockScalarParentIndent = indent }
+        if value(from: index, end: contentEnd) { blockScalarParentIndent = scalarParent }
     }
 
     private func keyColon(from start: Int, end: Int) -> Int? {

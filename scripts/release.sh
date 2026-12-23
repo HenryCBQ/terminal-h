@@ -20,8 +20,11 @@ git fetch -q origin main --tags
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || {
   echo "✗ main no coincide con origin/main: haz git push o git pull primero."; exit 1; }
 if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-  echo "✗ ${TAG} ya existe. Sube el número en VERSION, haz commit y push, y vuelve a intentarlo."
-  exit 1
+  if [[ "$(git rev-parse "${TAG}^{commit}")" != "$(git rev-parse HEAD)" ]] || gh release view "${TAG}" >/dev/null 2>&1; then
+    echo "✗ ${TAG} ya existe. Sube el número en VERSION, haz commit y push, y vuelve a intentarlo."
+    exit 1
+  fi
+  echo "▸ ${TAG} ya está etiquetada pero sin publicar: se retoma la publicación."
 fi
 
 echo "▸ Verificando…"
@@ -32,7 +35,7 @@ SIGNATURE="$(codesign -dvv build/terminal-h.app 2>&1)"
   echo "✗ La app no quedó firmada con «${IDENTITY}»; no se publica."; exit 1; }
 
 echo "▸ Publicando ${TAG}…"
-git tag -a "${TAG}" -m "terminal-h ${VERSION}"
+git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null || git tag -a "${TAG}" -m "terminal-h ${VERSION}"
 git push -q origin "${TAG}"
 gh release create "${TAG}" "${DMG}" --title "terminal-h ${VERSION}" --generate-notes --verify-tag
 

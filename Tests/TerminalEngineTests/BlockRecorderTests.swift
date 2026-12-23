@@ -22,6 +22,25 @@ struct BlockRecorderTests {
 
     private let prompt = "\u{1B}]133;A\u{07}$ \u{1B}]133;B\u{07}"
 
+    @Test func outputWhoseStartWasPrunedIsCopiedFromTheOldestRow() throws {
+        let terminal = try makeTerminal(columns: 30, rows: 4)
+        feed(terminal, run("seq", output: (0..<20).map { "linea \($0)" }, exit: 0) + "\u{1B}[3J" + prompt)
+        let block = try #require(terminal.blocks().first)
+        let output = try #require(terminal.blockOutput(id: block.id, untilRow: 2))
+        #expect(output.contains("linea 19"))
+        #expect(!output.contains("linea 1\n"))
+    }
+
+    @Test func enteringTheAlternateScreenIsReportedWithoutANewBlock() throws {
+        let terminal = try makeTerminal()
+        feed(terminal, run("ls", output: ["a"], exit: 0) + prompt)
+        let version = try #require(terminal.blockState(unlessVersion: nil)).version
+        #expect(terminal.blockState(unlessVersion: version) == nil)
+        feed(terminal, "\u{1B}[?1049h")
+        #expect(terminal.blockState(unlessVersion: version)?.isAlternateScreen == true)
+        #expect(terminal.blockState(unlessVersion: version) == nil)
+    }
+
     @Test func eachCommandBecomesABlockWithItsOutcome() throws {
         let terminal = try makeTerminal()
         feed(terminal, run("ls -la", output: ["uno", "dos"], exit: 0) + run("false", output: [], exit: 1) + prompt)

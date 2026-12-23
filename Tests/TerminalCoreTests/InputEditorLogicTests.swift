@@ -134,4 +134,15 @@ struct HistorySearchTests {
         #expect(list.matches("nuevo") == ["nuevo comando"])
         #expect(!list.matches("cmd0").contains("cmd0"))
     }
+
+    @Test func quotedPathsAndLaterLinesAreCompleted() {
+        let quoted = CommandCompletion.token(in: "cd \"Mis Doc", caret: 11)
+        #expect(quoted.text == "Mis Doc")
+        #expect(quoted.range == 3..<11)
+        #expect(!quoted.isCommandPosition)
+        let second = CommandCompletion.token(in: "ls\ngi", caret: 5)
+        #expect(second.isCommandPosition)
+        #expect(second.text == "gi")
+        #expect(!CommandCompletion.token(in: "ls \\\n-l", caret: 7).isCommandPosition)
+    }
 }

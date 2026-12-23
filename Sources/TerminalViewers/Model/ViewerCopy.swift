@@ -50,10 +50,11 @@ enum ViewerCopy {
     static let rowNumberTitle = "#"
     static let go = "Ir"
     static let copyPath = "Copiar ruta"
-    static let zoomIn = "Acercar"
-    static let zoomOut = "Alejar"
-    static let zoomToFit = "Ajustar"
-    static let actualSize = "100 %"
+    static let zoomIn = "Acercar (⌘+)"
+    static let zoomOut = "Alejar (⌘−)"
+    static let zoomLevel = "Nivel de zoom"
+    static let zoomToFit = "Ajustar a la ventana"
+    static let normalSize = "Tamaño normal"
     static let pdfSearchPlaceholder = "Buscar en el PDF"
 
     static func zoomPercent(_ magnification: CGFloat) -> String {

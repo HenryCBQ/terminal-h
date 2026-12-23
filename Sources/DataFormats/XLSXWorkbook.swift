@@ -108,9 +108,9 @@ public struct XLSXWorkbook: Sendable {
             return reader.strings
         }
 
-        func dateStyles(_ relationships: [XLSXRelationship]) throws -> Set<Int> {
+        func dateStyles(_ relationships: [XLSXRelationship]) throws -> [Int: XLSXDateKind] {
             let name = path(ofType: Part.stylesType, in: relationships, fallback: Part.styles)
-            guard let data = try part(name) else { return [] }
+            guard let data = try part(name) else { return [:] }
             let reader = StylesReader()
             try reader.read(data, part: name)
             return reader.dateStyles()

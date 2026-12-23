@@ -25,4 +25,9 @@ import Testing
         let text = "😀\n- [ ] tarea"
         #expect(MarkdownTasks.marks(in: text).first?.location == 6)
     }
+
+    @Test func aFenceClosesOnlyWithNothingAfterIt() {
+        #expect(MarkdownTasks.marks(in: "```\n``` sh\n- [ ] no\n```\n- [ ] sí").count == 1)
+        #expect(MarkdownTasks.marks(in: "``` a`b\n- [ ] sí").count == 1)
+    }
 }

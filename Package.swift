@@ -38,6 +38,8 @@ let package = Package(
         .testTarget(name: "TerminalPanelsTests", dependencies: ["TerminalPanels"], swiftSettings: swift5),
         .testTarget(name: "TerminalViewersTests", dependencies: ["TerminalViewers"], swiftSettings: swift5),
         .testTarget(
+            name: "TerminalUITests", dependencies: ["TerminalUI", "TerminalEngine", "TerminalCore"], swiftSettings: swift5),
+        .testTarget(
             name: "TerminalEngineTests", dependencies: ["TerminalEngine", "TerminalCore", "SystemProbe"], swiftSettings: swift5),
     ]
 )

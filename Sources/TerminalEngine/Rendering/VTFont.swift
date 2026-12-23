@@ -4,6 +4,7 @@ import CoreText
 final class VTFont {
     static let minimumSize: CGFloat = 6
     static let maximumSize: CGFloat = 72
+    static let lineSpacing: CGFloat = 1.12
 
     let size: CGFloat
     let family: String?
@@ -41,7 +42,7 @@ final class VTFont {
         let leading = CTFontGetLeading(regular)
         let pixel = max(scale, 1)
         cellWidth = max((advance.width * pixel).rounded() / pixel, 1)
-        cellHeight = max(((ascent + descent + leading) * pixel).rounded(.up) / pixel, 1)
+        cellHeight = max(((ascent + descent + leading) * Self.lineSpacing * pixel).rounded(.up) / pixel, 1)
         baseline = ((ascent + (cellHeight - ascent - descent) / 2) * pixel).rounded() / pixel
         underlineOffset = max(-CTFontGetUnderlinePosition(regular), 1)
         strokeWidth = max(CTFontGetUnderlineThickness(regular), 1 / pixel)

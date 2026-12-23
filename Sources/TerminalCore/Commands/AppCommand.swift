@@ -34,6 +34,7 @@ public struct KeyShortcut: Hashable, Sendable {
 public enum AppCommand: String, CaseIterable, Sendable {
     case newTab
     case newWindow
+    case duplicateTab
     case closeTab
     case nextTab
     case previousTab
@@ -71,6 +72,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         switch self {
         case .newTab: return "Nueva pestaña"
         case .newWindow: return "Nueva ventana"
+        case .duplicateTab: return "Duplicar pestaña"
         case .closeTab: return "Cerrar pestaña"
         case .nextTab: return "Pestaña siguiente"
         case .previousTab: return "Pestaña anterior"
@@ -110,6 +112,7 @@ public enum AppCommand: String, CaseIterable, Sendable {
         switch self {
         case .newTab: return KeyShortcut("t")
         case .newWindow: return KeyShortcut("n")
+        case .duplicateTab: return KeyShortcut("t", [.command, .option])
         case .closeTab: return KeyShortcut("w", [.command, .shift])
         case .nextTab: return KeyShortcut("]", [.command, .shift])
         case .previousTab: return KeyShortcut("[", [.command, .shift])

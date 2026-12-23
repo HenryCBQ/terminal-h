@@ -37,29 +37,49 @@ public enum CommandCompletion {
         FileManager.default.homeDirectory(forUser: user)?.path
     }
 
-    private static let separators: Set<Character> = ["|", ";", "&", "(", "`"]
+    private static let separators: Set<Character> = ["|", ";", "&", "(", "`", "\n"]
     private static let escapable = Set(" \t\"'\\$`!&;|()<>*?[]{}#".unicodeScalars)
     private static let homeMarker: Unicode.Scalar = "~"
     private static let limit = 300
 
+    private enum Unit {
+        static let backslash = UInt16(UInt8(ascii: "\\"))
+        static let singleQuote = UInt16(UInt8(ascii: "'"))
+        static let doubleQuote = UInt16(UInt8(ascii: "\""))
+        static let breaks = Set(" \t\n|;&(".utf16)
+    }
+
     public static func token(in text: String, caret: Int) -> CompletionToken {
         let units = Array(text.utf16)
         let end = min(max(caret, 0), units.count)
-        var start = end
-        while start > 0 {
-            let previous = units[start - 1]
-            let escaped = start > 1 && units[start - 2] == 0x5C
-            if (previous == 0x20 || previous == 0x09 || previous == 0x0A) && !escaped { break }
-            if [0x7C, 0x3B, 0x26, 0x28].contains(previous) && !escaped { break }
-            start -= 1
-        }
+        let start = tokenStart(in: units, end: end)
         let word = String(utf16CodeUnits: Array(units[start..<end]), count: end - start)
         let before = String(utf16CodeUnits: Array(units[0..<start]), count: start)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: .whitespaces)
         let isCommand =
             before.isEmpty || before.last.map(separators.contains) == true
             || before.hasSuffix("sudo") && before.split(separator: " ").last == "sudo"
         return CompletionToken(range: start..<end, text: unescaped(word), isCommandPosition: isCommand)
+    }
+
+    private static func tokenStart(in units: [UInt16], end: Int) -> Int {
+        var start = 0
+        var quote: UInt16?
+        var index = 0
+        while index < end {
+            let unit = units[index]
+            index += 1
+            if unit == Unit.backslash, quote != Unit.singleQuote {
+                index += 1
+            } else if let open = quote {
+                if unit == open { quote = nil }
+            } else if unit == Unit.singleQuote || unit == Unit.doubleQuote {
+                quote = unit
+            } else if Unit.breaks.contains(unit) {
+                start = index
+            }
+        }
+        return min(start, end)
     }
 
     public static func candidates(
@@ -168,12 +188,20 @@ public enum CommandCompletion {
     private static func unescaped(_ word: String) -> String {
         var result = ""
         var escaping = false
+        var quote: Character?
         for character in word {
-            if character == "\\", !escaping {
+            if escaping {
+                escaping = false
+            } else if character == "\\", quote != "'" {
                 escaping = true
                 continue
+            } else if character == quote {
+                quote = nil
+                continue
+            } else if quote == nil, character == "'" || character == "\"" {
+                quote = character
+                continue
             }
-            escaping = false
             result.append(character)
         }
         return result

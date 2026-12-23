@@ -149,4 +149,16 @@ struct CSVParserTests {
         let text = CSVParser.serialize(CSVDocument(rows: rows, delimiter: ",", lineEnding: .lf))
         #expect(CSVParser.parse(text, delimiter: ",").rows == rows)
     }
+
+    @Test func decimalCommasDoNotWinOverSemicolons() {
+        #expect(CSVParser.detectDelimiter(in: "1,5;2,5;3,5\n4,5;5,5;6,5\n") == ";")
+        #expect(CSVParser.detectDelimiter(in: "1,5;2,5\n") == ";")
+        #expect(CSVParser.detectDelimiter(in: "1,2,3\n4,5,6\n") == ",")
+        #expect(CSVParser.detectDelimiter(in: "a,b;c\nd,e;f\n") == ",")
+    }
+
+    @Test func lineEndingsInsideQuotesDoNotDecideTheFileEnding() {
+        #expect(CSVParser.parse("\"a\r\nb\",c\nd,e\n").lineEnding == .lf)
+        #expect(CSVParser.parse("a,b\rc,d\r").lineEnding == .cr)
+    }
 }

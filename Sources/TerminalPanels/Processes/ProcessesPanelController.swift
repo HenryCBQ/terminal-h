@@ -4,7 +4,7 @@ import TerminalCore
 
 final class ProcessesPanelController: NSViewController, SidebarPanel {
     private enum Layout {
-        static var rowHeight: CGFloat { PanelStyle.scaled(22) }
+        static var rowHeight: CGFloat { PanelStyle.scaled(25) }
         static var indentation: CGFloat { PanelStyle.scaled(12) }
         static var cpuWidth: CGFloat { PanelStyle.scaled(52) }
         static var memoryWidth: CGFloat { PanelStyle.scaled(60) }
@@ -13,7 +13,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         static var nameMinimumWidth: CGFloat { PanelStyle.scaled(60) }
         static var pidColumnMinimumWidth: CGFloat { PanelStyle.scaled(320) }
         static var networkColumnMinimumWidth: CGFloat { PanelStyle.scaled(260) }
-        static let spacing: CGFloat = 6
+        static let spacing: CGFloat = 8
         static let interval: TimeInterval = 2
         static let firstRefreshDelay: TimeInterval = 0.5
         static let tolerance: TimeInterval = 0.3
@@ -118,7 +118,7 @@ final class ProcessesPanelController: NSViewController, SidebarPanel {
         for toggle in [terminalsToggle, listeningToggle] {
             toggle.target = self
             toggle.action = #selector(togglesChanged)
-            toggle.controlSize = .small
+            toggle.controlSize = .regular
             toggle.font = PanelStyle.font(PanelStyle.secondaryFontSize + 0.5)
         }
         listeningToggle.toolTip = Copy.onlyListeningToolTip

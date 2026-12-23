@@ -2,19 +2,20 @@ import AppKit
 
 final class ViewerHeaderBar: NSView {
     enum Layout {
-        static let height: CGFloat = 32
-        static let horizontalInset: CGFloat = 10
-        static let spacing: CGFloat = 8
-        static let iconSize: CGFloat = 16
-        static let nameFontSize: CGFloat = 12
+        static let height: CGFloat = 40
+        static let horizontalInset: CGFloat = 14
+        static let spacing: CGFloat = 10
+        static let iconSize: CGFloat = 18
+        static let nameFontSize: CGFloat = 13
         static let nameMinimumWidth: CGFloat = 60
-        static let detailFontSize: CGFloat = 11
+        static let detailFontSize: CGFloat = 12
     }
 
     private let iconView = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let detailLabel = NSTextField(labelWithString: "")
     private let accessoryStack = NSStackView()
+    let zoomControl = ViewerZoomControl()
     private let divider = NSBox()
     private var theme: ViewerTheme
     private var fileName = ""
@@ -41,7 +42,7 @@ final class ViewerHeaderBar: NSView {
         accessoryStack.orientation = .horizontal
         accessoryStack.spacing = Layout.spacing
         accessoryStack.setHuggingPriority(.required, for: .horizontal)
-        accessoryStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        accessoryStack.setClippingResistancePriority(.defaultLow, for: .horizontal)
         divider.boxType = .custom
         divider.borderWidth = 0
         let leading = NSStackView(views: [iconView, nameLabel, detailLabel])
@@ -128,7 +129,12 @@ final class ViewerHeaderBar: NSView {
 
     func setAccessories(_ views: [NSView]) {
         accessoryStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        views.forEach { accessoryStack.addArrangedSubview($0) }
+        for (index, view) in (views + [zoomControl]).enumerated() {
+            accessoryStack.addArrangedSubview(view)
+            guard !view.isHidden else { continue }
+            accessoryStack.setVisibilityPriority(
+                NSStackView.VisibilityPriority(Float(index + 1)), for: view)
+        }
     }
 
     func apply(theme: ViewerTheme) {

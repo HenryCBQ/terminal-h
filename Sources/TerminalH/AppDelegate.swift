@@ -107,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch command {
         case .newTab: active.map { $0.newTab() } ?? openWorkspace(workingDirectory: nil)
         case .newWindow: openWorkspace(workingDirectory: active?.activeWorkingDirectory)
+        case .duplicateTab: active?.duplicateCurrentTab()
         case .closeTab: active?.closeCurrentTab()
         case .nextTab: active?.cycleTab(forward: true)
         case .previousTab: active?.cycleTab(forward: false)
@@ -127,9 +128,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .nextBlock: active?.perform(.nextBlock)
         case .copyBlockOutput: active?.perform(.copyBlockOutput)
         case .copyBlockCommand: active?.perform(.copyBlockCommand)
-        case .increaseFontSize: changeZoom(by: 1)
-        case .decreaseFontSize: changeZoom(by: -1)
-        case .resetFontSize: changeZoom(to: 0)
+        case .increaseFontSize: zoom(.zoomIn, orApp: zoom + 1)
+        case .decreaseFontSize: zoom(.zoomOut, orApp: zoom - 1)
+        case .resetFontSize: zoom(.reset, orApp: 0)
         case .showPalette: active.map { palette.toggle(over: $0) }
         case .toggleSidebar: active?.toggleSidebar()
         case .showFiles: active?.showSidebar(.files)
@@ -155,11 +156,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let directory = first.hasDirectoryPath ? first.path : first.deletingLastPathComponent().path
             openWorkspace(workingDirectory: directory)
             if first.hasDirectoryPath {
-                urls.dropFirst().forEach { activeController?.openFile($0) }
+                urls.dropFirst().forEach { activeController?.openFile($0, inNewTab: true) }
                 return
             }
         }
-        urls.forEach { activeController?.openFile($0) }
+        urls.forEach { activeController?.openFile($0, inNewTab: urls.count > 1) }
     }
 
     private func chooseFiles(for controller: WorkspaceWindowController?) {
@@ -220,7 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func changeZoom(by delta: Double) { changeZoom(to: zoom + delta) }
+    private func zoom(_ step: DocumentZoom, orApp value: Double) {
+        if activeController?.zoomActiveDocument(step) != true { changeZoom(to: value) }
+    }
 
     private func changeZoom(to value: Double) {
         let wanted = min(max(value, Self.minimumFontSize - config.fontSize), Self.maximumFontSize - config.fontSize)

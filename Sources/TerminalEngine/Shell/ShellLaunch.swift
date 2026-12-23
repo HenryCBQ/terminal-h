@@ -72,7 +72,10 @@ enum ShellLaunchBuilder {
                 environment["GHOSTTY_BASH_INJECT"] = "1"
                 if let original = baseEnvironment["ENV"] { environment["GHOSTTY_BASH_ENV"] = original }
                 environment["ENV"] = integration + "/bash/ghostty.bash"
-                if baseEnvironment["HISTFILE"] == nil { environment["HISTFILE"] = homeDirectory + "/.bash_history" }
+                if baseEnvironment["HISTFILE"] == nil {
+                    environment["HISTFILE"] = homeDirectory + "/.bash_history"
+                    environment["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
+                }
                 if let promptFile, let hook = promptHook("bash/terminal-h.bash") {
                     environment["TERMINAL_H_GHOSTTY_BASH"] = integration + "/bash/ghostty.bash"
                     environment["TERMINAL_H_PROMPT_FILE"] = promptFile

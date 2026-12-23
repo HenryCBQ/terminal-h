@@ -2,8 +2,8 @@ import AppKit
 
 final class MarkdownTextView: NSTextView {
     enum Layout {
-        static let maximumTextWidth: CGFloat = 820
-        static let minimumHorizontalInset: CGFloat = 28
+        static let horizontalInsetShare: CGFloat = 0.04
+        static let horizontalInset: ClosedRange<CGFloat> = 28...72
         static let verticalInset: CGFloat = 24
         static let codeCornerRadius: CGFloat = 8
         static let codeVerticalPadding: CGFloat = 8
@@ -16,12 +16,49 @@ final class MarkdownTextView: NSTextView {
     var quoteBar: NSColor = .tertiaryLabelColor
     var ruleColor: NSColor = .separatorColor
 
+    var metrics: MarkdownStyle?
+
+    static func horizontalInset(for width: CGFloat) -> CGFloat {
+        let wanted = (width * Layout.horizontalInsetShare).rounded()
+        return min(max(wanted, Layout.horizontalInset.lowerBound), Layout.horizontalInset.upperBound)
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
-        let horizontal = max(Layout.minimumHorizontalInset, (newSize.width - Layout.maximumTextWidth) / 2)
-        if textContainerInset.width != horizontal {
-            textContainerInset = NSSize(width: horizontal, height: Layout.verticalInset)
-        }
         super.setFrameSize(newSize)
+        let horizontal = Self.horizontalInset(for: newSize.width)
+        guard textContainerInset.width != horizontal else { return }
+        textContainerInset = NSSize(width: horizontal, height: Layout.verticalInset)
+    }
+
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(NSPoint(x: newOrigin.x, y: 0))
+    }
+
+    struct ReadingPosition {
+        let character: Int
+        let offset: CGFloat
+    }
+
+    var readingPosition: ReadingPosition? {
+        guard let layoutManager, let textContainer, let length = textStorage?.length, length > 0,
+            let top = enclosingScrollView?.contentView.bounds.minY, top > 0
+        else { return nil }
+        let point = NSPoint(x: 0, y: top - textContainerOrigin.y)
+        let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        return ReadingPosition(
+            character: layoutManager.characterIndexForGlyph(at: glyph), offset: point.y - line.minY)
+    }
+
+    func restore(_ position: ReadingPosition?) {
+        guard let layoutManager, let position, let length = textStorage?.length, length > 0 else {
+            scroll(.zero)
+            return
+        }
+        let glyph = layoutManager.glyphIndexForCharacter(at: min(position.character, length - 1))
+        layoutManager.ensureLayout(forGlyphRange: NSRange(location: 0, length: glyph + 1))
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        scroll(NSPoint(x: 0, y: max(0, line.minY + position.offset + textContainerOrigin.y)))
     }
 
     var onToggleTask: ((_ ordinal: Int, _ total: Int) -> Void)?
@@ -91,7 +128,7 @@ final class MarkdownTextView: NSTextView {
             let indent =
                 (storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
                 .headIndent ?? 0
-            let left = origin.x + max(0, indent - MarkdownStyle.codePadding)
+            let left = origin.x + max(0, indent - (metrics?.codePadding ?? 0))
             let box = NSRect(
                 x: left, y: used.minY + origin.y - Layout.codeVerticalPadding,
                 width: origin.x + contentWidth - left,
@@ -102,7 +139,7 @@ final class MarkdownTextView: NSTextView {
         quoteBar.setFill()
         for (range, level) in quoteSpans(in: expanded(characters, in: storage, key: .markdownQuote), of: storage) {
             guard let used = usedRect(for: range) else { continue }
-            let x = origin.x + CGFloat(level) * MarkdownStyle.quoteIndent + Layout.quoteBarOffset
+            let x = origin.x + CGFloat(level) * (metrics?.quoteIndent ?? 0) + Layout.quoteBarOffset
             NSRect(x: x, y: used.minY + origin.y, width: Layout.quoteBarWidth, height: used.height).fill()
         }
         storage.enumerateAttribute(.markdownRule, in: characters) { value, range, _ in

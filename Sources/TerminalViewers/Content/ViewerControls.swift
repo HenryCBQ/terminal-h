@@ -1,7 +1,8 @@
 import AppKit
 
 enum ViewerControls {
-    static let fontSize: CGFloat = 11
+    static let fontSize: CGFloat = 12
+    static let controlSize = NSControl.ControlSize.regular
 
     static func label(_ text: String = "") -> NSTextField {
         let label = NSTextField(labelWithString: text)
@@ -15,7 +16,7 @@ enum ViewerControls {
     static func button(_ title: String, target: AnyObject, action: Selector) -> NSButton {
         let button = NSButton(title: title, target: target, action: action)
         button.bezelStyle = .push
-        button.controlSize = .small
+        button.controlSize = controlSize
         button.font = .systemFont(ofSize: fontSize)
         button.setContentHuggingPriority(.required, for: .horizontal)
         return button
@@ -23,7 +24,7 @@ enum ViewerControls {
 
     static func segmented(_ labels: [String], target: AnyObject, action: Selector) -> NSSegmentedControl {
         let control = NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: target, action: action)
-        control.controlSize = .small
+        control.controlSize = controlSize
         control.font = .systemFont(ofSize: fontSize)
         control.setContentHuggingPriority(.required, for: .horizontal)
         return control

@@ -1,6 +1,7 @@
 public enum CloseScope: Sendable {
     case pane
     case tab
+    case tabs(Int)
     case window
     case application
 }
@@ -22,6 +23,9 @@ public struct CloseWarning: Equatable, Sendable {
             confirmTitle = "Cerrar"
         case .tab:
             title = "¿Cerrar esta pestaña?"
+            confirmTitle = "Cerrar"
+        case .tabs(let count):
+            title = count == 1 ? "¿Cerrar esta pestaña?" : "¿Cerrar \(count) pestañas?"
             confirmTitle = "Cerrar"
         case .window:
             title = "¿Cerrar esta ventana?"

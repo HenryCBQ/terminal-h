@@ -5,18 +5,20 @@ import Testing
 
 struct XLSXPartsTests {
     @Test func recognizesDateFormatCodes() {
-        #expect(XLSXDateFormat.isDateCode("dd/mm/yyyy"))
-        #expect(XLSXDateFormat.isDateCode("[$-409]h:mm AM/PM"))
-        #expect(!XLSXDateFormat.isDateCode("#,##0.00 \"días\""))
-        #expect(!XLSXDateFormat.isDateCode("[Red]0.00"))
-        #expect(!XLSXDateFormat.isDateCode("General"))
-        #expect(!XLSXDateFormat.isDateCode("0\\d"))
+        #expect(XLSXDateFormat.kind(ofCode: "dd/mm/yyyy") == .date)
+        #expect(XLSXDateFormat.kind(ofCode: "[$-409]h:mm AM/PM") == .time)
+        #expect(XLSXDateFormat.kind(ofCode: "[h]:mm:ss") == .elapsed)
+        #expect(XLSXDateFormat.kind(ofCode: "mmmm") == .date)
+        #expect(XLSXDateFormat.kind(ofCode: "#,##0.00 \"días\"") == nil)
+        #expect(XLSXDateFormat.kind(ofCode: "[Red]0.00") == nil)
+        #expect(XLSXDateFormat.kind(ofCode: "General") == nil)
+        #expect(XLSXDateFormat.kind(ofCode: "0\\d") == nil)
     }
 
     @Test func builtinFormatsAreDatesOnlyWithoutACustomCode() {
-        #expect(XLSXDateFormat.isDate(formatID: 14, customCode: nil))
-        #expect(XLSXDateFormat.isDate(formatID: 47, customCode: nil))
-        #expect(!XLSXDateFormat.isDate(formatID: 2, customCode: nil))
+        #expect(XLSXDateFormat.kind(formatID: 14, customCode: nil) == .date)
+        #expect(XLSXDateFormat.kind(formatID: 47, customCode: nil) == .time)
+        #expect(XLSXDateFormat.kind(formatID: 2, customCode: nil) == nil)
     }
 
     @Test func formatsTimeOnlySerials() {
@@ -41,5 +43,16 @@ struct XLSXPartsTests {
     @Test func unescapesOOXMLCharacters() {
         #expect(OOXMLText.unescape("a_x000D_b") == "a\rb")
         #expect(OOXMLText.unescape("_x_y") == "_x_y")
+    }
+
+    @Test func timesAndElapsedHoursDoNotShowADate() {
+        #expect(XLSXDateFormat.format(serial: 45292.75, date1904: false, kind: .time) == "18:00")
+        #expect(XLSXDateFormat.format(serial: 1.5, date1904: false, kind: .elapsed) == "36:00")
+        #expect(XLSXDateFormat.format(serial: 0, date1904: false, kind: .elapsed) == "0:00")
+    }
+
+    @Test func literalEscapeSequencesSurviveARoundTrip() {
+        let text = "uno_x0041_dos _x_ \u{1}"
+        #expect(OOXMLText.unescape(SheetPatcher.escape(text).replacingOccurrences(of: "&amp;", with: "&")) == text)
     }
 }

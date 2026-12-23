@@ -6,7 +6,10 @@ final class FileViewerPane: NSView, WorkspacePane {
     weak var paneDelegate: WorkspacePaneDelegate?
     private let controller: FileViewerController
 
-    init(url: URL, line: Int?, font: NSFont) {
+    private(set) var isPreview: Bool
+
+    init(url: URL, line: Int?, font: NSFont, isPreview: Bool) {
+        self.isPreview = isPreview
         controller = FileViewerController(url: url, line: line, palette: AppTheme.palette, font: font)
         super.init(frame: .zero)
         wantsLayer = true
@@ -21,11 +24,12 @@ final class FileViewerPane: NSView, WorkspacePane {
         ])
         controller.onStateChange = { [weak self] in
             guard let self else { return }
+            if self.controller.hasUnsavedChanges { self.isPreview = false }
             self.paneDelegate?.paneDidChange(self)
         }
-        controller.onOpenLinkedFile = { [weak self] url, anchor in
+        controller.onOpenLinkedFile = { [weak self] url, anchor, inNewTab in
             guard let self else { return }
-            self.paneDelegate?.pane(self, openFile: url, anchor: anchor)
+            self.paneDelegate?.pane(self, openFile: url, anchor: anchor, inNewTab: inNewTab)
         }
         applyTheme()
     }
@@ -36,12 +40,15 @@ final class FileViewerPane: NSView, WorkspacePane {
     var title: String { (controller.hasUnsavedChanges ? "● " : "") + controller.displayName }
     var workingDirectory: String? { controller.url.deletingLastPathComponent().path }
     var runningProcessName: String? { nil }
-    var statusDescription: String { controller.kindDescription }
     var unsavedDocumentName: String? { controller.hasUnsavedChanges ? controller.displayName : nil }
 
+    var isReplaceable: Bool { isPreview && !controller.hasUnsavedChanges }
+
+    func keepOpen() { isPreview = false }
     func focus() { controller.focus() }
     func performFind(_ action: NSTextFinder.Action) -> Bool { controller.performFind(action) }
     func terminate() {}
+    func zoom(_ step: ViewerZoomStep) -> Bool { controller.zoom(step) }
     func save() { controller.save() }
     func reveal(line: Int?) { controller.reveal(line: line) }
     func reveal(anchor: String) { controller.reveal(anchor: anchor) }

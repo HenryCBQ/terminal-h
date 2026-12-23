@@ -82,4 +82,41 @@ struct GitStatusProbeTests {
         #expect(snapshot.change(at: root.path + "/dos.txt", isDirectory: false) == .untracked)
         #expect(snapshot.change(at: root.path, isDirectory: true) == .modified)
     }
+
+    @Test func filtersDefinedByTheRepositoryAreDisabled() throws {
+        let listing = Data("global\0filter.lfs.clean\0local\0filter.a.b.clean\0worktree\0filter.c.process\0".utf8)
+        let overrides = try #require(GitStatusProbe.filterOverrides(listing: listing))
+        #expect(overrides.contains("filter.a.b.clean="))
+        #expect(overrides.contains("filter.c.process="))
+        #expect(!overrides.contains { $0.hasPrefix("filter.lfs") })
+        #expect(GitStatusProbe.filterOverrides(listing: Data("local\0filter.a=b.clean\0".utf8)) == nil)
+    }
+
+    @Test func readingTheStatusNeverRunsARepositoryFilter() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let marker = root.appendingPathComponent("ejecutado")
+        func git(_ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", root.path] + arguments
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+        }
+        try git("init", "-q")
+        let file = root.appendingPathComponent("uno.txt")
+        try Data("uno\n".utf8).write(to: file)
+        try git("add", "uno.txt")
+        try Data("*.txt filter=x\n".utf8).write(to: root.appendingPathComponent(".gitattributes"))
+        try git("config", "filter.x.clean", "touch '\(marker.path)'; cat")
+        try git("config", "filter.x.required", "true")
+        try Data("dos\n".utf8).write(to: file)
+        let snapshot = try #require(GitStatusProbe.status(of: root.path))
+        #expect(!snapshot.files.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
 }

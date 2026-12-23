@@ -111,6 +111,7 @@ extension VTSurfaceView {
         if reportsMouse(event) {
             sendMouse(.press, button: .left, event: event, pressed: true)
         } else {
+            isSelecting = true
             select(.press, event: event)
         }
     }
@@ -125,7 +126,7 @@ extension VTSurfaceView {
         if linkPressSwallowed { return }
         if reportsMouse(event) {
             sendMouse(.motion, button: .left, event: event, pressed: true)
-        } else {
+        } else if isSelecting {
             select(.drag, event: event)
         }
     }
@@ -151,6 +152,8 @@ extension VTSurfaceView {
             sendMouse(.release, button: .left, event: event, pressed: false)
             return
         }
+        guard isSelecting else { return }
+        isSelecting = false
         select(.release, event: event)
         guard clicked, event.clickCount == 1,
             event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty
@@ -191,7 +194,7 @@ extension VTSurfaceView {
 
     private func moveCursor(toColumn column: Int, row: Int) {
         let cursor = frameState.cursor
-        guard config.shellIntegration, !terminal.isAlternateScreen, terminal.isCursorAtPrompt,
+        guard config.shellIntegration, cursor.visible, !terminal.isAlternateScreen, terminal.isCursorAtPrompt,
             let inputRows = VTCursorMotion.inputRows(
                 in: frameState.rows, promptRow: blockSpans.last.map { viewportRow($0.firstRow) },
                 cursorRow: cursor.row),

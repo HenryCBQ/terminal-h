@@ -32,8 +32,21 @@ public struct FileLoadPlan: Equatable, Sendable {
     }
 
     public static func wholeLines(of data: Data) -> Data {
-        guard let lastLineFeed = data.lastIndex(of: UInt8(ascii: "\n")) else { return data }
+        guard let lastLineFeed = data.lastIndex(of: UInt8(ascii: "\n")) else { return wholeCharacters(of: data) }
         return data[data.startIndex...lastLineFeed]
+    }
+
+    private static func wholeCharacters(of data: Data) -> Data {
+        let tail = data.suffix(4)
+        guard let lead = tail.lastIndex(where: { $0 & 0xC0 != 0x80 }) else { return data }
+        let expected =
+            switch data[lead] {
+            case 0xC2...0xDF: 2
+            case 0xE0...0xEF: 3
+            case 0xF0...0xF4: 4
+            default: 1
+            }
+        return data.endIndex - lead < expected ? data[data.startIndex..<lead] : data
     }
 
     public static func sample(of url: URL, length: Int) -> Data {

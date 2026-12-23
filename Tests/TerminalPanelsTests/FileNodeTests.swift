@@ -51,6 +51,8 @@ struct FileNodeTests {
         source.merge(FileListing.entries(in: source.url, showsHidden: false))
         let deep = try #require(source.children?.first)
         #expect(node.node(atResolvedPath: deep.resolvedPath) === deep)
+        let file = try #require(node.children?.last)
+        #expect(node.node(atResolvedPath: file.resolvedPath) === file)
         #expect(node.node(atResolvedPath: node.resolvedPath + "/missing") == nil)
         #expect(node.node(atResolvedPath: "/elsewhere") == nil)
     }

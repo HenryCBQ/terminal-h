@@ -18,12 +18,18 @@ struct MarkdownRendererTests {
     @Test func headingsAreScaledAndBold() throws {
         let output = renderer.render("# Uno\n\n## Dos\n\n### Tres\n\nTexto")
         #expect(output.string == "Uno\nDos\nTres\nTexto")
-        let body = MarkdownStyle.bodySize
+        let body = renderer.style.bodySize
         #expect(try font(in: output, at: "Uno").pointSize == body * 1.7)
         #expect(try font(in: output, at: "Dos").pointSize == body * 1.4)
         #expect(try font(in: output, at: "Tres").pointSize == body * 1.2)
         #expect(try font(in: output, at: "Tres").fontDescriptor.symbolicTraits.contains(.bold))
         #expect(try font(in: output, at: "Texto").pointSize == body)
+    }
+
+    @Test func htmlTagsAreHiddenAndTheirTextKept() {
+        let output = renderer.render(
+            "<details>\n<summary>Más</summary>\n\nTexto <b>fuerte</b> y a < b\n\n</details>\n\n<!-- nota -->\n\nFin")
+        #expect(output.string == "Más\nTexto fuerte y a < b\nFin")
     }
 
     @Test func listsGetBulletsNumbersAndNesting() throws {
@@ -125,7 +131,7 @@ struct MarkdownRendererTests {
         #expect(try !font(in: output, at: "Ana").fontDescriptor.symbolicTraits.contains(.bold))
         #expect(found[0].block.backgroundColor != nil)
         #expect(found[2].block.backgroundColor == nil)
-        #expect(found[2].block.width(for: .padding, edge: .minX) == MarkdownStyle.cellPadding)
+        #expect(found[2].block.width(for: .padding, edge: .minX) == renderer.style.cellPadding)
         #expect(found[2].block.width(for: .border, edge: .minX) == MarkdownStyle.cellBorder)
         #expect(output.string.hasPrefix("Antes\n") && output.string.hasSuffix("\nDespués"))
     }
@@ -177,9 +183,9 @@ struct MarkdownRendererTests {
         let output = renderer.render("- uno\n- dos\n\nDespués")
         let last = (output.string as NSString).range(of: "dos").location
         let style = try #require(output.attribute(.paragraphStyle, at: last, effectiveRange: nil) as? NSParagraphStyle)
-        #expect(style.paragraphSpacing >= MarkdownStyle.blockSpacing)
+        #expect(style.paragraphSpacing >= renderer.style.blockSpacing)
         let first = try #require(output.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-        #expect(first.paragraphSpacing < MarkdownStyle.blockSpacing)
+        #expect(first.paragraphSpacing < renderer.style.blockSpacing)
     }
 
     @Test func taskListsShowCheckboxes() {

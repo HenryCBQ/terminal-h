@@ -5,7 +5,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
     NSTextFieldDelegate
 {
     enum Layout {
-        static let headerHeight: CGFloat = 26
+        static let headerPadding: CGFloat = 12
         static let rowPadding: CGFloat = 8
         static let filterWidth: CGFloat = 180
         static let filterMinimumWidth: CGFloat = 90
@@ -167,7 +167,25 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         tableView.selectRowIndexes(IndexSet(integer: displayRow), byExtendingSelection: false)
     }
 
+    var zoomMode: ViewerZoomMode { .text }
+
+    private var lineHeight: CGFloat { ceil(theme.font.ascender - theme.font.descender + theme.font.leading) }
+
+    private var headerHeight: CGFloat { lineHeight + Layout.headerPadding }
+
+    private func resize(from oldSize: CGFloat) {
+        guard oldSize != theme.font.pointSize, oldSize > 0 else { return }
+        let ratio = theme.font.pointSize / oldSize
+        for column in tableView.tableColumns {
+            if (column as? DataColumn)?.isRowNumber == true { column.minWidth *= ratio }
+            column.width *= ratio
+        }
+        headerView.frame.size.height = headerHeight
+        scrollView.tile()
+    }
+
     func apply(theme: ViewerTheme) {
+        let oldSize = self.theme.font.pointSize
         self.theme = theme
         styleGeneration += 1
         tableView.backgroundColor = theme.background
@@ -175,7 +193,8 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
         scrollView.backgroundColor = theme.background
         headerView.fill = theme.chrome
         headerView.divider = theme.divider
-        tableView.rowHeight = ceil(theme.font.ascender - theme.font.descender + theme.font.leading) + Layout.rowPadding
+        tableView.rowHeight = lineHeight + Layout.rowPadding
+        resize(from: oldSize)
         for column in tableView.tableColumns {
             styleHeader(column)
         }
@@ -394,7 +413,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
             DispatchQueue.main.async { [weak self] in self?.refreshActiveCell() }
         }
         tableView.doubleAction = #selector(editClickedCell)
-        headerView.frame.size.height = Layout.headerHeight
+        headerView.frame.size.height = headerHeight
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
@@ -421,7 +440,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
 
     private func configureControls() {
         filterField.placeholderString = ViewerCopy.filterPlaceholder
-        filterField.controlSize = .small
+        filterField.controlSize = ViewerControls.controlSize
         filterField.font = .systemFont(ofSize: ViewerControls.fontSize)
         filterField.sendsSearchStringImmediately = false
         filterField.target = self
@@ -434,7 +453,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
             filterField.widthAnchor.constraint(lessThanOrEqualToConstant: Layout.filterWidth),
         ])
         filterField.setContentCompressionResistancePriority(.defaultLow - 2, for: .horizontal)
-        optionsButton.controlSize = .small
+        optionsButton.controlSize = ViewerControls.controlSize
         optionsButton.bezelStyle = .push
         optionsButton.isBordered = false
         optionsButton.imagePosition = .imageOnly
@@ -454,7 +473,7 @@ final class TableViewer: NSObject, ViewerContent, NSTableViewDataSource, NSTable
             optionsButton.menu?.addItem(ordered)
         }
         optionsButton.toolTip = ViewerCopy.tableOptions
-        sheetPopup.controlSize = .small
+        sheetPopup.controlSize = ViewerControls.controlSize
         sheetPopup.font = .systemFont(ofSize: ViewerControls.fontSize)
         sheetPopup.target = self
         sheetPopup.action = #selector(selectSheet(_:))

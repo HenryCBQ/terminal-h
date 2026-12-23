@@ -269,7 +269,7 @@ enum SheetPatcher {
 
     static func escape(_ text: String) -> String {
         var result = ""
-        for scalar in text.unicodeScalars {
+        for scalar in OOXMLText.protectingEscapes(text).unicodeScalars {
             switch scalar {
             case "&": result += "&amp;"
             case "<": result += "&lt;"
@@ -312,8 +312,8 @@ enum SheetPatcher {
             let attributeText = rest[open.upperBound..<tagEnd]
             let selfClosing = attributeText.hasSuffix("/")
             let attributes = parseAttributes(selfClosing ? attributeText.dropLast() : attributeText)
-            let declared = attributes.first { $0.name == "r" }.flatMap { Int($0.value) }.map { $0 - 1 }
-            let index = max(declared ?? nextRow, nextRow)
+            let declared = attributes.first { $0.name == "r" }.flatMap { SheetReader.rowIndex($0.value) }
+            let index = min(max(declared ?? nextRow, nextRow), SheetReader.Limits.maximumRow - 1)
             nextRow = index + 1
             let kept = attributes.filter { $0.name != "r" && $0.name != "spans" }
                 .map { " \($0.name)=\"\($0.value)\"" }.joined()

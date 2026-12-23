@@ -2,14 +2,20 @@ import Foundation
 
 public enum GitHead {
     public static func branch(at directory: String, fileManager: FileManager = .default) -> String? {
+        gitDirectory(at: directory, fileManager: fileManager).flatMap(branch(inGitDirectory:))
+    }
+
+    public static func branch(inGitDirectory directory: URL) -> String? {
+        read(head: directory.appendingPathComponent("HEAD"))
+    }
+
+    public static func gitDirectory(at directory: String, fileManager: FileManager = .default) -> URL? {
         var current = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL
         while true {
             let dotGit = current.appendingPathComponent(".git")
             var isDirectory: ObjCBool = false
             if fileManager.fileExists(atPath: dotGit.path, isDirectory: &isDirectory) {
-                let gitDirectory = isDirectory.boolValue ? dotGit : linkedDirectory(from: dotGit, base: current)
-                guard let gitDirectory else { return nil }
-                return read(head: gitDirectory.appendingPathComponent("HEAD"))
+                return isDirectory.boolValue ? dotGit : linkedDirectory(from: dotGit, base: current)
             }
             let parent = current.deletingLastPathComponent()
             if parent.path == current.path { return nil }

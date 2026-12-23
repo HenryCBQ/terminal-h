@@ -26,8 +26,11 @@ struct FolderSizeCacheTests {
 
     private let owner = DispatchQueue(label: "folder-size-cache-tests.owner")
 
-    private func makeCache(_ gate: Gate, bytes: Int64 = 10) -> FolderSizeCache {
-        FolderSizeCache(ownerQueue: owner, workQueue: DispatchQueue(label: "folder-size-cache-tests.work")) {
+    private func makeCache(_ gate: Gate, bytes: Int64 = 10, refreshInterval: TimeInterval = 0) -> FolderSizeCache {
+        FolderSizeCache(
+            ownerQueue: owner, workQueue: DispatchQueue(label: "folder-size-cache-tests.work"),
+            refreshInterval: refreshInterval
+        ) {
             path, isCancelled in
             gate.record(path)
             if gate.blocks {
@@ -50,7 +53,7 @@ struct FolderSizeCacheTests {
         let cache = makeCache(gate)
         var measured: [String] = []
         owner.sync {
-            cache.onMeasured = { measured.append($0) }
+            cache.onMeasured = { measured.append(contentsOf: $0) }
             cache.request("/a")
             cache.request("/a")
             cache.request("/b")
@@ -110,29 +113,82 @@ struct FolderSizeCacheTests {
         }
     }
 
-    @Test func invalidatingTheFolderBeingMeasuredMeasuresItAgain() {
+    @Test func aChangeWhileMeasuringKeepsTheResultAndAllowsAnotherPass() {
         let gate = Gate()
         gate.blocks = true
         let cache = makeCache(gate)
         owner.sync { cache.request("/r/a") }
         gate.started.wait()
         gate.blocks = false
-        owner.sync { _ = cache.invalidate(under: "/r") }
+        owner.sync { _ = cache.invalidate(under: "/r/a/x") }
+        gate.release.signal()
         settle()
-        owner.sync { #expect(cache.size(of: "/r/a") == FolderSize(bytes: 10, isPartial: false)) }
+        owner.sync {
+            #expect(cache.size(of: "/r/a") == nil)
+            #expect(cache.displaySize(of: "/r/a") == FolderSize(bytes: 10, isPartial: false))
+            cache.request("/r/a")
+        }
+        settle()
+        owner.sync { #expect(cache.size(of: "/r/a") != nil) }
         #expect(gate.paths == ["/r/a", "/r/a"])
     }
 
-    @Test func resetForgetsEverything() {
+    @Test func aFolderThatKeepsChangingIsNotMeasuredNonstop() {
         let gate = Gate()
-        let cache = makeCache(gate)
+        let cache = makeCache(gate, refreshInterval: 0.3)
         owner.sync { cache.request("/a") }
         settle()
-        owner.sync {
-            cache.reset()
-            #expect(cache.size(of: "/a") == nil)
-            #expect(cache.queuedCount == 0)
+        for _ in 0..<5 {
+            owner.sync {
+                cache.invalidate(under: "/a")
+                cache.request("/a")
+            }
         }
+        #expect(gate.paths == ["/a"])
+        Thread.sleep(forTimeInterval: 0.4)
+        settle()
+        #expect(gate.paths == ["/a", "/a"])
+    }
+
+    @Test func movingToAnotherFolderKeepsKnownSizesAndDropsPendingWork() {
+        let gate = Gate()
+        let cache = makeCache(gate)
+        owner.sync { cache.request("/r/a") }
+        settle()
+        gate.blocks = true
+        owner.sync {
+            cache.request("/r/b")
+            cache.request("/r/c")
+        }
+        gate.started.wait()
+        owner.sync {
+            cache.focus(on: "/r/a")
+            #expect(cache.displaySize(of: "/r/a") == FolderSize(bytes: 10, isPartial: false))
+            #expect(cache.size(of: "/r/a") == nil)
+            #expect(cache.queuedCount == 0)
+            #expect(cache.measuringPath == nil)
+        }
+        settle()
+        owner.sync { #expect(cache.displaySize(of: "/r/b") == nil) }
+        #expect(gate.paths == ["/r/a", "/r/b"])
+    }
+
+    @Test func anUnreadableFolderIsNotMeasuredAgainAndAgain() {
+        let lock = NSLock()
+        var attempts = 0
+        let cache = FolderSizeCache(
+            ownerQueue: owner, workQueue: DispatchQueue(label: "folder-size-cache-tests.work"), refreshInterval: 0
+        ) { _, _ in
+            lock.withLock { attempts += 1 }
+            return nil
+        }
+        owner.sync {
+            cache.onMeasured = { paths in paths.forEach(cache.request) }
+            cache.request("/secret")
+        }
+        settle()
+        #expect(lock.withLock { attempts } == 1)
+        #expect(owner.sync { cache.displaySize(of: "/secret") } == nil)
     }
 
     @Test func relationCoversTheRootFolder() {

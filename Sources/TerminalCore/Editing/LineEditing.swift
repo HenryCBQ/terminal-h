@@ -200,7 +200,9 @@ public enum LineEditing {
         }
         let moved = cursors.map { cursor -> TextCursor in
             guard let entry = offsets.first(where: { contains($0.block, cursor.range) }) else { return cursor }
-            return TextCursor(anchor: cursor.anchor + entry.offset, head: cursor.head + entry.offset)
+            return TextCursor(
+                anchor: min(cursor.anchor + entry.offset, text.length),
+                head: min(cursor.head + entry.offset, text.length))
         }
         return MultiCursorResult(edits: edits, cursors: moved)
     }

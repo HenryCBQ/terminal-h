@@ -8,11 +8,6 @@ public struct HexColor: Hashable, Sendable {
     public var red: Double { Double((hex >> 16) & 0xFF) / 255 }
     public var green: Double { Double((hex >> 8) & 0xFF) / 255 }
     public var blue: Double { Double(hex & 0xFF) / 255 }
-
-    public var cssHex: String {
-        let digits = String(hex, radix: 16, uppercase: true)
-        return "#" + String(repeating: "0", count: max(0, 6 - digits.count)) + digits
-    }
 }
 
 public struct ThemePalette: Hashable, Sendable {

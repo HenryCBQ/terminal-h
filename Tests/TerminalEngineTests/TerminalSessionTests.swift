@@ -95,4 +95,13 @@ struct ShellEscapingTests {
         let urls = [URL(fileURLWithPath: "/tmp/uno"), URL(fileURLWithPath: "/tmp/dos tres")]
         #expect(VTSurfaceView.shellEscaped(urls) == "/tmp/uno '/tmp/dos tres'")
     }
+
+    @Test func foldersReportedByAnotherMachineAreIgnored() {
+        let hosts: Set<String> = ["mac.local"]
+        #expect(TerminalSession.isLocalReport("file://mac.lan/Users/h", hostNames: hosts))
+        #expect(TerminalSession.isLocalReport("file:///Users/h", hostNames: hosts))
+        #expect(TerminalSession.isLocalReport("kitty-shell-cwd://localhost/Users/h", hostNames: hosts))
+        #expect(TerminalSession.isLocalReport("/tmp", hostNames: hosts))
+        #expect(!TerminalSession.isLocalReport("file://servidor.example/home/h", hostNames: hosts))
+    }
 }

@@ -39,30 +39,15 @@ final class CheckerboardView: NSView {
         let lastColumn = Int(dirtyRect.maxX / size)
         for row in firstRow...lastRow {
             for column in firstColumn...lastColumn where (row + column) % 2 == 1 {
-                NSRect(x: CGFloat(column) * size, y: CGFloat(row) * size, width: size, height: size).fill()
+                NSRect(x: CGFloat(column) * size, y: CGFloat(row) * size, width: size, height: size)
+                    .intersection(bounds).fill()
             }
         }
     }
 }
 
-final class ZoomScrollView: NSScrollView {
-    var onZoomKey: ((ImageViewer.ZoomStep) -> Void)?
-
+final class FocusableScrollView: NSScrollView {
     override var acceptsFirstResponder: Bool { true }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self,
-            event.modifierFlags.intersection([.command, .option, .control]) == .command,
-            let key = event.charactersIgnoringModifiers
-        else { return super.performKeyEquivalent(with: event) }
-        switch key {
-        case "+", "=": onZoomKey?(.zoomIn)
-        case "-": onZoomKey?(.zoomOut)
-        case "0": onZoomKey?(.fit)
-        default: return super.performKeyEquivalent(with: event)
-        }
-        return true
-    }
 }
 
 final class ImageViewer: NSObject, ViewerContent {
@@ -70,33 +55,20 @@ final class ImageViewer: NSObject, ViewerContent {
         static let minimumMagnification: CGFloat = 0.02
         static let maximumMagnification: CGFloat = 32
         static let fitMargin: CGFloat = 24
-        static let zoomFactor: CGFloat = 1.25
-    }
-
-    enum ZoomStep {
-        case zoomIn
-        case zoomOut
-        case fit
-        case actualSize
     }
 
     let view: NSView
-    private let scrollView = ZoomScrollView()
-    private let zoomLabel = ViewerControls.label()
-    private lazy var zoomControls: [NSView] = [
-        zoomLabel,
-        ViewerControls.button("−", target: self, action: #selector(zoomOutPressed)),
-        ViewerControls.button("+", target: self, action: #selector(zoomInPressed)),
-        ViewerControls.button(ViewerCopy.zoomToFit, target: self, action: #selector(fitPressed)),
-        ViewerControls.button(ViewerCopy.actualSize, target: self, action: #selector(actualSizePressed)),
-    ]
+    private let scrollView = FocusableScrollView()
     private let board = CheckerboardView()
     private let imageView = NSImageView()
     private var pixelSize: NSSize
     private var userZoomed = false
     private var frameObserver: NSObjectProtocol?
 
-    init(decoded: DecodedImage, theme: ViewerTheme) {
+    private weak var host: ViewerHost?
+
+    init(decoded: DecodedImage, theme: ViewerTheme, host: ViewerHost) {
+        self.host = host
         pixelSize = decoded.pixelSize
         let image = decoded.image
         view = scrollView
@@ -114,8 +86,7 @@ final class ImageViewer: NSObject, ViewerContent {
         imageView.autoresizingMask = [.width, .height]
         board.addSubview(imageView)
         scrollView.documentView = board
-        scrollView.onZoomKey = { [weak self] step in self?.zoom(step) }
-        show(image)
+        show(image, keepingZoom: false)
         apply(theme: theme)
         scrollView.postsFrameChangedNotifications = true
         frameObserver = NotificationCenter.default.addObserver(
@@ -139,32 +110,22 @@ final class ImageViewer: NSObject, ViewerContent {
 
     var focusView: NSView? { scrollView }
 
-    var accessoryViews: [NSView] {
-        zoomControls[1].toolTip = ViewerCopy.zoomOut
-        zoomControls[2].toolTip = ViewerCopy.zoomIn
-        return zoomControls
-    }
+    var zoomMode: ViewerZoomMode { .fitted }
 
-    @objc private func zoomInPressed() { zoom(.zoomIn) }
+    var zoomScale: CGFloat { scrollView.magnification }
 
-    @objc private func zoomOutPressed() { zoom(.zoomOut) }
-
-    @objc private func fitPressed() { zoom(.fit) }
-
-    @objc private func actualSizePressed() { zoom(.actualSize) }
-
-    func zoom(_ step: ZoomStep) {
+    func zoom(_ step: ViewerZoomStep) {
         switch step {
-        case .fit:
+        case .reset:
             userZoomed = false
             fitIfNeeded()
             return
-        case .actualSize:
-            setMagnification(1)
+        case .scale(let scale):
+            setMagnification(scale)
         case .zoomIn:
-            setMagnification(scrollView.magnification * Layout.zoomFactor)
+            setMagnification(scrollView.magnification * ViewerZoom.factor)
         case .zoomOut:
-            setMagnification(scrollView.magnification / Layout.zoomFactor)
+            setMagnification(scrollView.magnification / ViewerZoom.factor)
         }
         userZoomed = true
     }
@@ -173,11 +134,7 @@ final class ImageViewer: NSObject, ViewerContent {
         let clamped = min(max(value, Layout.minimumMagnification), Layout.maximumMagnification)
         let visible = scrollView.documentVisibleRect
         scrollView.setMagnification(clamped, centeredAt: NSPoint(x: visible.midX, y: visible.midY))
-        updateZoomLabel()
-    }
-
-    private func updateZoomLabel() {
-        zoomLabel.stringValue = ViewerCopy.zoomPercent(scrollView.magnification)
+        host?.zoomDidChange()
     }
 
     func reloadTask(from url: URL) -> ViewerReload {
@@ -185,8 +142,9 @@ final class ImageViewer: NSObject, ViewerContent {
             guard let decoded = Self.decode(url) else { throw ViewerError(message: ViewerCopy.imageErrorDetail) }
             return {
                 guard let self else { return }
+                let sameSize = decoded.pixelSize == self.pixelSize
                 self.pixelSize = decoded.pixelSize
-                self.show(decoded.image)
+                self.show(decoded.image, keepingZoom: sameSize)
             }
         }
     }
@@ -206,18 +164,18 @@ final class ImageViewer: NSObject, ViewerContent {
         board.needsDisplay = true
     }
 
-    private func show(_ image: NSImage) {
+    private func show(_ image: NSImage, keepingZoom: Bool) {
         let size = image.size.width > 0 && image.size.height > 0 ? image.size : pixelSize
         imageView.image = image
         board.frame = NSRect(origin: .zero, size: size)
         imageView.frame = board.bounds
-        userZoomed = false
+        if !keepingZoom { userZoomed = false }
         fitIfNeeded()
     }
 
     @objc private func userDidMagnify() {
         userZoomed = true
-        updateZoomLabel()
+        host?.zoomDidChange()
     }
 
     private func fitIfNeeded() {
@@ -228,7 +186,7 @@ final class ImageViewer: NSObject, ViewerContent {
         let fit = min(
             (available.width - Layout.fitMargin) / size.width, (available.height - Layout.fitMargin) / size.height)
         scrollView.magnification = max(Layout.minimumMagnification, min(1, fit))
-        updateZoomLabel()
+        host?.zoomDidChange()
     }
 
     static func pixelSize(of image: NSImage) -> NSSize {
@@ -242,7 +200,9 @@ final class ImageViewer: NSObject, ViewerContent {
 
 final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate, NSSearchFieldDelegate {
     enum Layout {
-        static let searchWidth: CGFloat = 170
+        static let searchWidth: CGFloat = 190
+        static let minimumScale: CGFloat = 0.1
+        static let maximumScale: CGFloat = 16
     }
 
     let view: NSView
@@ -254,17 +214,22 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate, NSSearchFieldDe
     private var matchIndex = 0
     private var searchedText = ""
 
-    init?(url: URL, theme: ViewerTheme) {
+    private weak var host: ViewerHost?
+
+    init?(url: URL, theme: ViewerTheme, host: ViewerHost) {
         guard let document = PDFDocument(url: url) else { return nil }
+        self.host = host
         view = pdfView
         super.init()
+        pdfView.minScaleFactor = Layout.minimumScale
+        pdfView.maxScaleFactor = Layout.maximumScale
         pdfView.autoScales = true
         pdfView.displayMode = .singlePageContinuous
         pdfView.displaysPageBreaks = true
         pdfView.document = document
         pdfView.delegate = self
         searchField.placeholderString = ViewerCopy.pdfSearchPlaceholder
-        searchField.controlSize = .small
+        searchField.controlSize = ViewerControls.controlSize
         searchField.font = .systemFont(ofSize: ViewerControls.fontSize)
         searchField.sendsSearchStringImmediately = false
         searchField.sendsWholeSearchString = true
@@ -275,8 +240,30 @@ final class PDFViewer: NSObject, ViewerContent, PDFViewDelegate, NSSearchFieldDe
         matchLabel.isHidden = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(scaleChanged), name: .PDFViewScaleChanged, object: pdfView)
         apply(theme: theme)
         updatePageLabel()
+    }
+
+    @objc private func scaleChanged() { host?.zoomDidChange() }
+
+    var zoomMode: ViewerZoomMode { .fitted }
+
+    var zoomScale: CGFloat { pdfView.scaleFactor }
+
+    func zoom(_ step: ViewerZoomStep) {
+        switch step {
+        case .reset: pdfView.autoScales = true
+        case .scale(let scale): setScale(scale)
+        case .zoomIn: setScale(pdfView.scaleFactor * ViewerZoom.factor)
+        case .zoomOut: setScale(pdfView.scaleFactor / ViewerZoom.factor)
+        }
+    }
+
+    private func setScale(_ scale: CGFloat) {
+        pdfView.autoScales = false
+        pdfView.scaleFactor = min(max(scale, Layout.minimumScale), Layout.maximumScale)
     }
 
     deinit {

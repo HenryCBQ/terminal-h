@@ -7,6 +7,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         static let diskCheckDelay: TimeInterval = 0.15
         static let reloadSpacing: TimeInterval = 0.5
         static let loadingIndicatorDelay: TimeInterval = 0.12
+        static let pinchPerTextStep: CGFloat = 0.12
     }
 
     private enum PreparedContent {
@@ -21,8 +22,12 @@ public final class FileViewerController: NSViewController, ViewerHost {
 
     public let url: URL
     public var onStateChange: (() -> Void)?
-    public var onOpenLinkedFile: ((URL, String?) -> Void)?
+    public var onOpenLinkedFile: ((_ url: URL, _ anchor: String?, _ inNewTab: Bool) -> Void)?
     private var theme: ViewerTheme
+    private var baseFont: NSFont
+    private let defaults: UserDefaults
+    private var textZoom: CGFloat
+    private var pinchRemainder: CGFloat = 0
     private let header: ViewerHeaderBar
     private let bannerStack = NSStackView()
     private var banners: [BannerSlot: ViewerBanner] = [:]
@@ -44,9 +49,12 @@ public final class FileViewerController: NSViewController, ViewerHost {
     private var wantsFocus = false
     private var isMissing = false
 
-    public init(url: URL, line: Int?, palette: ThemePalette, font: NSFont) {
+    public init(url: URL, line: Int?, palette: ThemePalette, font: NSFont, defaults: UserDefaults = .standard) {
         self.url = url
-        theme = ViewerTheme(palette: palette, font: font)
+        self.defaults = defaults
+        baseFont = font
+        textZoom = ViewerZoom.storedTextScale(in: defaults)
+        theme = ViewerTheme(palette: palette, font: Self.scaled(font, by: textZoom))
         header = ViewerHeaderBar(theme: theme)
         pendingReveal = line
         super.init(nibName: nil, bundle: nil)
@@ -91,6 +99,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         ])
         view = root
         header.configure(url: url)
+        header.zoomControl.onZoom = { [weak self] step in self?.zoom(step) }
         applyChrome()
         load()
         watcher = FileWatcher(url: url) { [weak self] in self?.fileDidChange() }
@@ -180,8 +189,53 @@ public final class FileViewerController: NSViewController, ViewerHost {
     }
 
     public func apply(font: NSFont) {
-        guard font != theme.font else { return }
-        theme = theme.with(font: font)
+        guard font != baseFont else { return }
+        baseFont = font
+        refreshFont()
+    }
+
+    @discardableResult
+    public func zoom(_ step: ViewerZoomStep) -> Bool {
+        _ = view
+        guard let content else { return true }
+        switch content.zoomMode {
+        case .none:
+            return content is LoadingViewer
+        case .fitted:
+            content.zoom(step)
+        case .text:
+            let scale = ViewerZoom.textScale(after: step, from: textZoom)
+            guard scale != textZoom else { return true }
+            textZoom = scale
+            defaults.set(Double(scale), forKey: ViewerZoom.textDefaultsKey)
+            refreshFont()
+        }
+        zoomDidChange()
+        return true
+    }
+
+    public override func magnify(with event: NSEvent) {
+        guard content?.zoomMode == .text else { return super.magnify(with: event) }
+        if event.phase == .began { pinchRemainder = 0 }
+        pinchRemainder += event.magnification
+        guard abs(pinchRemainder) >= Layout.pinchPerTextStep else { return }
+        zoom(pinchRemainder > 0 ? .zoomIn : .zoomOut)
+        pinchRemainder = 0
+    }
+
+    func zoomDidChange() {
+        guard let content else { return }
+        header.zoomControl.update(
+            mode: content.zoomMode, scale: content.zoomMode == .text ? textZoom : content.zoomScale)
+    }
+
+    private static func scaled(_ font: NSFont, by scale: CGFloat) -> NSFont {
+        guard scale != 1 else { return font }
+        return NSFont(descriptor: font.fontDescriptor, size: (font.pointSize * scale * 2).rounded() / 2) ?? font
+    }
+
+    private func refreshFont() {
+        theme = theme.with(font: Self.scaled(baseFont, by: textZoom))
         applyTheme()
     }
 
@@ -274,8 +328,8 @@ public final class FileViewerController: NSViewController, ViewerHost {
         save()
     }
 
-    func openLinkedFile(_ url: URL, anchor: String?) {
-        onOpenLinkedFile?(url, anchor)
+    func openLinkedFile(_ url: URL, anchor: String?, inNewTab: Bool) {
+        onOpenLinkedFile?(url, anchor, inNewTab)
     }
 
     private func load() {
@@ -373,9 +427,9 @@ public final class FileViewerController: NSViewController, ViewerHost {
         case .table(let source, _, _):
             install(TableViewer(source: source, theme: theme, host: self))
         case .image(let decoded):
-            install(ImageViewer(decoded: decoded, theme: theme))
+            install(ImageViewer(decoded: decoded, theme: theme, host: self))
         case .pdf:
-            if let viewer = PDFViewer(url: url, theme: theme) {
+            if let viewer = PDFViewer(url: url, theme: theme, host: self) {
                 install(viewer)
             } else {
                 install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.pdfErrorDetail, kind: "PDF"))
@@ -400,6 +454,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         content = newContent
         ViewerControls.fill(contentContainer, with: newContent.view)
         header.setAccessories(newContent.accessoryViews)
+        zoomDidChange()
         contentStateDidChange()
         guard !(newContent is LoadingViewer) else { return }
         if let line = pendingReveal {

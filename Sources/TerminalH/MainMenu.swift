@@ -24,7 +24,7 @@ enum MainMenu {
             withTitle: "Salir de terminal-h", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let shell = submenu(in: main, title: "Shell")
-        [AppCommand.newWindow, .newTab].forEach { add($0, to: shell, target: target) }
+        [AppCommand.newWindow, .newTab, .duplicateTab].forEach { add($0, to: shell, target: target) }
         shell.addItem(.separator())
         [AppCommand.splitRight, .splitDown, .nextPane, .previousPane].forEach { add($0, to: shell, target: target) }
         shell.addItem(.separator())

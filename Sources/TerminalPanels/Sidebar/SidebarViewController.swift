@@ -13,7 +13,7 @@ public final class SidebarViewController: NSViewController {
         static let initialHeight: CGFloat = 600
     }
 
-    public var onOpenFile: ((URL) -> Void)?
+    public var onOpenFile: ((_ url: URL, _ inNewTab: Bool) -> Void)?
     public var onInsertText: ((String) -> Void)?
     public var onChangeDirectory: ((String) -> Bool)?
 
@@ -69,10 +69,11 @@ public final class SidebarViewController: NSViewController {
             tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: Layout.titleBarInset),
             tabBar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset - 4),
             tabBar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -inset),
-            titleLabel.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: Layout.headerSpacing),
-            titleLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -inset),
-            divider.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: Layout.contentSpacing),
+            titleLabel.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor),
+            titleLabel.leadingAnchor.constraint(
+                greaterThanOrEqualTo: tabBar.trailingAnchor, constant: Layout.headerSpacing),
+            titleLabel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset),
+            divider.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: Layout.contentSpacing),
             divider.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             divider.heightAnchor.constraint(equalToConstant: 1),
@@ -199,7 +200,7 @@ public final class SidebarViewController: NSViewController {
 
     private func makePanel(_ section: SidebarSection) -> SidebarPanelController {
         let actions = SidebarActions(
-            openFile: { [weak self] url in self?.onOpenFile?(url) },
+            openFile: { [weak self] url, inNewTab in self?.onOpenFile?(url, inNewTab) },
             insertText: { [weak self] text in self?.onInsertText?(text) },
             changeDirectory: { [weak self] path in self?.onChangeDirectory?(path) ?? false })
         let panel: SidebarPanelController =

@@ -44,3 +44,22 @@ struct PromptTextTests {
         #expect(runs == [PromptRun(text: "red", color: .indexed(1))])
     }
 }
+
+struct PromptBranchTests {
+    private func replaced(_ texts: [String], _ old: String, _ new: String) -> [String] {
+        PromptText.replacing(branch: old, with: new, in: texts.map { PromptRun(text: $0, bold: true) }).map(\.text)
+    }
+
+    @Test func replacesTheBranchAndKeepsTheRest() {
+        #expect(replaced(["repo", " on ", "\u{E0A0} main ", "[!]"], "main", "feat/x")[2] == "\u{E0A0} feat/x ")
+    }
+
+    @Test func prefersTheBranchOverAFolderWithTheSameName() {
+        #expect(replaced(["main", " on ", "main"], "main", "dos") == ["main", " on ", "dos"])
+    }
+
+    @Test func ignoresPartialNamesAndPromptsAlreadyUpdated() {
+        #expect(replaced(["main-old"], "main", "dos") == ["main-old"])
+        #expect(replaced(["main", " on ", "dos"], "main", "dos") == ["main", " on ", "dos"])
+    }
+}

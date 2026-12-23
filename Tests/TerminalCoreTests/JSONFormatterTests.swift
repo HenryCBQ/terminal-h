@@ -94,4 +94,10 @@ struct JSONFormatterTests {
         #expect(JSONFormatter.pretty("[1 2]") == .failure(expected))
         #expect(JSONFormatter.minified("[1 2]") == .failure(expected))
     }
+
+    @Test func deepNestingDoesNotMultiplyTheIndentation() throws {
+        let deep = String(repeating: "[", count: 400) + String(repeating: "]", count: 400)
+        let output = try JSONFormatter.pretty(deep, indent: 4).get()
+        #expect(output.split(separator: "\n").allSatisfy { $0.count <= 64 * 4 + 2 })
+    }
 }

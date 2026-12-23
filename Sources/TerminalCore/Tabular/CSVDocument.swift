@@ -3,11 +3,13 @@ import Foundation
 public enum CSVLineEnding: Sendable {
     case lf
     case crlf
+    case cr
 
     var text: String {
         switch self {
         case .lf: return "\n"
         case .crlf: return "\r\n"
+        case .cr: return "\r"
         }
     }
 }

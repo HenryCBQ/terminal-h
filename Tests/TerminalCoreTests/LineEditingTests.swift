@@ -142,4 +142,10 @@ struct LineEditingTests {
         #expect(MultiCursor.vertical(from: 1, down: true, in: emoji) == 4)
         #expect(MultiCursor.vertical(from: 3, down: true, in: emoji) == 6)
     }
+
+    @Test func movingTheLastLineDownKeepsTheCursorInsideTheText() throws {
+        let text = "a\nb\n" as NSString
+        let moved = try #require(LineEditing.moveLines([TextCursor(at: 3)], down: true, in: text))
+        #expect(moved.cursors.allSatisfy { $0.head <= text.length && $0.anchor <= text.length })
+    }
 }

@@ -37,7 +37,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 - Integración de shell (zsh, fish y bash de Homebrew): clic para mover el cursor, título y directorio actual.
 - Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial. Tu prompt (Starship o el que uses) se ve encima del editor, y la salida queda limpia, con solo `❯` delante de cada comando (zsh, fish y bash de Homebrew).
 - Pestañas propias con el icono del programa y su estado, barra de estado con carpeta, rama de git y resultado del último comando, y cinco temas (uno claro).
-- Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV y XLSX editables, imágenes y PDF; los enlaces entre archivos Markdown se siguen. Cada archivo va en su pestaña; se abre con ⌘clic sobre una ruta, doble clic en la barra lateral o `th archivo`.
+- Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV y XLSX editables, imágenes y PDF; los enlaces entre archivos Markdown se siguen. Usan todo el ancho y todos tienen zoom. Abrir otro archivo reutiliza la pestaña si no lo has editado; ⌘clic en la barra lateral lo abre aparte.
 - Barra lateral con explorador de archivos (estado de git, peso de archivos y carpetas, ocultos, discos), salud del sistema (CPU, GPU, memoria, discos, red), procesos agrupados por app con colores de uso, puertos TCP y UDP y red, y apps instaladas.
 - Uso diario explicado en [docs/uso.md](docs/uso.md).
 
@@ -48,6 +48,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘P / ⇧⌘P | Paleta de comandos (acciones, snippets y temas) |
 | ⌘T / ⌘N | Nueva pestaña (siempre en tu carpeta de inicio, `~`) / ventana (hereda el directorio actual) |
 | ⇧⌘] / ⇧⌘[ · ⌘1…8 · ⌘9 | Pestaña siguiente / anterior · ir a esa pestaña · a la última (también se arrastran para reordenarlas) |
+| ⌥⌘T | Duplicar pestaña (también con clic derecho en ella) |
 | ⇧⌘W | Cerrar pestaña |
 | ⌘D / ⇧⌘D | Dividir a la derecha / hacia abajo |
 | ⌘] / ⌘[ | Panel siguiente / anterior |
@@ -60,7 +61,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘B | Mostrar u ocultar la barra lateral |
 | ⌃⌘1…4 | Barra lateral: archivos, sistema, procesos, apps |
 | ⌘K | Limpiar pantalla |
-| ⌘+ / ⌘- / ⌘0 | Zoom de toda la app (texto, pestañas, barra lateral, visores) |
+| ⌘+ / ⌘- / ⌘0 | Con un archivo abierto, zoom del archivo; en la terminal, de toda la app |
 | ⌘, | Abrir configuración |
 | ⇧⌘R | Recargar configuración y snippets |
 | ⌃⌘F | Pantalla completa |
@@ -69,7 +70,8 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌥⌘C / ⇧⌘C | Copiar la salida / el comando del bloque |
 | Clic en el margen izquierdo | Selecciona el bloque |
 | ⌘clic en un enlace | Abre las páginas web y los correos |
-| ⌘clic en una ruta o un nombre de `ls` | Abre el archivo en una pestaña; `archivo:42` salta a la línea 42. ⌃clic muestra «Abrir» y «Copiar ruta» |
+| ⌘clic en una ruta o un nombre de `ls` | Abre el archivo en su propia pestaña; `archivo:42` salta a la línea 42. ⌃clic muestra «Abrir» y «Copiar ruta» |
+| ⌘clic o ⌘↵ en el explorador | Abre el archivo en otra pestaña, sin reutilizar la actual |
 | ⌥clic · ⌘D · ⇧⌘L · ⌥⌘↑/↓ | Editor de archivos: varios cursores, como en VS Code (ver [uso](docs/uso.md#editar-archivos)) |
 | ⌥Z | Editor de archivos: ajustar líneas largas o no |
 | Arrastrar la barra de desplazamiento | Recorre el historial; un clic en el carril salta a ese punto |

@@ -86,4 +86,9 @@ struct TextFileCodecTests {
         #expect(
             TextFileCodec.encode(decoded.text, encoding: decoded.encoding, lineEnding: decoded.lineEnding) == data)
     }
+
+    @Test func pastedWindowsLineEndingsAreNotDoubled() {
+        let data = TextFileCodec.encode("a\r\nb\nc", encoding: .utf8(byteOrderMark: false), lineEnding: .crlf)
+        #expect(data == Data("a\r\nb\r\nc".utf8))
+    }
 }

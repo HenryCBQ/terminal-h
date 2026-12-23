@@ -215,7 +215,7 @@ public struct TableModel {
                 first == UInt8(ascii: "-") || first == UInt8(ascii: "+") || first == UInt8(ascii: ".")
                     || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(first)
             else { return nil }
-            if let value = Double(trimmed) { return value }
+            if let value = Double(trimmed) { return value.isFinite ? value : nil }
             let commas = trimmed.utf8.filter { $0 == UInt8(ascii: ",") }.count
             guard commas == 1, !trimmed.contains(".") else { return nil }
             return Double(trimmed.replacingOccurrences(of: ",", with: "."))

@@ -134,4 +134,13 @@ struct XLSXEditorTests {
             WorkbookPatcher.requestFullCalculation(xml)
                 == "<workbook><calcPr calcId=\"1\" fullCalcOnLoad=\"1\"/></workbook>")
     }
+
+    @Test func impossibleRowNumbersNeverCrash() throws {
+        for row in ["-9223372036854775808", "9223372036854775807", "0"] {
+            let original = book("<row r=\"\(row)\"><c><v>1</v></c></row>")
+            #expect(try XLSXWorkbook(data: original).sheets[0].rows == [["1"]])
+            let saved = try XLSXEditor.save([0: [["2"]]], into: original)
+            #expect(try XLSXWorkbook(data: saved).sheets[0].rows == [["2"]])
+        }
+    }
 }

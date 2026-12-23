@@ -64,6 +64,7 @@ public struct GitStatusSnapshot: Equatable, Sendable {
 
 public enum GitStatusProbe {
     static let timeout: TimeInterval = 3
+    private static let maximumLinkSize = 64 * 1024
     private static let candidates = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
     private static let developerDirectories = ["/Library/Developer/CommandLineTools", "/Applications/Xcode.app"]
 
@@ -98,7 +99,10 @@ public enum GitStatusProbe {
 
     public static func read(_ directory: String) -> Reading {
         guard let repository = repository(containing: directory) else { return .notARepository }
-        guard let git = executable(), let output = run(git, arguments: arguments(directory: directory)) else {
+        guard let git = executable(), let overrides = filterOverrides(git, directory: directory),
+            case .finished(status: 0, let output) = run(
+                git, arguments: overrides + arguments(directory: directory))
+        else {
             return .unavailable
         }
         return .snapshot(GitStatusSnapshot(repository: repository, changes: parse(output)))
@@ -109,6 +113,33 @@ public enum GitStatusProbe {
             "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-C", directory, "status", "--porcelain=v1",
             "-z", "--untracked-files=normal", "--ignore-submodules=dirty", "--", ".",
         ]
+    }
+
+    private static func filterOverrides(_ git: String, directory: String) -> [String]? {
+        let query = [
+            "-C", directory, "config", "--includes", "--show-scope", "--name-only", "-z", "--get-regexp",
+            #"^filter\..*\.(clean|smudge|process|required)$"#,
+        ]
+        switch run(git, arguments: query) {
+        case .finished(status: 0, let output): return filterOverrides(listing: output)
+        case .finished(status: 1, _): return []
+        default: return nil
+        }
+    }
+
+    static func filterOverrides(listing: Data) -> [String]? {
+        let fields = listing.split(separator: 0, omittingEmptySubsequences: false)
+            .map { String(decoding: $0, as: UTF8.self) }
+        var filters = Set<String>()
+        for index in stride(from: 0, to: fields.count - 1, by: 2)
+        where fields[index] == "local" || fields[index] == "worktree" {
+            let key = fields[index + 1]
+            guard let dot = key.lastIndex(of: "."), !key.contains("=") else { return nil }
+            filters.insert(String(key[..<dot]))
+        }
+        return filters.sorted().flatMap {
+            ["-c", "\($0).clean=", "-c", "\($0).process=", "-c", "\($0).required=false"]
+        }
     }
 
     static func parse(_ data: Data) -> [String: GitChange] {
@@ -150,21 +181,22 @@ public enum GitStatusProbe {
     }
 
     private static func linkedDirectory(from file: URL, base: URL) -> String? {
-        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max
+        guard size <= maximumLinkSize, let contents = try? String(contentsOf: file, encoding: .utf8) else {
+            return nil
+        }
         let line = contents.trimmingCharacters(in: .whitespacesAndNewlines)
         guard line.hasPrefix("gitdir: ") else { return nil }
         let path = String(line.dropFirst("gitdir: ".count))
         return path.hasPrefix("/") ? path : base.appendingPathComponent(path).standardizedFileURL.path
     }
 
-    private static func run(_ executable: String, arguments: [String]) -> Data? {
+    private static func run(_ executable: String, arguments: [String]) -> BoundedCommand.Outcome {
         let environment = [
             "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": NSHomeDirectory(),
         ]
-        let outcome = BoundedCommand.run(
+        return BoundedCommand.run(
             executable, arguments, environment: environment, until: Date().addingTimeInterval(timeout))
-        guard case .finished(status: 0, let output) = outcome else { return nil }
-        return output
     }
 }

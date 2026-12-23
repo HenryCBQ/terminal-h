@@ -35,6 +35,34 @@ public enum PromptText {
         return runs.trimmingWhitespace()
     }
 
+    public static func replacing(branch old: String, with new: String, in runs: [PromptRun]) -> [PromptRun] {
+        guard !old.isEmpty, !runs.contains(where: { lastWord(new, in: $0.text) != nil }),
+            let index = runs.lastIndex(where: { lastWord(old, in: $0.text) != nil }),
+            let range = lastWord(old, in: runs[index].text)
+        else { return runs }
+        var updated = runs
+        let run = runs[index]
+        updated[index] = PromptRun(
+            text: run.text.replacingCharacters(in: range, with: new), color: run.color, bold: run.bold, dim: run.dim)
+        return updated
+    }
+
+    private static func lastWord(_ word: String, in text: String) -> Range<String.Index>? {
+        var searched = text.startIndex..<text.endIndex
+        while let range = text.range(of: word, options: .backwards, range: searched) {
+            let startsWord =
+                range.lowerBound == text.startIndex || !isBranchPart(text[text.index(before: range.lowerBound)])
+            let endsWord = range.upperBound == text.endIndex || !isBranchPart(text[range.upperBound])
+            if startsWord, endsWord { return range }
+            searched = text.startIndex..<range.lowerBound
+        }
+        return nil
+    }
+
+    private static func isBranchPart(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || "-_/.".contains(character)
+    }
+
     public static func parse(_ text: String) -> [PromptRun] {
         let text = text.replacingOccurrences(of: "\r\n", with: "\n")
         var runs: [PromptRun] = []

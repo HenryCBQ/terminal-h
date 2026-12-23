@@ -23,10 +23,11 @@ final class SidebarTabBar: NSView {
         stack.spacing = Layout.spacing
         stack.translatesAutoresizingMaskIntoConstraints = false
         for section in SidebarSection.allCases {
-            let button = NSButton(
-                image: PanelStyle.symbol(section.symbolName, description: section.title, pointSize: Layout.symbolSize)
-                    ?? NSImage(),
-                target: self, action: #selector(tapped(_:)))
+            let button = HoverButton()
+            button.image = PanelStyle.symbol(
+                section.symbolName, description: section.title, pointSize: Layout.symbolSize)
+            button.target = self
+            button.action = #selector(tapped(_:))
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.toolTip = section.title
