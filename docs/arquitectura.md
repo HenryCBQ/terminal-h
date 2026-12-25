@@ -25,7 +25,7 @@ El motor, los paneles, los visores y las ventanas comparten además `InterfaceKi
 | `InterfaceKit`    | Ayudas de AppKit que usan varios módulos: colores, símbolos, fuentes, menús, teclas, tablas, avisos y portapapeles. No contiene comportamiento de la app | AppKit, Core |
 | `TerminalEngine`  | El motor. `TerminalSession` es una terminal sin vista: shell, PTY, libghostty-vt, cola de lectura y escritura, bloques. `VTSurfaceView` es solo la vista: la dibuja con CoreText al ritmo de la pantalla y traduce teclado, ratón, selección, enlaces, rutas, búsqueda e IME | AppKit, CoreText, GhosttyVt, Pty, SystemProbe, InterfaceKit, Core |
 | `TerminalPanels`  | La barra lateral: explorador, salud del sistema, procesos y apps. No conoce el motor: recibe lo que muestra ya resuelto | AppKit, InterfaceKit, Core, SystemProbe |
-| `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV, XLSX, imágenes y PDF     | AppKit, PDFKit, InterfaceKit, Core, DataFormats |
+| `TerminalViewers` | El visor de archivos (`FileViewerController`): código, JSON, Markdown, CSV y XLSX; y a dónde va lo que no se muestra (`FileRoute`) | AppKit, InterfaceKit, Core, DataFormats |
 | `TerminalUI`      | Ventanas, pestañas propias, barra de estado, paneles divididos, editor de comandos, barra de búsqueda, el aviso al cerrar y la paleta | AppKit, InterfaceKit, Core, Engine, Panels, Viewers, SystemProbe |
 | `TerminalH`       | El ejecutable: conecta las piezas, construye el menú a partir de `AppCommand` y abre los archivos de `th` | Todos                          |
 

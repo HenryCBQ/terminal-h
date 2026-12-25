@@ -104,9 +104,9 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## ⌘-click on a file path opens a viewer, not Finder
 
-- **Decision:** `VTLinkPolicy.file` (for `file://` links and plain paths found by `VTPathDetector`) asks the delegate to open the file; `TerminalUI` opens it in a new tab holding a `FileViewerPane`, or focuses the tab where it is already open (paths compared after resolving symlinks); a folder opens a new terminal tab. Paths resolve against the terminal's working directory and must exist.
+- **Decision:** `VTLinkPolicy.file` (for `file://` links and plain paths found by `VTPathDetector`) asks the delegate to open the file; for text, tables and workbooks `TerminalUI` opens it in a new tab holding a `FileViewerPane`, or focuses the tab where it is already open (paths compared after resolving symlinks); a folder opens a new terminal tab. Paths resolve against the terminal's working directory and must exist.
 - **Why:** reading a file the terminal just mentioned (an error at `src/app.swift:42`, a CSV a script wrote) is the common case; Finder was a detour. Opening a viewer runs nothing.
-- **Consequence:** the viewer never executes a file. `.app` bundles and other packages are folders, so they open a terminal tab; the viewer's binary screen offers «Mostrar en Finder» for executables.
+- **Consequence:** the viewer never executes a file. `.app` bundles and other packages are folders, so they open a terminal tab; executables are revealed in Finder.
 
 ## Tabs are drawn by the app, not by macOS
 
@@ -144,7 +144,7 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 ## Default font size 14, zoom of the chrome
 
 - `fontSize` defaults to 14; the command editor uses `fontSize + 1`. ⌘+/⌘- scale every chrome element through `AppTheme.scale`; the sidebar follows at 60 % (`AppTheme.sidebarScale`) and is rebuilt 0.35 s after the last zoom step, because it grew out of proportion and rebuilding it on every step made zoom stutter.
-- With a file viewer active, ⌘+/⌘-/⌘0 zoom the document instead (`FileViewerController.zoom`); a viewer with nothing to zoom hands them back to the app. Text zoom (code, Markdown, tables) multiplies the app font and is remembered; images and PDFs start fitted. Pinch follows the same path. The user found viewers stuck at a fixed size.
+- With a file viewer active, ⌘+/⌘-/⌘0 zoom the document instead (`FileViewerController.zoom`); a viewer with nothing to zoom hands them back to the app. Text zoom (code, Markdown, tables) multiplies the app font and is remembered. Pinch follows the same path. The user found viewers stuck at a fixed size.
 - The terminal cell is 1.12 times the font height (`VTFont.lineSpacing`), and box drawing fills the cell, so frames stay joined. The user found the interface uncomfortable and the text cramped; do not go back to the bare font height to gain rows.
 
 ## Folder sizes in the explorer
@@ -210,12 +210,18 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 ## The viewer never runs a file
 
-- **Decision:** on the binary-file screen, bundles, files with the execute bit, Mach-O headers, `#!` scripts and launcher extensions (`.command`, `.pkg`, `.workflow`…) get «Mostrar en Finder» instead of «Abrir con la app predeterminada».
+- **Decision:** `LaunchSafety` reveals in Finder, instead of opening, bundles, files with the execute bit, Mach-O headers, `#!` scripts, launcher extensions (`.command`, `.pkg`, `.workflow`…) and Finder aliases. It judges the target of a symlink, not its name. The execute bit alone does not block an image or a PDF: exFAT and similar volumes set it on every file.
 - **Why:** opening an extension-less executable with its default app runs it in Terminal.
+
+## Only text and workbooks have a viewer
+
+- **Decision:** `FileRoute`, called from `WorkspaceWindowController.openFile` (the one path every way of opening a file takes), keeps text, code, JSON, Markdown, CSV and XLSX in the app and sends the rest to the user's default app, without a tab. Archives and disk images are revealed in Finder. A type with no app, or whose default app is terminal-h itself (opening it would loop), shows the message screen. SVG opens as code. The explorer's space bar shows Quick Look (`FilePreview`); on a folder of the tree it still expands and collapses.
+- **Why:** the user asked for it, to lean on macOS. Removing the image and PDF viewers barely changes the binary (13 KB net, with Quick Look added) and nothing at startup; the gain is that a large PDF or image no longer lives in the app's memory, and a malformed one cannot take the terminals down.
+- **Consequence:** do not add a viewer for a type macOS already opens. Respect the default app rather than forcing Preview. Routing reads 8 KB on the main thread, so it never reads a pipe, a file not yet downloaded from iCloud or one on a network volume; those are routed by extension. `QLPreviewPanel.dataSource` is not weak: `FilePreview` must clear it when it goes away.
 
 ## Untrusted files have budgets
 
-- **Decision:** a ZIP/XLSX gets a 512 MB decompression budget for everything it inflates, streamed in 64 KB chunks and checked against the declared sizes; a sheet stops at 4 million cells; images are downsampled from their header (4 096 px in the viewer, 1 520 px in Markdown).
+- **Decision:** a ZIP/XLSX gets a 512 MB decompression budget for everything it inflates, streamed in 64 KB chunks and checked against the declared sizes; a sheet stops at 4 million cells; images in Markdown are downsampled from their header to 1 520 px.
 - **Why:** a few hundred KB of crafted file could otherwise ask for gigabytes, and a crash takes every terminal tab with it.
 
 ## Sidebar sections catch up when they become visible again

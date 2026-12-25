@@ -17,7 +17,7 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 | pane        | Anything placed in the pane tree, conforming to `WorkspacePane` (title, working directory, running process, shell activity, focus, terminate, theme). `TerminalPane` wraps a surface, its input editor and its find bar; `FileViewerPane` wraps a viewer |
 | activity    | `ShellActivity`: whether the shell is at its prompt, what runs, how the last command ended. Derived from OSC 133 blocks; drives the tab icon and dot, the status bar and the input editor |
 | input editor | `CommandInputView`: a native text view under the terminal, shown only while the shell is at its prompt with shell integration on. It is the only input while shown: the surface hides its cursor (`inputEditorActive`) and redirects keys and clicks to it. Submits through `TerminalSurface.execute`. Shows the user's own prompt, rendered by the hooks in `Resources/shell/{zsh,bash,fish}` into a per-session temp file, above the text; the grid keeps only `❯ ` (zsh, fish, bash ≥ 4.4) |
-| viewer      | `FileViewerController` in `TerminalViewers`: code, JSON, Markdown (links to other files open them), CSV and XLSX (both editable), images, PDF. Opened by ⌘click on a path, `th file`, ⌘O or the explorer. An unedited one is a preview: the next file takes its tab unless opened with ⌘click |
+| viewer      | `FileViewerController` in `TerminalViewers`: code, JSON, Markdown (links to other files open them), CSV and XLSX (both editable). Every other type leaves the app through `FileRoute`. Opened by ⌘click on a path, `th file`, ⌘O or the explorer. An unedited one is a preview: the next file takes its tab unless opened with ⌘click |
 | sidebar     | The collapsible left column of a workspace (⌘B), built on first use: files, system, processes, apps. Views live in `TerminalPanels`; nothing is sampled while it is hidden |
 | workspace   | `WorkspaceWindowController`: one window with its own tabs (`WorkspaceTab`, drawn by `TabBarView`), each a tree of panes split with `PaneContainer`. Native macOS window tabs are disabled |
 | theme       | A `ThemePalette` from `ThemePalette.all`, applied app-wide by `AppTheme.apply` and pushed to the engine |
@@ -36,8 +36,8 @@ One person, a Spanish speaker, on two personally owned Macs (Apple Silicon). The
 - **Killing a process always asks first.** The process list's terminate and force-quit actions confirm.
 - **Nothing waits on the shell.** PTY writes are non-blocking and queued; neither the main thread nor the io queue ever blocks on a program that does not read.
 - **Closing never silently kills work.** Closing a pane, a window or the app asks first when a program other than the idle shell holds the terminal (`CloseWarning`).
-- **⌘-click opens only `http`, `https` and `mailto` outside the app.** `file://` links and plain paths open in a viewer tab (a folder in a new terminal tab); anything else beeps (`VTLinkPolicy`).
-- **The viewer never runs a file.** Executables, scripts and bundles get «Mostrar en Finder», not «Abrir».
+- **⌘-click hands only `http`, `https` and `mailto` URLs to the system.** `file://` links and plain paths go through `FileRoute`: text and workbooks open in a viewer tab, other documents in their default app (a folder in a new terminal tab); anything else beeps (`VTLinkPolicy`).
+- **Opening a file never runs it.** Executables, installers, bundles and Finder aliases are revealed in Finder, never opened; archives and disk images too, because opening them unpacks or mounts them.
 
 ## Module map
 
@@ -51,7 +51,7 @@ SystemProbe     Darwin + IOKit. Processes, ports (TCP/UDP), traffic (nettop), CP
 DataFormats     Foundation + Compression. ZIP and XLSX: read with budgets, patch-on-save.
 TerminalEngine  AppKit + CoreText + libghostty-vt + TerminalPty + SystemProbe. TerminalSession (no AppKit), shell launch, parser state, our renderer, input, links, paste safety, command blocks.
 TerminalPanels  AppKit. Sidebar views, fed plain values; never sees the engine.
-TerminalViewers AppKit + PDFKit. File viewers behind FileViewerController; never sees the engine.
+TerminalViewers AppKit. File viewers behind FileViewerController, and FileRoute (viewer, default app or Finder); never sees the engine.
 TerminalUI      AppKit. Windows, panes (WorkspacePane), splits, the sidebar, close confirmation, the palette. Talks to the engine through TerminalSurface.
 TerminalH       Executable. Composition root: wires modules, builds the menu from AppCommand.
 ```

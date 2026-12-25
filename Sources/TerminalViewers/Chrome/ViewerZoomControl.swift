@@ -11,7 +11,6 @@ final class ViewerZoomControl: NSStackView {
     var onZoom: ((ViewerZoomStep) -> Void)?
 
     private let valueButton = NSPopUpButton(frame: .zero, pullsDown: true)
-    private var mode = ViewerZoomMode.none
 
     init() {
         super.init(frame: .zero)
@@ -26,17 +25,15 @@ final class ViewerZoomControl: NSStackView {
         let more = step("plus", ViewerCopy.zoomIn, #selector(zoomIn))
         [less, valueButton, more].forEach(addArrangedSubview)
         setHuggingPriority(.required, for: .horizontal)
+        buildMenu()
         isHidden = true
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func update(mode newMode: ViewerZoomMode, scale: CGFloat) {
-        isHidden = newMode == .none
-        if newMode != mode || valueButton.numberOfItems == 0 {
-            mode = newMode
-            rebuildMenu()
-        }
+    func update(scale: CGFloat?) {
+        isHidden = scale == nil
+        guard let scale else { return }
         valueButton.item(at: 0)?.title = ViewerCopy.zoomPercent(scale)
     }
 
@@ -50,10 +47,9 @@ final class ViewerZoomControl: NSStackView {
         return button
     }
 
-    private func rebuildMenu() {
-        valueButton.removeAllItems()
+    private func buildMenu() {
         valueButton.addItem(withTitle: "")
-        add(mode == .fitted ? ViewerCopy.zoomToFit : ViewerCopy.normalSize, step: .reset)
+        add(ViewerCopy.normalSize, step: .reset)
         valueButton.menu?.addItem(.separator())
         for preset in ViewerZoom.presets { add(ViewerCopy.zoomPercent(preset), step: .scale(preset)) }
     }

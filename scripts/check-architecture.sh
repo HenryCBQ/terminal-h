@@ -34,7 +34,7 @@ forbid Sources/TerminalPanels "SwiftUI|WebKit|GhosttyVt|TerminalPty|TerminalEngi
     "TerminalPanels must only depend on AppKit, InterfaceKit, TerminalCore and SystemProbe"
 forbid Sources/TerminalViewers \
     "SwiftUI|WebKit|GhosttyVt|TerminalPty|SystemProbe|TerminalEngine|TerminalPanels|TerminalUI" \
-    "TerminalViewers must only depend on AppKit, PDFKit, InterfaceKit, TerminalCore and DataFormats"
+    "TerminalViewers must only depend on AppKit, InterfaceKit, TerminalCore and DataFormats"
 forbid Sources/TerminalUI "WebKit|GhosttyVt|TerminalPty|SwiftUI" "Only TerminalEngine may import libghostty-vt or the PTY"
 forbid Sources/TerminalH "GhosttyVt|TerminalPty" "Only TerminalEngine may import libghostty-vt or the PTY"
 

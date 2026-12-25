@@ -1,6 +1,7 @@
 import AppKit
 import TerminalCore
 import TerminalEngine
+import TerminalViewers
 import Testing
 
 @testable import TerminalUI
@@ -9,6 +10,7 @@ import Testing
 struct WorkspaceTabsTests {
     private let folder: TemporaryFolder
     private let controller: WorkspaceWindowController
+    private let external = ExternalRecorder()
 
     init() throws {
         _ = NSApplication.shared
@@ -16,9 +18,11 @@ struct WorkspaceTabsTests {
         var config = AppConfig.defaults
         config.shell = "/bin/cat"
         config.shellIntegration = false
+        let services = WorkspaceServices(config: config)
+        services.externalFiles = external.files
         controller = WorkspaceWindowController(
             engine: TerminalEngine(config: config, resourcesDirectory: nil, palette: .midnight),
-            services: WorkspaceServices(config: config), workingDirectory: folder.url.path)
+            services: services, workingDirectory: folder.url.path)
     }
 
     private var openFiles: [String?] {
@@ -74,6 +78,25 @@ struct WorkspaceTabsTests {
         #expect(try !viewer(at: 1).isPreview)
     }
 
+    @Test func anImageGoesToItsAppWithoutATab() throws {
+        defer { finish() }
+        controller.openFile(try folder.write("a", to: "a.txt"))
+        let photo = try folder.write("x", to: "foto.png")
+        controller.openFile(photo)
+        controller.openFile(photo, inNewTab: true)
+        #expect(external.opened == [photo, photo])
+        #expect(openFiles == [nil, "a.txt"])
+    }
+
+    @Test func anArchiveIsShownInFinder() throws {
+        defer { finish() }
+        let archive = try folder.write("PK\u{0}", to: "a.zip")
+        controller.openFile(archive)
+        #expect(external.revealed == [archive])
+        #expect(external.opened.isEmpty)
+        #expect(openFiles == [nil])
+    }
+
     @Test func duplicatingATerminalKeepsItsFolder() throws {
         defer { finish() }
         controller.duplicateCurrentTab()
@@ -101,5 +124,16 @@ struct WorkspaceTabsTests {
         controller.duplicateCurrentTab()
         #expect(openFiles == [nil, "a.txt", "a.txt"])
         #expect(try !viewer(at: 2).isPreview)
+    }
+}
+
+private final class ExternalRecorder {
+    private(set) var opened: [URL] = []
+    private(set) var revealed: [URL] = []
+
+    var files: ExternalFiles {
+        ExternalFiles(
+            defaultApp: { _ in URL(fileURLWithPath: "/System/Applications/Preview.app") },
+            open: { [weak self] in self?.opened.append($0) }, reveal: { [weak self] in self?.revealed.append($0) })
     }
 }

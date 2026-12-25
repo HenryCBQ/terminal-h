@@ -69,7 +69,7 @@ final class TextDocumentViewer: NSObject, ViewerContent {
 
     var isEditable: Bool { !isTruncated }
 
-    var zoomMode: ViewerZoomMode { .text }
+    var zoomsText: Bool { true }
 
     var focusView: NSView? { markdown?.focusView ?? json?.focusView ?? editor.textView }
 

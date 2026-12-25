@@ -7,8 +7,6 @@ enum FileContentLoader {
         case missing
         case text(ViewerKind, DecodedText, FileLoadPlan, fileSize: Int64)
         case table(TableSource, FileLoadPlan, fileSize: Int64)
-        case image(DecodedImage)
-        case pdf
         case binary(size: Int64)
         case failure(title: String, detail: String, kind: String)
     }
@@ -35,15 +33,7 @@ enum FileContentLoader {
             } catch {
                 return .failure(title: ViewerCopy.unreadableTitle, detail: error.localizedDescription, kind: "—")
             }
-        case .image:
-            if let decoded = ImageViewer.decode(url) { return .image(decoded) }
-            if url.pathExtension.lowercased() == "svg" {
-                return prepareText(url, kind: .text(.xml), plan: plan, fileSize: stamp.size)
-            }
-            return .failure(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.imageErrorDetail, kind: "Imagen")
-        case .pdf:
-            return .pdf
-        case .binary:
+        case .external, .binary:
             return .binary(size: stamp.size)
         }
     }

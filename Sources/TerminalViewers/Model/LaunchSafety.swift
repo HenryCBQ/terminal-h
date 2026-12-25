@@ -11,23 +11,18 @@ enum LaunchSafety {
     ]
     static let shebang: [UInt8] = [UInt8(ascii: "#"), UInt8(ascii: "!")]
 
-    static func mustRevealInsteadOfOpening(_ url: URL) -> Bool {
-        if launchingExtensions.contains(url.pathExtension.lowercased()) { return true }
-        let fresh = URL(fileURLWithPath: url.path)
-        if (try? fresh.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return true }
+    static func mustRevealInsteadOfOpening(_ link: URL, readingHeader: Bool = true) -> Bool {
+        let url = URL(fileURLWithPath: link.resolvingSymlinksInPath().path)
+        let fileExtension = url.pathExtension.lowercased()
+        if launchingExtensions.contains(fileExtension) { return true }
+        let values = try? url.resourceValues(forKeys: [.isPackageKey, .isAliasFileKey])
+        if values?.isPackage == true || values?.isAliasFile == true { return true }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return false }
         if isDirectory.boolValue { return false }
-        if FileManager.default.isExecutableFile(atPath: url.path) { return true }
-        return startsLikeAProgram(header(of: url))
-    }
-
-    static func open(_ url: URL) {
-        if mustRevealInsteadOfOpening(url) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } else {
-            NSWorkspace.shared.open(url)
-        }
+        if readingHeader, startsLikeAProgram(header(of: url)) { return true }
+        guard !ViewerKind.passiveExtensions.contains(fileExtension) else { return false }
+        return FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     static func startsLikeAProgram(_ header: Data) -> Bool {

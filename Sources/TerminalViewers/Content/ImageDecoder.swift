@@ -6,7 +6,6 @@ struct DecodedImage {
 }
 
 enum ImageDecoder {
-    static let viewerMaximumPixelSize = 4096
     static let screenPointsPerInch: CGFloat = 72
 
     static func pixelSize(of url: URL) -> NSSize? {

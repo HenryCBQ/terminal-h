@@ -1,9 +1,11 @@
 import AppKit
 import TerminalCore
+import TerminalViewers
 
 public final class WorkspaceServices {
     public var config: AppConfig
     public let history = CommandHistory()
+    var externalFiles = ExternalFiles.system
 
     public init(config: AppConfig) {
         self.config = config

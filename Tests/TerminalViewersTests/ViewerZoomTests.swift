@@ -1,5 +1,4 @@
 import AppKit
-import PDFKit
 import TerminalCore
 import Testing
 
@@ -53,27 +52,6 @@ struct ViewerZoomTests {
         #expect(first(NSTextView.self, in: next.view)?.font?.pointSize == 30)
         #expect(next.zoom(.reset))
         #expect(first(NSTextView.self, in: next.view)?.font?.pointSize == 15)
-    }
-
-    @Test func aPDFOpensFittedAndZoomsBothWays() async throws {
-        let document = PDFDocument()
-        let page = try #require(
-            PDFPage(image: NSImage(size: NSSize(width: 300, height: 400), flipped: false) { _ in true }))
-        document.insert(page, at: 0)
-        let file = folder.url.appendingPathComponent("a.pdf")
-        #expect(document.write(to: file))
-        let controller = try await open(file, defaults: try defaults())
-        let pdf = try #require(first(PDFView.self, in: controller.view))
-        #expect(pdf.autoScales)
-        #expect(controller.zoom(.scale(1)))
-        #expect(pdf.scaleFactor == 1)
-        controller.zoom(.zoomIn)
-        #expect(pdf.scaleFactor == 1.25)
-        controller.zoom(.zoomOut)
-        controller.zoom(.zoomOut)
-        #expect(abs(pdf.scaleFactor - 0.8) < 0.001)
-        controller.zoom(.reset)
-        #expect(pdf.autoScales)
     }
 
     @Test func filesThatCannotBeShownLeaveZoomToTheApp() async throws {

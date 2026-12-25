@@ -9,6 +9,7 @@ enum FilesPanelCopy {
     static let unreadable = "No se puede leer esta carpeta"
     static let open = "Abrir"
     static let openInNewTab = "Abrir en otra pestaña"
+    static let quickLook = "Vista rápida"
     static let openDefault = "Abrir con la app predeterminada"
     static let reveal = "Mostrar en Finder"
     static let copyPath = "Copiar ruta"

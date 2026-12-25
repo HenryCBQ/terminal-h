@@ -46,7 +46,7 @@ extension FilesPanelController {
             if node.isExpandable, searchResults == nil {
                 if outline.isItemExpanded(node) { outline.collapseItem(node) } else { outline.expandItem(node) }
             } else {
-                open(node)
+                togglePreview()
             }
         case (KeyCode.escape, []):
             guard search.isSearching else { return false }
@@ -81,6 +81,7 @@ extension FilesPanelController: NSMenuDelegate {
         if node.isDocument {
             menu.add(FilesPanelCopy.openInNewTab) { [weak self] in self?.openInNewTab(node) }
         }
+        menu.add(FilesPanelCopy.quickLook) { [weak self] in self?.showPreview(of: node) }
         menu.add(FilesPanelCopy.openDefault) { NSWorkspace.shared.open(node.url) }
         menu.add(FilesPanelCopy.reveal) { NSWorkspace.shared.activateFileViewerSelecting([node.url]) }
         menu.add(FilesPanelCopy.copyPath) { NSPasteboard.general.put(node.url.path) }

@@ -110,7 +110,7 @@ final class ViewerHeaderBar: NSView {
 
     @objc private func openWithDefaultApp() {
         guard let fileURL else { return }
-        LaunchSafety.open(fileURL)
+        ExternalFiles.system.openSafely(fileURL)
     }
 
     func setDirty(_ dirty: Bool) {

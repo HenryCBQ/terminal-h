@@ -32,8 +32,8 @@ final class MessageViewer: NSObject, ViewerContent {
         detailLabel.alignment = .center
         detailLabel.preferredMaxLayoutWidth = Layout.maximumWidth
         let buttonTitle =
-            LaunchSafety.mustRevealInsteadOfOpening(url)
-            ? ViewerCopy.revealInFinder : ViewerCopy.openWithDefaultApp
+            ExternalFiles.system.canOpen(url)
+            ? ViewerCopy.openWithDefaultApp : ViewerCopy.revealInFinder
         let button = NSButton(title: buttonTitle, target: self, action: #selector(openExternally))
         button.bezelStyle = .push
         let stack = NSStackView(views: [icon, titleLabel, detailLabel, button])
@@ -64,6 +64,6 @@ final class MessageViewer: NSObject, ViewerContent {
     }
 
     @objc private func openExternally() {
-        LaunchSafety.open(url)
+        ExternalFiles.system.openSafely(url)
     }
 }

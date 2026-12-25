@@ -28,6 +28,7 @@ extension WorkspaceWindowController {
             open.focus()
             return
         }
+        if FileRoute.send(url, using: services.externalFiles) { return }
         let viewer = makeViewerPane(url: url, line: line, isPreview: !inNewTab)
         guard !inNewTab, let (tab, replaceable) = replaceableViewer() else {
             insertTab(with: viewer)

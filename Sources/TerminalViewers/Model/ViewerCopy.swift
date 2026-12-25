@@ -11,8 +11,6 @@ enum ViewerCopy {
     static let saveAsUTF8 = "Guardar en UTF-8"
     static let unreadableTitle = "No se pudo abrir el archivo"
     static let spreadsheetErrorTitle = "No se pudo leer la hoja de cálculo"
-    static let imageErrorDetail = "El formato de la imagen no es compatible."
-    static let pdfErrorDetail = "El PDF está dañado o protegido."
     static let diskChanged = "El archivo cambió en el disco"
     static let diskDeleted = "El archivo ya no está en el disco. ⌘S lo vuelve a crear."
     static let reload = "Recargar"
@@ -53,20 +51,10 @@ enum ViewerCopy {
     static let zoomIn = "Acercar (⌘+)"
     static let zoomOut = "Alejar (⌘−)"
     static let zoomLevel = "Nivel de zoom"
-    static let zoomToFit = "Ajustar a la ventana"
     static let normalSize = "Tamaño normal"
-    static let pdfSearchPlaceholder = "Buscar en el PDF"
 
     static func zoomPercent(_ magnification: CGFloat) -> String {
         "\(Int((magnification * 100).rounded())) %"
-    }
-
-    static func pdfPage(_ page: Int, of total: Int) -> String {
-        "Pág. \(CountFormat.grouped(page)) de \(CountFormat.grouped(total))"
-    }
-
-    static func pdfMatches(_ current: Int, of total: Int) -> String {
-        total == 0 ? "Sin resultados" : "\(CountFormat.grouped(current)) de \(CountFormat.grouped(total))"
     }
 
     static func goToLineHint(lineCount: Int) -> String {
@@ -121,14 +109,6 @@ enum ViewerCopy {
     static func rowCount(visible: Int, total: Int) -> String {
         guard visible != total else { return CountFormat.counted(total, singular: "fila", plural: "filas") }
         return "\(CountFormat.grouped(visible)) de \(CountFormat.grouped(total))"
-    }
-
-    static func pdfDescription(pages: Int) -> String {
-        "PDF · \(CountFormat.counted(pages, singular: "página", plural: "páginas"))"
-    }
-
-    static func imageDescription(width: Int, height: Int) -> String {
-        "Imagen · \(width) × \(height)"
     }
 
     static func binaryDescription(size: Int64) -> String {

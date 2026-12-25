@@ -8,9 +8,9 @@ struct ViewerKindTests {
     private let text = Data("hola\nmundo\n".utf8)
 
     @Test func picksViewersByExtension() {
-        #expect(ViewerKind.detect(fileName: "foto.PNG", sample: Data()) == .image)
-        #expect(ViewerKind.detect(fileName: "logo.svg", sample: text) == .image)
-        #expect(ViewerKind.detect(fileName: "manual.pdf", sample: Data([0x25, 0x50])) == .pdf)
+        #expect(ViewerKind.detect(fileName: "foto.PNG", sample: Data()) == .external)
+        #expect(ViewerKind.detect(fileName: "logo.svg", sample: text) == .text(.xml))
+        #expect(ViewerKind.detect(fileName: "manual.pdf", sample: Data([0x25, 0x50])) == .external)
         #expect(ViewerKind.detect(fileName: "datos.xlsx", sample: Data([0x50, 0x4B, 0, 0])) == .spreadsheet)
         #expect(ViewerKind.detect(fileName: "datos.csv", sample: text) == .table(delimiter: nil))
         #expect(ViewerKind.detect(fileName: "datos.tsv", sample: text) == .table(delimiter: "\t"))
@@ -59,7 +59,7 @@ struct ViewerKindTests {
         let large = FileLoadPlan.largeFileThreshold + 1
         #expect(FileLoadPlan.plan(fileSize: large, kind: .text(.plain)).isTruncated)
         #expect(FileLoadPlan.plan(fileSize: large, kind: .table(delimiter: nil)).isTruncated)
-        #expect(!FileLoadPlan.plan(fileSize: large, kind: .pdf).isTruncated)
+        #expect(!FileLoadPlan.plan(fileSize: large, kind: .external).isTruncated)
         #expect(!FileLoadPlan.plan(fileSize: large, kind: .spreadsheet).isTruncated)
     }
 

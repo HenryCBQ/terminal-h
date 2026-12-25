@@ -186,24 +186,18 @@ public final class FileViewerController: NSViewController, ViewerHost {
     public func zoom(_ step: ViewerZoomStep) -> Bool {
         _ = view
         guard let content else { return true }
-        switch content.zoomMode {
-        case .none:
-            return content is LoadingViewer
-        case .fitted:
-            content.zoom(step)
-        case .text:
-            let scale = ViewerZoom.textScale(after: step, from: textZoom)
-            guard scale != textZoom else { return true }
-            textZoom = scale
-            defaults.set(Double(scale), forKey: ViewerZoom.textDefaultsKey)
-            refreshFont()
-        }
-        zoomDidChange()
+        guard content.zoomsText else { return content is LoadingViewer }
+        let scale = ViewerZoom.textScale(after: step, from: textZoom)
+        guard scale != textZoom else { return true }
+        textZoom = scale
+        defaults.set(Double(scale), forKey: ViewerZoom.textDefaultsKey)
+        refreshFont()
+        updateZoomControl()
         return true
     }
 
     public override func magnify(with event: NSEvent) {
-        guard content?.zoomMode == .text else { return super.magnify(with: event) }
+        guard content?.zoomsText == true else { return super.magnify(with: event) }
         if event.phase == .began { pinchRemainder = 0 }
         pinchRemainder += event.magnification
         guard abs(pinchRemainder) >= Layout.pinchPerTextStep else { return }
@@ -211,10 +205,8 @@ public final class FileViewerController: NSViewController, ViewerHost {
         pinchRemainder = 0
     }
 
-    func zoomDidChange() {
-        guard let content else { return }
-        header.zoomControl.update(
-            mode: content.zoomMode, scale: content.zoomMode == .text ? textZoom : content.zoomScale)
+    private func updateZoomControl() {
+        header.zoomControl.update(scale: content?.zoomsText == true ? textZoom : nil)
     }
 
     private static func scaled(_ font: NSFont, by scale: CGFloat) -> NSFont {
@@ -301,14 +293,6 @@ public final class FileViewerController: NSViewController, ViewerHost {
                     documentURL: url))
         case .table(let source, _, _):
             install(TableViewer(source: source, theme: theme, host: self))
-        case .image(let decoded):
-            install(ImageViewer(decoded: decoded, theme: theme, host: self))
-        case .pdf:
-            if let viewer = PDFViewer(url: url, theme: theme, host: self) {
-                install(viewer)
-            } else {
-                install(message(title: ViewerCopy.unreadableTitle, detail: ViewerCopy.pdfErrorDetail, kind: "PDF"))
-            }
         case .binary(let size):
             install(
                 message(
@@ -329,7 +313,7 @@ public final class FileViewerController: NSViewController, ViewerHost {
         content = newContent
         ViewerControls.fill(contentContainer, with: newContent.view)
         header.setAccessories(newContent.accessoryViews)
-        zoomDidChange()
+        updateZoomControl()
         contentStateDidChange()
         guard !(newContent is LoadingViewer) else { return }
         if let line = pendingReveal {

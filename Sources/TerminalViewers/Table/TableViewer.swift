@@ -121,7 +121,7 @@ final class TableViewer: NSObject, ViewerContent {
         tableView.select(row: displayRow)
     }
 
-    var zoomMode: ViewerZoomMode { .text }
+    var zoomsText: Bool { true }
 
     func apply(theme: ViewerTheme) {
         let oldSize = self.theme.font.pointSize

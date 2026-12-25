@@ -33,6 +33,21 @@ struct FilesPanelControllerTests {
         #expect(outline.numberOfRows == 2)
     }
 
+    @Test func quickLookFollowsTheSelectedFile() async throws {
+        let tree = try makeTree()
+        defer { try? FileManager.default.removeItem(at: tree) }
+        let panel = makePanel()
+        panel.update(context(tree.appendingPathComponent("app/src"), pane: 1))
+        panel.setActive(true)
+        let deadline = Date().addingTimeInterval(5)
+        while panel.outline.numberOfRows < 1 && Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(panel.preview.numberOfPreviewItems(in: nil) == 0)
+        panel.outline.selectRowIndexes([0], byExtendingSelection: false)
+        #expect(panel.preview.numberOfPreviewItems(in: nil) == 1)
+        let item = try #require(panel.preview.previewPanel(nil, previewItemAt: 0) as? URL)
+        #expect(item.lastPathComponent == "main.swift")
+    }
+
     private func makeTree() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(

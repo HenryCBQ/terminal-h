@@ -5,7 +5,6 @@ typealias ViewerReload = () throws -> () -> Void
 
 protocol ViewerHost: AnyObject {
     func contentStateDidChange()
-    func zoomDidChange()
     func setBanner(_ model: BannerModel?, slot: BannerSlot)
     func reloadFromDisk()
     func saveRequested()
@@ -27,9 +26,7 @@ protocol ViewerContent: AnyObject {
     func reveal(anchor: String)
     func apply(theme: ViewerTheme)
     func performFind(_ action: NSTextFinder.Action) -> Bool
-    var zoomMode: ViewerZoomMode { get }
-    var zoomScale: CGFloat { get }
-    func zoom(_ step: ViewerZoomStep)
+    var zoomsText: Bool { get }
 }
 
 extension ViewerContent {
@@ -41,9 +38,7 @@ extension ViewerContent {
     func useUTF8Encoding() {}
     func reveal(line: Int?) {}
     func reveal(anchor: String) {}
-    var zoomMode: ViewerZoomMode { .none }
-    var zoomScale: CGFloat { 1 }
-    func zoom(_ step: ViewerZoomStep) {}
+    var zoomsText: Bool { false }
 
     func performFind(_ action: NSTextFinder.Action) -> Bool {
         guard let textView = focusView as? NSTextView else { return false }

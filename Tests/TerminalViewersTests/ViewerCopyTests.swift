@@ -40,8 +40,6 @@ struct ViewerCopyTests {
         #expect(
             ViewerCopy.jsonError(JSONIssue(line: 4, column: 2, message: "falta una coma"))
                 == "Error en la línea 4, columna 2: falta una coma")
-        #expect(ViewerCopy.pdfDescription(pages: 12) == "PDF · 12 páginas")
-        #expect(ViewerCopy.imageDescription(width: 1920, height: 1080) == "Imagen · 1920 × 1080")
         #expect(ViewerCopy.rowCount(visible: 5, total: 5) == "5 filas")
     }
 }

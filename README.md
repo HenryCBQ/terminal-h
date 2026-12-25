@@ -37,7 +37,8 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 - Integración de shell (zsh, fish y bash de Homebrew): clic para mover el cursor, título y directorio actual.
 - Editor de comandos al estilo de un editor del Mac: selección con ratón y ⇧, ⌘Z, varias líneas, colores, sugerencias del historial, ⇥ para completar y ⌃R para buscar en el historial. Tu prompt (Starship o el que uses) se ve encima del editor, y la salida queda limpia, con solo `❯` delante de cada comando (zsh, fish y bash de Homebrew).
 - Pestañas propias con el icono del programa y su estado, barra de estado con carpeta, rama de git y resultado del último comando, y cinco temas (uno claro).
-- Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV y XLSX editables, imágenes y PDF; los enlaces entre archivos Markdown se siguen. Usan todo el ancho y todos tienen zoom. Abrir otro archivo reutiliza la pestaña si no lo has editado; ⌘clic en la barra lateral lo abre aparte.
+- Visor de archivos en pestañas: código con colores, JSON, Markdown (con tablas), CSV y XLSX editables; los enlaces entre archivos Markdown se siguen. Usan todo el ancho y todos tienen zoom. Abrir otro archivo reutiliza la pestaña si no lo has editado; ⌘clic en la barra lateral lo abre aparte.
+- Imágenes, PDF, vídeo y demás se abren con su app de macOS; la barra espaciadora en el explorador los enseña con Vista Rápida, sin salir de la terminal.
 - Barra lateral con explorador de archivos (estado de git, peso de archivos y carpetas, ocultos, discos), salud del sistema (CPU, GPU, memoria, discos, red), procesos agrupados por app con colores de uso, puertos TCP y UDP y red, y apps instaladas.
 - Uso diario explicado en [docs/uso.md](docs/uso.md).
 
@@ -55,6 +56,7 @@ Detalles y problemas comunes: [docs/setup/instalacion.md](docs/setup/instalacion
 | ⌘W | Cerrar panel (pregunta si hay un programa en marcha o cambios sin guardar) |
 | ⌘F · ⌘G / ⇧⌘G | Buscar en la salida o en el archivo abierto · siguiente / anterior |
 | ⇧⌘O | Buscar archivos por nombre en la carpeta (barra lateral) |
+| espacio (en el explorador) | Vista Rápida del archivo seleccionado |
 | ⌃R o ⇧⌘H | Historial de comandos con búsqueda |
 | ⇥ | Completar comando o ruta en el editor de comandos |
 | ⌘O · ⌘S | Abrir archivo · guardar el archivo abierto |

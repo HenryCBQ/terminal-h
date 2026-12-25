@@ -22,6 +22,10 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         concurrency: sizingConcurrency)
     let git = GitStatusMonitor()
     let search = FileSearchSession()
+    lazy var preview = FilePreview(
+        file: { [weak self] in self?.selectedNode?.url },
+        sourceFrame: { [weak self] in self?.selectedRowFrame ?? .zero },
+        onKey: { [weak self] event in self?.outline.keyDown(with: event) })
     lazy var operations = FileOperations(
         window: { [weak self] in self?.view.window }, onFinish: { [weak self] in self?.relistLoadedFolders() })
     private(set) var palette: ThemePalette
@@ -117,6 +121,11 @@ final class FilesPanelController: NSViewController, SidebarPanel {
         let menu = NSMenu()
         menu.delegate = self
         outline.menu = menu
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        preview.close()
     }
 
     func apply(palette: ThemePalette) {

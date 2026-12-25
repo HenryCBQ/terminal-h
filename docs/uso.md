@@ -72,11 +72,13 @@ Hay varias formas de abrir un archivo:
 - **⇧⌘O** (Buscar archivos en la carpeta): abre la barra lateral con el cursor en su buscador; escribe parte del nombre y ↵ lo abre.
 - **`th archivo`** desde cualquier terminal; `th carpeta` abre una pestaña en esa carpeta.
 - **⌘O**.
-- **Doble clic**, ↵ o espacio en el explorador de la barra lateral; con **⌘clic** o ⌘↵, en otra pestaña.
+- **Doble clic** o ↵ en el explorador de la barra lateral; con **⌘clic** o ⌘↵, en otra pestaña.
 
 Las rutas abiertas con ⌘clic desde la terminal van siempre en una pestaña aparte; las demás formas reutilizan la del último archivo sin editar. Si el archivo ya está abierto, se va a su pestaña. Arrastrar un archivo a la ventana no lo abre: pega su ruta en el comando, entrecomillada si hace falta.
 
-**Zoom:** la cabecera de todos los visores tiene −, el porcentaje y +. Al pulsar el porcentaje eliges uno concreto o vuelves al tamaño normal (en imágenes y PDF, «Ajustar a la ventana»). También valen ⌘+, ⌘-, ⌘0 y pellizcar en el trackpad. El zoom del texto se recuerda para los siguientes archivos.
+**Vista Rápida:** la barra espaciadora en el explorador (o clic derecho → «Vista rápida») enseña el archivo seleccionado con la Vista Rápida de macOS, sin abrir otra app. Con ↑ y ↓ pasas al siguiente, y espacio o esc la cierran. En una carpeta, espacio la despliega o la pliega.
+
+**Zoom:** la cabecera de todos los visores tiene −, el porcentaje y +. Al pulsar el porcentaje eliges uno concreto o vuelves al tamaño normal. También valen ⌘+, ⌘-, ⌘0 y pellizcar en el trackpad. El zoom del texto se recuerda para los siguientes archivos.
 
 Qué se ve según el tipo:
 
@@ -87,9 +89,13 @@ Qué se ve según el tipo:
 | Markdown | «Vista» lo muestra renderizado a todo el ancho de la ventana (títulos, listas y tareas ☐/☑, tablas con columnas alineadas, citas, código con colores, imágenes locales), «Fuente» lo edita y «Dividir» pone la fuente a la izquierda y la vista a la derecha, que se actualiza mientras escribes y se desplaza a la par. «Índice» lista los títulos y salta al que elijas. Un clic en una casilla ☐/☑ de la vista la marca o desmarca en el archivo (⌘Z lo deshace, ⌘S lo guarda). Los enlaces web se abren en el navegador; un enlace a otro archivo (`otro.md`, `../docs/uso.md#instalar`) lo abre en la misma pestaña, o salta a la suya si ya está abierto, y un enlace `#sección` lleva a ese título (⌘clic abre el archivo enlazado en otra pestaña); las imágenes remotas se muestran como `[imagen: texto]` |
 | CSV y TSV | Tabla con cabecera fija; se ordena, se filtra y se edita; ⌘S guarda. Hay una celda activa: ← → ↑ ↓ y ⇥ / ⇧⇥ la mueven, ↵ o F2 (o doble clic) la editan, ⌘C la copia y ⌘V pega en ella lo copiado de una hoja de cálculo (varias filas y columnas). Más de 32 MB se abren solo para leer, con los primeros 32 MB |
 | XLSX | Tabla por hoja, con las mismas teclas; se editan celdas, pero no se añaden ni quitan filas o columnas. ⌘S guarda. Solo cambian las celdas que tocaste: formatos, fórmulas y el resto del libro quedan como estaban, y Excel recalcula las fórmulas al abrirlo. Libros de más de 64 MB se abren solo para leer |
-| Imágenes | Vista previa ajustada a la ventana, con zoom; las enormes se reducen al mostrarlas |
-| PDF | Vista previa ajustada al ancho, con zoom y la página actual; ⌘F busca en el documento, ⌘G y ⇧⌘G van a la coincidencia siguiente y anterior |
-| Otros archivos | «Abrir con la app predeterminada», o «Mostrar en Finder» si es un programa o un script: el visor nunca ejecuta nada |
+| SVG | Su código, con colores y editable; con Vista Rápida se ve como imagen |
+| Imágenes, PDF, RTF, vídeo, audio, Word, PowerPoint y otros | Se abren con la app predeterminada de macOS, sin crear pestaña |
+| Comprimidos (ZIP, TAR…) y discos (DMG, ISO) | Se muestran en Finder, porque abrirlos los descomprime o los monta |
+| Programas, instaladores y alias de Finder | Se muestran en Finder: terminal-h nunca ejecuta un archivo |
+| Archivos sin ninguna app que los abra | Un aviso con «Mostrar en Finder» |
+
+La app predeterminada de cada tipo se elige en Finder: clic derecho en un archivo → Obtener información → Abrir con → Cambiar todo. Por ejemplo, para que los PDF se abran en Vista Previa y no en el navegador.
 
 Clic derecho en la ruta de la cabecera del visor: «Copiar ruta», «Mostrar en Finder» y «Abrir con la app predeterminada».
 

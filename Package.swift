@@ -26,8 +26,7 @@ let package = Package(
             swiftSettings: swift5),
         .target(
             name: "TerminalViewers", dependencies: ["TerminalCore", "InterfaceKit", "DataFormats"],
-            swiftSettings: swift5,
-            linkerSettings: [.linkedFramework("PDFKit")]),
+            swiftSettings: swift5),
         .target(
             name: "TerminalUI",
             dependencies: [

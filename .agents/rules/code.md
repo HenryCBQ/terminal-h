@@ -25,8 +25,8 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 | `InterfaceKit`   | AppKit, TerminalCore                                                | every other module, SwiftUI, WebKit   |
 | `TerminalEngine` | Foundation, Darwin, os, AppKit, CoreGraphics, CoreText, GhosttyVt, TerminalPty, SystemProbe, InterfaceKit, TerminalCore | TerminalUI, TerminalPanels, TerminalViewers, SwiftUI |
 | `TerminalEngine/Session/` | as `TerminalEngine`, minus AppKit, CoreText and InterfaceKit | AppKit, CoreText, InterfaceKit                    |
-| `TerminalPanels` | Foundation, AppKit, CoreGraphics, CoreServices (FSEvents), InterfaceKit, TerminalCore, SystemProbe | GhosttyVt, TerminalPty, TerminalEngine, TerminalViewers, TerminalUI, SwiftUI, WebKit |
-| `TerminalViewers` | Foundation, AppKit, PDFKit, InterfaceKit, TerminalCore, DataFormats              | GhosttyVt, TerminalPty, SystemProbe, TerminalEngine, TerminalPanels, TerminalUI, SwiftUI, WebKit |
+| `TerminalPanels` | Foundation, AppKit, CoreGraphics, CoreServices (FSEvents), QuickLookUI, InterfaceKit, TerminalCore, SystemProbe | GhosttyVt, TerminalPty, TerminalEngine, TerminalViewers, TerminalUI, SwiftUI, WebKit |
+| `TerminalViewers` | Foundation, AppKit, InterfaceKit, TerminalCore, DataFormats              | GhosttyVt, TerminalPty, SystemProbe, TerminalEngine, TerminalPanels, TerminalUI, SwiftUI, WebKit |
 | `TerminalUI`     | Foundation, AppKit, InterfaceKit, TerminalCore, TerminalEngine, TerminalPanels, TerminalViewers, SystemProbe | GhosttyVt, TerminalPty, SwiftUI, WebKit |
 | `TerminalH`      | Foundation, AppKit, TerminalCore, TerminalEngine, TerminalUI        | GhosttyVt, TerminalPty                |
 
@@ -42,7 +42,7 @@ TerminalH ──▶ TerminalUI ──▶ TerminalEngine ──▶ TerminalPty (C
 - **Anything that calls libghostty-vt (`ghostty/vt.h`)**, the PTY or the CoreText renderer goes in `TerminalEngine`, by concern: `Session/` (one terminal without a view: shell, PTY, I/O queue, paste and focus encoding), `Terminal/` (state, frames), `Shell/` (launch, PTY), `Input/` (keys, mouse, selection), `Rendering/` (font, drawing, box characters), `Surface/` (the view, mouse and keyboard handling, links). A behaviour that does not need a view belongs to `TerminalSession`, not `VTSurfaceView`.
 - **A helper two modules need** goes in `InterfaceKit` if it touches AppKit (colours, symbols, menus with closures, key codes, tables, alerts, pointer tracking) or in `TerminalCore` if it does not (`Debouncer`, `CancellationFlag`). Look there before writing one; it holds helpers, never app behaviour, copy or theme.
 - **Sidebar panels** go in `TerminalPanels`, fed plain values (`SidebarContext`) by `TerminalUI`; they never see the engine.
-- **File viewers** go in `TerminalViewers`, behind `FileViewerController`; `TerminalUI` wraps it in `FileViewerPane`.
+- **File viewers** go in `TerminalViewers`, behind `FileViewerController`; `TerminalUI` wraps it in `FileViewerPane`. Only text, tables and workbooks get one; everything else is routed out by `FileRoute`.
 - **A new kind of pane** is an `NSView` conforming to `WorkspacePane` in `TerminalUI`; splits, focus, close, theming and the status bar then work unchanged.
 - **Views and window controllers** go in `TerminalUI`, one feature per folder (`Workspace/`, `Chrome/` for the tab bar, status bar and find bar, `Input/` for the command editor, `Palette/`…).
 - **Wiring** — what object owns what, which closure calls which — goes in `TerminalH/AppDelegate.swift`.

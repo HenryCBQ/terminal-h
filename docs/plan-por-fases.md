@@ -45,7 +45,7 @@ Diferencias con lo planeado:
 Cómo se usa todo lo nuevo: [uso.md](uso.md).
 
 - **C:** cinco temas (Medianoche, Grafito, Océano, Brasa y Papel, claro) con vista previa en la paleta; pestañas propias con icono del programa y punto de estado; barra de estado con carpeta, rama de git y resultado del último comando; ⌘F con la búsqueda de libghostty-vt; más margen alrededor del texto. La barra de desplazamiento se ensancha al acercar el ratón y se arrastra; un clic en el carril salta a ese punto.
-- **D:** visor nativo para código, JSON (valida y formatea), Markdown, CSV editable, XLSX, imágenes y PDF. Se abre con ⌘clic en una ruta (`archivo:42` salta a la línea), `th archivo`, ⌘O o el explorador. Cada archivo se abre en su propia pestaña.
+- **D:** visor nativo para código, JSON (valida y formatea), Markdown, CSV editable y XLSX (las imágenes y los PDF, que al principio también tenían visor, se abren ahora con su app de macOS). Se abre con ⌘clic en una ruta (`archivo:42` salta a la línea), `th archivo`, ⌘O o el explorador. Cada archivo se abre en su propia pestaña.
 - **E:** barra lateral con explorador (sigue al `cd`), sistema (CPU por núcleo, memoria, discos, red, batería), procesos (filtro, «En tus terminales», terminar con confirmación) y apps con Homebrew. Solo mide con la sección a la vista.
 - **F:** editor de comandos nativo con colores, sugerencia del historial, ⇥ para completar, ⌃R para buscar en el historial y varias líneas.
 
@@ -138,7 +138,7 @@ Objetivo: que cada función nueva sea un archivo o un módulo nuevo, no más có
 TerminalCore    + Highlight/ † (resaltado de sintaxis), Tabular/ † (CSV)   Solo Foundation
 DataFormats †   XLSX (zip + XML con Compression de Apple)                 Foundation
 SystemProbe     Procesos; CPU, memoria, disco, red y batería en la E      Darwin, sin AppKit
-TerminalViewers † Visor de código, tabla, Markdown, imagen, PDF           AppKit, Core, DataFormats
+TerminalViewers † Visor de código, tabla y Markdown                       AppKit, Core, DataFormats
 TerminalPanels  Barra lateral; explorador, monitor, procesos, apps        AppKit, Core, SystemProbe
 ```
 
@@ -170,7 +170,7 @@ Objetivo: ver con formato cualquier archivo sin salir de la app. La terminal no 
 | Markdown | Renderizado: títulos, listas, tablas, código con colores | `AttributedString(markdown:)` de Foundation (ya entiende la estructura y las tablas) pintado en `NSTextView`, sin web view |
 | CSV / TSV | Tabla con cabecera fija, ordenar, filtrar, **editar y guardar** | `NSTableView` virtualizada; índice de desplazamientos por línea para archivos de millones de filas |
 | XLSX | Hojas, celdas con formato básico; primero lectura, luego edición | Lector propio de zip + XML (`DataFormats`), sin Rust |
-| Imágenes, PDF | Vista previa | `NSImageView`, PDFKit |
+| Imágenes, PDF | Se abren con su app de macOS; Vista Rápida en el explorador | `NSWorkspace`, QuickLookUI |
 
 **Cómo se abre:** ⌘clic sobre una ruta en la salida (también `archivo.swift:42`, que salta a esa línea), desde el explorador de la Fase E, o con `th archivo.csv` (arregla el bug 13).
 

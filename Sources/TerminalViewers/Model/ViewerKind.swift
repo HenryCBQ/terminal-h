@@ -7,19 +7,20 @@ enum ViewerKind: Equatable {
     case markdown
     case table(delimiter: Character?)
     case spreadsheet
-    case image
-    case pdf
+    case external
     case binary
 
-    static let imageExtensions: Set<String> = [
-        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp", "ico", "icns", "svg",
+    static let passiveExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp", "ico", "icns", "pdf",
     ]
+    static let externalExtensions = passiveExtensions.union([
+        "rtf", "docx", "pptx", "mp4", "mov", "m4v", "mp3", "m4a", "wav", "aac", "flac",
+    ])
     static let spreadsheetExtensions: Set<String> = ["xlsx", "xlsm"]
 
     static func detect(fileName: String, sample: Data) -> ViewerKind {
         let fileExtension = (fileName as NSString).pathExtension.lowercased()
-        if imageExtensions.contains(fileExtension) { return .image }
-        if fileExtension == "pdf" { return .pdf }
+        if externalExtensions.contains(fileExtension) { return .external }
         if spreadsheetExtensions.contains(fileExtension) { return .spreadsheet }
         if BinarySniffer.isBinary(sample) { return .binary }
         switch fileExtension {
@@ -38,7 +39,7 @@ enum ViewerKind: Equatable {
     var isTextual: Bool {
         switch self {
         case .text, .json, .markdown, .table: return true
-        case .spreadsheet, .image, .pdf, .binary: return false
+        case .spreadsheet, .external, .binary: return false
         }
     }
 
