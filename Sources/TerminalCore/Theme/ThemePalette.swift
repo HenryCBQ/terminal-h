@@ -18,6 +18,7 @@ public struct ThemePalette: Hashable, Sendable {
     public let foreground: HexColor
     public let cursor: HexColor
     public let selection: HexColor
+    public let textSelection: HexColor
     public let chrome: HexColor
     public let divider: HexColor
     public let accent: HexColor
@@ -30,7 +31,8 @@ public struct ThemePalette: Hashable, Sendable {
     public static let midnight = ThemePalette(
         id: "medianoche", name: "Medianoche", isLight: false,
         background: HexColor(0x15171C), foreground: HexColor(0xD8DCE4), cursor: HexColor(0x7FB4FF),
-        selection: HexColor(0x33405A), chrome: HexColor(0x1B1E24), divider: HexColor(0x2A2E37),
+        selection: HexColor(0x33405A), textSelection: HexColor(0x2F5C9E), chrome: HexColor(0x1B1E24),
+        divider: HexColor(0x2A2E37),
         accent: HexColor(0x7FB4FF), muted: HexColor(0x8A92A3), danger: HexColor(0xF0727B),
         success: HexColor(0x8FD18A), warning: HexColor(0xE8C36A),
         ansi: [
@@ -42,7 +44,8 @@ public struct ThemePalette: Hashable, Sendable {
     public static let graphite = ThemePalette(
         id: "grafito", name: "Grafito", isLight: false,
         background: HexColor(0x18181B), foreground: HexColor(0xE4E4E7), cursor: HexColor(0xB197FC),
-        selection: HexColor(0x3B3552), chrome: HexColor(0x1F1F23), divider: HexColor(0x2E2E34),
+        selection: HexColor(0x3B3552), textSelection: HexColor(0x6249A8), chrome: HexColor(0x1F1F23),
+        divider: HexColor(0x2E2E34),
         accent: HexColor(0xB197FC), muted: HexColor(0x8E8E99), danger: HexColor(0xF47174),
         success: HexColor(0x7DD3A0), warning: HexColor(0xF2C46D),
         ansi: [
@@ -54,7 +57,8 @@ public struct ThemePalette: Hashable, Sendable {
     public static let ocean = ThemePalette(
         id: "oceano", name: "Océano", isLight: false,
         background: HexColor(0x0E1A26), foreground: HexColor(0xCFE2F2), cursor: HexColor(0x4FD1C5),
-        selection: HexColor(0x1F3B52), chrome: HexColor(0x12202E), divider: HexColor(0x1F3142),
+        selection: HexColor(0x1F3B52), textSelection: HexColor(0x17657A), chrome: HexColor(0x12202E),
+        divider: HexColor(0x1F3142),
         accent: HexColor(0x4FD1C5), muted: HexColor(0x7F96AB), danger: HexColor(0xF07B7B),
         success: HexColor(0x7FD8A6), warning: HexColor(0xF3C77A),
         ansi: [
@@ -66,7 +70,8 @@ public struct ThemePalette: Hashable, Sendable {
     public static let ember = ThemePalette(
         id: "brasa", name: "Brasa", isLight: false,
         background: HexColor(0x1C1714), foreground: HexColor(0xEDE0D4), cursor: HexColor(0xF4A259),
-        selection: HexColor(0x4A3527), chrome: HexColor(0x231C18), divider: HexColor(0x362B24),
+        selection: HexColor(0x4A3527), textSelection: HexColor(0x8A4F1D), chrome: HexColor(0x231C18),
+        divider: HexColor(0x362B24),
         accent: HexColor(0xF4A259), muted: HexColor(0xA6948A), danger: HexColor(0xEF6F5E),
         success: HexColor(0xA9C97E), warning: HexColor(0xF2C66D),
         ansi: [
@@ -78,7 +83,8 @@ public struct ThemePalette: Hashable, Sendable {
     public static let paper = ThemePalette(
         id: "papel", name: "Papel", isLight: true,
         background: HexColor(0xFAFAF7), foreground: HexColor(0x2B2D33), cursor: HexColor(0x2F6FEB),
-        selection: HexColor(0xCFE0FF), chrome: HexColor(0xF1F1ED), divider: HexColor(0xDDDDD6),
+        selection: HexColor(0xCFE0FF), textSelection: HexColor(0x7AABFF), chrome: HexColor(0xF1F1ED),
+        divider: HexColor(0xDDDDD6),
         accent: HexColor(0x2F6FEB), muted: HexColor(0x6B7280), danger: HexColor(0xD1343E),
         success: HexColor(0x2E8B57), warning: HexColor(0xB7791F),
         ansi: [

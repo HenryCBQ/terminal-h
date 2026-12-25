@@ -4,6 +4,25 @@ import Testing
 @testable import TerminalCore
 
 struct ThemeCatalogTests {
+    private func luminance(_ color: HexColor) -> Double {
+        func linear(_ value: Double) -> Double {
+            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+    }
+
+    private func contrast(_ first: HexColor, _ second: HexColor) -> Double {
+        let values = [luminance(first), luminance(second)].sorted()
+        return (values[1] + 0.05) / (values[0] + 0.05)
+    }
+
+    @Test(arguments: ThemePalette.all) func selectedTextStandsOutAndStaysReadable(palette: ThemePalette) {
+        #expect(contrast(palette.textSelection, palette.background) >= 2)
+        #expect(contrast(palette.foreground, palette.textSelection) >= 4.5)
+        #expect(contrast(palette.accent, palette.textSelection) >= 1.9)
+        #expect(contrast(palette.background, palette.accent) >= 4)
+    }
+
     @Test func themesHaveUniqueIdsAndFullPalettes() {
         let ids = ThemePalette.all.map(\.id)
         #expect(Set(ids).count == ids.count)

@@ -1,5 +1,6 @@
 import Foundation
 internal import GhosttyVt
+import TerminalCore
 
 struct VTColor: Hashable {
     let red: UInt8
@@ -14,6 +15,11 @@ struct VTColor: Hashable {
 
     init(_ rgb: GhosttyColorRgb) {
         self.init(red: rgb.r, green: rgb.g, blue: rgb.b)
+    }
+
+    init(_ color: HexColor) {
+        self.init(
+            red: UInt8((color.hex >> 16) & 0xFF), green: UInt8((color.hex >> 8) & 0xFF), blue: UInt8(color.hex & 0xFF))
     }
 
     var packed: UInt32 { UInt32(red) << 16 | UInt32(green) << 8 | UInt32(blue) }

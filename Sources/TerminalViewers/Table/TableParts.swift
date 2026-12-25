@@ -71,7 +71,9 @@ final class DataCellView: NSTableCellView {
 }
 
 final class DataRowView: NSTableRowView {
-    var selectionColor: NSColor = .selectedContentBackgroundColor
+    var selectionColor: NSColor = .selectedContentBackgroundColor {
+        didSet { if selectionColor != oldValue { needsDisplay = true } }
+    }
 
     override func drawSelection(in dirtyRect: NSRect) {
         selectionColor.setFill()

@@ -357,6 +357,7 @@ extension VTSurfaceView {
     @objc func copy(_ sender: Any?) {
         guard let text = terminal.selectedText(), !text.isEmpty else { return }
         NSPasteboard.general.put(text)
+        copyBlink.start()
     }
 
     @objc func paste(_ sender: Any?) {

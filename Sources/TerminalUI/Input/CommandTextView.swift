@@ -1,14 +1,17 @@
 import AppKit
+import InterfaceKit
 
 final class CommandTextView: NSTextView {
     var keyHandler: ((NSEvent) -> Bool)?
     var copyWithoutSelection: (() -> Void)?
+    private(set) lazy var selectionHighlight = SelectionHighlight(self)
 
     override func copy(_ sender: Any?) {
         if selectedRange().length == 0 {
             copyWithoutSelection?()
         } else {
             super.copy(sender)
+            selectionHighlight.blinkCopied()
         }
     }
 

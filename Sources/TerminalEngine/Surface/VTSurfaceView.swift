@@ -65,6 +65,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
     var selectedBlockID: Int?
     var hoveredBlockID: Int?
     var flashedBlockID: Int?
+    let copyBlink = CopyBlink()
     var lastBlockVersion = -1
     var lastBlockResolve = Date.distantPast
     var colorCache: [UInt32: CGColor] = [:]
@@ -108,6 +109,7 @@ final class VTSurfaceView: NSView, TerminalSurface {
         registerForDraggedTypes([.fileURL, .string])
         session.delegate = self
         session.clipboard = clipboard
+        copyBlink.onChange = { [weak self] in self?.needsDisplay = true }
         frames.onFrame = { [weak self] in self?.refresh() }
         frames.onBackgroundFrame = { [weak self] in self?.updateBlocks(force: false) }
         session.onOutput = { [weak self] in self?.scheduleRefresh() }

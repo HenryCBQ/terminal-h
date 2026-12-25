@@ -78,14 +78,21 @@ extension VTSurfaceView {
         return created
     }
 
-    private var selectionColor: VTColor {
-        VTColor(
-            red: UInt8((palette.selection.hex >> 16) & 0xFF), green: UInt8((palette.selection.hex >> 8) & 0xFF),
-            blue: UInt8(palette.selection.hex & 0xFF))
+    private var selectionBackground: VTColor {
+        VTColor(copyBlink.isLit ? palette.accent : palette.textSelection)
+    }
+
+    private var selectionForeground: VTColor {
+        VTColor(copyBlink.isLit ? palette.background : palette.foreground)
     }
 
     private func background(of cell: VTCell) -> VTColor? {
-        cell.attributes.contains(.selected) ? selectionColor : cell.background
+        cell.attributes.contains(.selected) ? selectionBackground : cell.background
+    }
+
+    private func foreground(of cell: VTCell) -> CGColor {
+        guard !cell.attributes.contains(.selected) else { return color(selectionForeground) }
+        return color(cell.foreground, faint: cell.attributes.contains(.faint))
     }
 
     private func drawBackgrounds(row: Int, in context: CGContext) {
@@ -121,7 +128,7 @@ extension VTSurfaceView {
                 continue
             }
             let cellFont = font.font(for: cell.attributes)
-            let fill = color(cell.foreground, faint: cell.attributes.contains(.faint))
+            let fill = foreground(of: cell)
             let x = origin.x + CGFloat(column) * font.cellWidth
             if let glyph = glyphCache.glyph(for: cell.text, in: cellFont) {
                 if !batch.accepts(font: cellFont, color: fill) {
@@ -143,7 +150,7 @@ extension VTSurfaceView {
             let cell = cells[box.column]
             VTBoxDrawing.draw(
                 box.glyph, in: cellRect(column: box.column, row: row), light: light,
-                color: color(cell.foreground, faint: cell.attributes.contains(.faint)), context: context)
+                color: foreground(of: cell), context: context)
         }
         for (column, cell) in cells.enumerated() where isDecorated(cell) {
             drawDecorations(cell, column: column, row: row, in: context)
@@ -170,7 +177,7 @@ extension VTSurfaceView {
 
     private func drawDecorations(_ cell: VTCell, column: Int, row: Int, in context: CGContext) {
         let rect = cellRect(column: column, row: row, width: cell.attributes.contains(.wide) ? 2 : 1)
-        context.setFillColor(color(cell.foreground, faint: cell.attributes.contains(.faint)))
+        context.setFillColor(foreground(of: cell))
         if cell.attributes.contains(.underline) {
             let y = rect.minY + font.baseline + font.underlineOffset
             context.fill(CGRect(x: rect.minX, y: y, width: rect.width, height: font.strokeWidth))

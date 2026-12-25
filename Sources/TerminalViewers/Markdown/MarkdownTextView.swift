@@ -1,4 +1,5 @@
 import AppKit
+import InterfaceKit
 
 final class MarkdownTextView: NSTextView {
     enum Layout {
@@ -17,6 +18,12 @@ final class MarkdownTextView: NSTextView {
     var ruleColor: NSColor = .separatorColor
 
     var metrics: MarkdownStyle?
+    private(set) lazy var selectionHighlight = SelectionHighlight(self)
+
+    override func copy(_ sender: Any?) {
+        super.copy(sender)
+        if selectedRange().length > 0 { selectionHighlight.blinkCopied() }
+    }
 
     static func horizontalInset(for width: CGFloat) -> CGFloat {
         let wanted = (width * Layout.horizontalInsetShare).rounded()

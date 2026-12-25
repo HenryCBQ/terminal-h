@@ -142,7 +142,7 @@ final class CommandInputView: NSView, NSTextViewDelegate {
         ghost.textColor = AppTheme.muted.withAlphaComponent(0.75)
         placeholder.textColor = AppTheme.muted.withAlphaComponent(0.8)
         textView.insertionPointColor = AppTheme.accent
-        textView.selectedTextAttributes = [.backgroundColor: AppTheme.selection]
+        textView.selectionHighlight.palette = AppTheme.palette
         list.applyTheme()
         contextLabel.render()
         highlight()

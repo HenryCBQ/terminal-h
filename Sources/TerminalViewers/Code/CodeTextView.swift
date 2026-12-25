@@ -33,6 +33,8 @@ final class CodeTextView: NSTextView {
     var primaryIndex = 0
     var isApplyingCursors = false
 
+    private(set) lazy var selectionHighlight = SelectionHighlight(self)
+
     var hasMultipleCursors: Bool { cursors.count > 1 }
 
     override func drawBackground(in rect: NSRect) {
@@ -145,8 +147,12 @@ final class CodeTextView: NSTextView {
     }
 
     override func copy(_ sender: Any?) {
-        guard hasMultipleCursors else { return super.copy(sender) }
-        copySelections()
+        guard hasMultipleCursors else {
+            super.copy(sender)
+            if selectedRange().length > 0 { selectionHighlight.blinkCopied() }
+            return
+        }
+        if copySelections() { selectionHighlight.blinkCopied() }
     }
 
     override func cut(_ sender: Any?) {

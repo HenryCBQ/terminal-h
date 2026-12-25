@@ -151,7 +151,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.backgroundColor = theme.background
         textView.insertionPointColor = theme.accent
         textView.currentLineColor = theme.currentLine
-        textView.selectedTextAttributes = [.backgroundColor: theme.selection]
+        textView.selectionHighlight.palette = theme.palette
         textView.typingAttributes = baseAttributes()
         textView.defaultParagraphStyle = paragraphStyle()
         scrollView.backgroundColor = theme.background

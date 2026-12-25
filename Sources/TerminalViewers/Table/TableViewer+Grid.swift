@@ -45,7 +45,7 @@ extension TableViewer: NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let rowView = tableView.reuse(Self.rowViewIdentifier) { DataRowView() }
-        rowView.selectionColor = theme.selection
+        rowView.selectionColor = rowSelectionColor
         return rowView
     }
 
@@ -178,6 +178,16 @@ extension TableViewer: NSTableViewDataSource, NSTableViewDelegate {
             row % 2 == 1
             ? theme.background.blended(withFraction: Layout.alternateRowShade, of: theme.foreground)
                 ?? theme.background : theme.background
-        (rowView as? DataRowView)?.selectionColor = theme.selection
+        (rowView as? DataRowView)?.selectionColor = rowSelectionColor
+    }
+
+    private var rowSelectionColor: NSColor {
+        copyBlink.isLit ? NSColor(theme.palette.textSelection) : theme.selection
+    }
+
+    func refreshRowSelection() {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            (rowView as? DataRowView)?.selectionColor = self.rowSelectionColor
+        }
     }
 }

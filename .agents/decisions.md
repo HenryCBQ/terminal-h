@@ -336,3 +336,8 @@ An entry belongs here only if an agent reading the code could reasonably undo it
 
 - **Decision:** `InterfaceKit` sits between `TerminalCore` and every module that draws, and holds only small AppKit helpers. Source files are capped at 500 lines by `make arch`.
 - **Why:** panels, viewers, engine and UI cannot import each other, so each had grown its own copy of the colour conversion, symbol tinting, closure menu items, key codes, pasteboard writes and debounces. The cap keeps the large controllers from growing back.
+
+## Selected text has its own colour and blinks when copied
+
+- **Decision:** `ThemePalette.textSelection` paints selected text; `selection` stays for rows in lists, the palette and tables. Selected text is drawn in the theme foreground, whatever its own colour. A copy with ⌘C runs `CopyBlink`: two flashes of the accent colour, 90 ms per phase, in the terminal, the input editor, code and Markdown; tables flash the row in `textSelection`.
+- **Why:** the shared `selection` colour was too close to the background (1.3 to 1.7 contrast) and the user could not see what was selected, nor whether ⌘C had copied it. A stronger background makes grey and dim text unreadable, hence the single foreground. `ThemeCatalogTests` keeps the contrasts from drifting.

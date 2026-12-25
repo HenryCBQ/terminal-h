@@ -44,7 +44,7 @@ final class MarkdownPreview: NSObject, NSTextViewDelegate {
         textView.codeBackground = theme.subtleFill
         textView.quoteBar = theme.divider.blended(withFraction: 0.4, of: theme.muted) ?? theme.muted
         textView.ruleColor = theme.divider
-        textView.selectedTextAttributes = [.backgroundColor: theme.selection]
+        textView.selectionHighlight.palette = theme.palette
         textView.linkTextAttributes = [
             .foregroundColor: theme.accent, .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand,

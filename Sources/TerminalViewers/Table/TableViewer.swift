@@ -9,6 +9,7 @@ final class TableViewer: NSObject, ViewerContent {
     let headerView = DataHeaderView()
     let undo = UndoManager()
     let ordering = TableOrdering()
+    let copyBlink = CopyBlink()
     private(set) weak var host: ViewerHost?
     private(set) var source: TableSource
     private(set) var theme: ViewerTheme
@@ -149,7 +150,12 @@ final class TableViewer: NSObject, ViewerContent {
         tableView.style = .plain
         tableView.selectionHighlightStyle = .regular
         tableView.target = self
-        tableView.onCopy = { [weak self] in self?.copySelection() ?? false }
+        tableView.onCopy = { [weak self] in
+            guard let self, self.copySelection() else { return false }
+            self.copyBlink.start()
+            return true
+        }
+        copyBlink.onChange = { [weak self] in self?.refreshRowSelection() }
         tableView.onPaste = { [weak self] in self?.pasteAtActiveCell() ?? false }
         tableView.canPaste = { [weak self] in
             guard let self else { return false }

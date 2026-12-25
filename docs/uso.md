@@ -146,6 +146,8 @@ Con la barra cerrada, o con la ventana minimizada o tapada, no se mide nada: no 
 
 Hay cinco: Medianoche (el de siempre), Grafito, Océano, Brasa y Papel (claro). Cámbialo desde la paleta (⌘P, escribe «tema»: al moverte por la lista se ve el cambio al momento), desde **Ver › Tema** o con `"theme"` en `config.json`. Al elegirlo en la paleta o el menú, terminal-h escribe solo esa clave en tu `config.json` y deja el resto del archivo como estaba.
 
+El texto seleccionado se marca con un color fuerte propio de cada tema y un solo color de letra, para que se lea aunque fuera gris o de color. Al copiarlo con ⌘C parpadea dos veces: así sabes que se copió. Vale en la terminal, el editor de comandos, el código y la vista de Markdown; en las tablas parpadea la fila.
+
 ## Barra de desplazamiento
 
 La barra de la derecha aparece al desplazarte. Al acercar el ratón se ensancha y se puede arrastrar; un clic en el carril salta a ese punto.
